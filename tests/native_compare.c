@@ -1,10 +1,69 @@
 #include "add_fixture.h"
+#include "rift86_internal.h"
 
 /* These words are written by native_call in this order. */
 typedef struct {
     uint32_t eax, eflags, esp_delta, left_after, right_after;
 } Observation;
 extern void native_call(uint32_t left, uint32_t right, Observation *state);
+
+/* Each observation below is written by the real stdcall or by the host
+ * dispatcher. Native data labels sit just after the ELF text/rodata. */
+typedef struct { uint32_t flags_in, flags_out, eax, esp_difference; } CallObservation;
+extern void native_file_observe(CallObservation *state);
+extern const uint8_t native_file_code[], native_file_end[];
+extern uint32_t native_file_slot, native_file_word, native_file_args[2];
+
+typedef struct {
+    uint8_t bytes[65536];
+    uint32_t base, arguments[2];
+} FileCase;
+
+static uint32_t read32(const uint8_t *b)
+{
+    return (uint32_t)b[0] | (uint32_t)b[1] << 8 | (uint32_t)b[2] << 16 | (uint32_t)b[3] << 24;
+}
+
+static int emulate_file_callee(void *context, uint32_t target, uint32_t args_va,
+                               uint32_t *argc, uint32_t *value)
+{
+    FileCase *test = context;
+    if (target != native_file_slot || *argc != 2 || args_va < test->base ||
+        args_va - test->base > sizeof test->bytes - 8)
+        return 0;
+    const uint8_t *arguments = &test->bytes[args_va - test->base];
+    test->arguments[0] = read32(arguments);
+    test->arguments[1] = read32(arguments + 4);
+    *value = 0x89abcdef;
+    return 1;
+}
+
+static int compare_file_call(void)
+{
+    static FileCase test;
+    CallObservation native;
+    native_file_observe(&native);
+    test.base = (uint32_t)(uintptr_t)native_file_code;
+    size_t code_size = (uintptr_t)native_file_end - test.base;
+    uint32_t slot = (uint32_t)(uintptr_t)&native_file_slot - test.base;
+    uint32_t word = (uint32_t)(uintptr_t)&native_file_word - test.base;
+    if (code_size > sizeof test.bytes || word > sizeof test.bytes - 32 || slot > sizeof test.bytes - 32)
+        return 21;
+    for (size_t i = 0; i < code_size; ++i)
+        test.bytes[i] = native_file_code[i];
+    store32(test.bytes + slot, native_file_slot);
+    R86Memory memory = {test.bytes, sizeof test.bytes, test.base, code_size};
+    uint32_t top = test.base + sizeof test.bytes;
+    R86Cpu cpu = {.eip = test.base, .esp = top, .eflags = native.flags_in};
+    R86Call call = {.return_address = UINT32_MAX, .step_limit = 12};
+    R86Binding binding = {.handler = emulate_file_callee, .context = &test};
+    R86Result r = r86_call_mapped_from(&cpu, memory, &call, binding);
+    if (r.status != R86_RETURNED || cpu.eax != native.eax || read32(test.bytes + word) != native_file_word ||
+        top - cpu.esp != native.esp_difference || ((cpu.eflags ^ native.flags_out) & ADD_FLAGS) ||
+        test.arguments[0] != native_file_args[0] || test.arguments[1] != native_file_args[1])
+        return 22;
+    return 0;
+}
 
 int compare_native(void)
 {
@@ -21,5 +80,5 @@ int compare_native(void)
             native.right_after != input->right)
             return (int)i + 1; /* Failing vector number, starting at one. */
     }
-    return 0;
+    return compare_file_call();
 }

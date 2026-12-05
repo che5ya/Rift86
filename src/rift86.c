@@ -1,22 +1,5 @@
 #include "rift86_internal.h"
 
-#include <stdbool.h>
-
-typedef struct {
-    const uint8_t *bytes;
-    size_t size;
-    uint32_t base;
-} GuestMemory;
-
-typedef enum { INVALID, MOV_STACK, ADD_STACK, MOV_IMMEDIATE, NEAR_RET } Operation;
-
-typedef struct {
-    uint32_t address;
-    uint8_t bytes[5]; /* Longest instruction currently decoded is B8 imm32. */
-    uint8_t length;
-    R86Status status;
-} Instruction;
-
 static R86Result report(const Instruction *instruction, R86Status status, uint32_t access)
 {
     R86Result result = {.status = status, .instruction_address = instruction->address,
@@ -24,68 +7,6 @@ static R86Result report(const Instruction *instruction, R86Status status, uint32
     for (size_t i = 0; i < instruction->length && i < sizeof result.bytes; ++i)
         result.bytes[result.byte_count++] = instruction->bytes[i];
     return result;
-}
-
-static bool contains(GuestMemory memory, uint32_t address, size_t width)
-{
-    if (address < memory.base)
-        return false;
-    size_t offset = address - memory.base;
-    return offset < memory.size && width <= memory.size - offset;
-}
-
-static bool fetch_byte(GuestMemory memory, Instruction *instruction)
-{
-    uint32_t start = instruction->address;
-    uint8_t index = instruction->length;
-    if (index > UINT32_MAX - start || !contains(memory, start + index, 1))
-        return false;
-
-    instruction->bytes[index] = memory.bytes[start + index - memory.base];
-    instruction->length++;
-    return true;
-}
-
-static bool match_byte(GuestMemory memory, Instruction *instruction, uint8_t expected)
-{
-    if (!fetch_byte(memory, instruction))
-        return false;
-    if (instruction->bytes[instruction->length - 1] == expected)
-        return true;
-    instruction->status = R86_UNSUPPORTED;
-    return false;
-}
-
-/* Intel SDM Vol. 2, Ch. 2, "32-Bit Addressing Forms with the ModR/M Byte"
- * and "32-Bit Addressing Forms with the SIB Byte". 44 24 selects EAX and
- * [ESP + signed disp8] for both supported register/memory operations.
- */
-static Operation decode(GuestMemory memory, Instruction *instruction)
-{
-    if (!fetch_byte(memory, instruction))
-        return INVALID;
-    switch (instruction->bytes[0]) {
-    case 0xc3:
-        return NEAR_RET;
-    case 0xb8:
-        while (instruction->length < 5) {
-            if (!fetch_byte(memory, instruction))
-                return INVALID;
-        }
-        return MOV_IMMEDIATE;
-    case 0x8b:
-    case 0x03:
-        break;
-    default:
-        instruction->status = R86_UNSUPPORTED;
-        return INVALID;
-    }
-
-    if (!match_byte(memory, instruction, 0x44) ||
-        !match_byte(memory, instruction, 0x24) ||
-        !fetch_byte(memory, instruction))
-        return INVALID;
-    return instruction->bytes[0] == 0x8b ? MOV_STACK : ADD_STACK;
 }
 
 static uint32_t stack_operand(uint32_t esp, uint8_t displacement)
@@ -109,69 +30,136 @@ static bool read_dword(GuestMemory memory, uint32_t address, uint32_t *value)
     return true;
 }
 
-enum {
-    CF = 1u << 0, PF = 1u << 2, AF = 1u << 4,
-    ZF = 1u << 6, SF = 1u << 7, OF = 1u << 11
-};
+typedef struct {
+    GuestMemory ram, code;
+    uint8_t *writable; /* NULL for the const-memory r86_run entry. */
+    uint32_t frame_start;
+    R86Binding binding;
+} Machine;
 
-/* Intel SDM Vol. 2, ADD, "Operation" and "Flags Affected".
- * Parity is even parity of the low byte of the result.
- */
-static void add_eax(R86Cpu *cpu, uint32_t operand)
+static void store_u32(uint8_t *dst, uint32_t word)
 {
-    uint32_t left = cpu->eax;
-    uint32_t sum = left + operand;
-    uint32_t flags = cpu->eflags & ~(uint32_t)(CF | PF | AF | ZF | SF | OF);
-    uint8_t parity = (uint8_t)sum;
-    parity ^= parity >> 4;
-    parity ^= parity >> 2;
-    parity ^= parity >> 1;
-
-    if (sum < left) flags |= CF;
-    if (!(parity & 1)) flags |= PF;
-    if ((sum ^ left ^ operand) & 0x10u) flags |= AF;
-    if (sum == 0) flags |= ZF;
-    if (sum >> 31) flags |= SF;
-    if ((~(left ^ operand) & (left ^ sum)) >> 31) flags |= OF;
-    cpu->eax = sum;
-    cpu->eflags = flags;
+    for (unsigned i = 0; i < 4; ++i)
+        dst[i] = (uint8_t)(word >> (8 * i));
 }
 
-/* Intel SDM Vol. 2, MOV r32,r/m32, MOV r32,imm32 and RET (near, no immediate).
- * Fetch and operand reads finish before the current instruction commits.
- */
-static R86Result execute(R86Cpu *cpu, GuestMemory guest, GuestMemory code,
-                         uint32_t return_address, uint32_t step_limit)
+static bool write_dword(const Machine *m, uint32_t address, uint32_t value)
 {
-    for (; step_limit != 0; step_limit--) {
-        Instruction instruction = {.address = cpu->eip, .status = R86_TRUNCATED};
-        Operation op = decode(code, &instruction);
+    if (!m->writable || !contains(m->ram, address, 4))
+        return false;
+    if (m->binding.protect_code && m->code.size) {
+        if (address >= m->code.base ? address - m->code.base < m->code.size
+                                    : m->code.base - address < 4)
+            return false;
+    }
+    store_u32(m->writable + (address - m->ram.base), value);
+    return true;
+}
+
+/* Intel SDM Vol. 2: MOV, ADD and PUSH, 32-bit operands and addresses. */
+static bool data_step(const Machine *m, R86Cpu *cpu, const Instruction *ins,
+                      Operation op, uint32_t *address)
+{
+    uint32_t value;
+    switch (op) {
+    case MOV_IMMEDIATE:
+        cpu->eax = little_u32(ins->bytes + 1);
+        return true;
+    case PUSH_EAX:
+    case PUSH_IMMEDIATE:
+        value = op == PUSH_EAX ? cpu->eax : little_u32(ins->bytes + 1);
+        *address = cpu->esp - 4;
+        if (cpu->esp < 4 || *address < m->binding.stack_min || !write_dword(m, *address, value))
+            return false;
+        cpu->esp = *address;
+        return true;
+    case STORE_ABSOLUTE:
+        *address = little_u32(ins->bytes + 1);
+        return write_dword(m, *address, cpu->eax);
+    case LOAD_ABSOLUTE:
+        *address = little_u32(ins->bytes + 1);
+        return read_dword(m->ram, *address, &cpu->eax);
+    case MOV_STACK:
+    case ADD_STACK:
+        *address = stack_operand(cpu->esp, ins->bytes[3]);
+        if (!read_dword(m->ram, *address, &value))
+            return false;
+        if (op == MOV_STACK)
+            cpu->eax = value;
+        else
+            r86_add_eax(cpu, value);
+        return true;
+    default:
+        return false;
+    }
+}
+
+/* FF /2 is supported for registered host imports only. Model near CALL's
+ * saved return slot and the stdcall callee's RET 4*argc. A rejected dispatch
+ * leaves the guest instruction, registers and stack word retryable.
+ */
+static bool import_step(const Machine *m, R86Cpu *cpu, const Instruction *ins, R86Result *error)
+{
+    uint32_t slot = little_u32(ins->bytes + 2), target;
+    if (!read_dword(m->ram, slot, &target)) {
+        *error = report(ins, R86_MEMORY_FAULT, slot);
+        return false;
+    }
+    if (!m->binding.handler) {
+        *error = report(ins, R86_IMPORT_FAULT, target);
+        return false;
+    }
+    uint32_t save_at = cpu->esp - 4, prior;
+    if (cpu->esp < 4 || save_at < m->binding.stack_min || cpu->esp > m->frame_start ||
+        !read_dword(m->ram, save_at, &prior) || !write_dword(m, save_at, cpu->eip + ins->length)) {
+        *error = report(ins, R86_MEMORY_FAULT, save_at);
+        return false;
+    }
+
+    uint32_t available = (m->frame_start - cpu->esp) / 4;
+    if (available > R86_MAX_ARGS)
+        available = R86_MAX_ARGS;
+    uint32_t argc = available, value = 0;
+    int handled = m->binding.handler(m->binding.context, target, cpu->esp, &argc, &value);
+    uint8_t *saved_pc = m->writable + (save_at - m->ram.base);
+    if (handled <= 0 || argc > available) {
+        store_u32(saved_pc, prior);
+        if (!handled)
+            *error = report(ins, R86_IMPORT_FAULT, target);
+        else
+            *error = report(ins, R86_MEMORY_FAULT, handled < 0 ? value : cpu->esp);
+        return false;
+    }
+    cpu->eax = value;
+    cpu->esp += argc * 4;
+    cpu->eip = little_u32(saved_pc);
+    return true;
+}
+
+static R86Result execute(R86Cpu *cpu, const Machine *m, uint32_t return_address, uint32_t limit)
+{
+    for (; limit != 0; --limit) {
+        Instruction ins = {.address = cpu->eip, .status = R86_TRUNCATED};
+        Operation op = r86_decode(m->code, &ins);
         if (op == INVALID)
-            return report(&instruction, instruction.status, 0);
-        if (op == MOV_IMMEDIATE) {
-            cpu->eax = little_u32(&instruction.bytes[1]);
-            cpu->eip += instruction.length;
-            continue;
-        }
-
-        uint32_t address = cpu->esp;
-        if (op != NEAR_RET)
-            address = stack_operand(cpu->esp, instruction.bytes[3]);
-        uint32_t value;
-        if (!read_dword(guest, address, &value))
-            return report(&instruction, R86_MEMORY_FAULT, address);
-
-        if (op == NEAR_RET) {
+            return report(&ins, ins.status, 0);
+        if (op == IMPORT_CALL) {
+            R86Result error;
+            if (!import_step(m, cpu, &ins, &error))
+                return error;
+        } else if (op == NEAR_RET) {
+            uint32_t value;
+            if (!read_dword(m->ram, cpu->esp, &value))
+                return report(&ins, R86_MEMORY_FAULT, cpu->esp);
             cpu->esp += 4;
             cpu->eip = value;
             if (value == return_address)
-                return report(&instruction, R86_RETURNED, 0);
+                return report(&ins, R86_RETURNED, 0);
         } else {
-            if (op == MOV_STACK)
-                cpu->eax = value;
-            else
-                add_eax(cpu, value);
-            cpu->eip += instruction.length;
+            uint32_t address = 0;
+            if (!data_step(m, cpu, &ins, op, &address))
+                return report(&ins, R86_MEMORY_FAULT, address);
+            cpu->eip += ins.length;
         }
     }
     return (R86Result){.status = R86_STEP_LIMIT, .instruction_address = cpu->eip};
@@ -188,7 +176,8 @@ R86Result r86_run(R86Cpu *cpu, const uint8_t *memory, size_t memory_size,
     if (cpu == NULL || (memory == NULL && memory_size != 0) || !fits_guest(0, memory_size))
         return (R86Result){.status = R86_INVALID_ARGUMENT};
     GuestMemory guest = {memory, memory_size, 0};
-    return execute(cpu, guest, guest, return_address, step_limit);
+    Machine machine = {.ram = guest, .code = guest};
+    return execute(cpu, &machine, return_address, step_limit);
 }
 
 static void write_frame(uint8_t *destination, const R86Call *call)
@@ -199,11 +188,8 @@ static void write_frame(uint8_t *destination, const R86Call *call)
     for (size_t i = 0; i < call->arg_count; ++i)
         words[i + 1] = call->args[i];
 
-    for (size_t i = 0; i <= call->arg_count; ++i) {
-        uint32_t word = words[i];
-        for (size_t byte = 0; byte < 4; ++byte)
-            destination[i * 4 + byte] = (uint8_t)(word >> (byte * 8));
-    }
+    for (size_t i = 0; i <= call->arg_count; ++i)
+        store_u32(destination + i * 4, words[i]);
 }
 
 static bool valid_mapping(R86Memory memory)
@@ -219,8 +205,9 @@ static bool valid_arguments(const R86Call *call)
 }
 
 R86Result r86_call_mapped_from(R86Cpu *cpu, R86Memory memory, const R86Call *call,
-                               uint32_t code_rva)
+                               R86Binding binding)
 {
+    uint32_t code_rva = binding.code_rva;
     if (cpu == NULL)
         return (R86Result){.status = R86_INVALID_ARGUMENT};
     R86Result error = {.status = R86_INVALID_ARGUMENT, .instruction_address = cpu->eip};
@@ -232,7 +219,7 @@ R86Result r86_call_mapped_from(R86Cpu *cpu, R86Memory memory, const R86Call *cal
     uint32_t caller_esp = cpu->esp;
     uint32_t frame_start = caller_esp - frame_size;
     GuestMemory guest = {memory.bytes, memory.size, memory.base};
-    if (caller_esp < frame_size || !contains(guest, frame_start, frame_size)) {
+    if (caller_esp < frame_size || frame_start < binding.stack_min || !contains(guest, frame_start, frame_size)) {
         error.status = R86_MEMORY_FAULT;
         error.access_address = frame_start;
         return error;
@@ -242,7 +229,9 @@ R86Result r86_call_mapped_from(R86Cpu *cpu, R86Memory memory, const R86Call *cal
     cpu->esp = frame_start;
     GuestMemory code = {memory.bytes + code_rva, memory.code_size - code_rva,
                         memory.base + code_rva};
-    R86Result result = execute(cpu, guest, code, request.return_address, request.step_limit);
+    Machine machine = {.ram = guest, .code = code, .writable = memory.bytes,
+                       .frame_start = frame_start, .binding = binding};
+    R86Result result = execute(cpu, &machine, request.return_address, request.step_limit);
     if (result.status == R86_RETURNED) {
         if (cpu->esp != frame_start + 4)
             result.status = R86_STACK_IMBALANCE;
@@ -254,7 +243,7 @@ R86Result r86_call_mapped_from(R86Cpu *cpu, R86Memory memory, const R86Call *cal
 
 R86Result r86_call_mapped(R86Cpu *cpu, R86Memory memory, const R86Call *call)
 {
-    return r86_call_mapped_from(cpu, memory, call, 0);
+    return r86_call_mapped_from(cpu, memory, call, (R86Binding){.stack_min = memory.base});
 }
 
 R86Result r86_call(R86Cpu *cpu, uint8_t *memory, size_t memory_size,

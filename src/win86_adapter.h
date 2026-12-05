@@ -32,6 +32,9 @@ typedef struct {
  */
 EMU_EXPORT int r86_win86_bind_section(uint32_t base, uint8_t *bytes, size_t size,
                                       size_t image_size, R86CodeRange code);
+/* Install the import dispatcher on this thread after binding. A successful
+ * rebind or an unbind clears it. A NULL handler disables imports. */
+EMU_EXPORT void r86_win86_set_imports(R86ImportHandler handler, void *context);
 EMU_EXPORT void r86_win86_unbind(void);
 
 /* EmuExecute returns EAX on success and zero on failure. Read the result

@@ -126,6 +126,39 @@ static void check_bind_limits(void)
     r86_win86_unbind();
 }
 
+static int reject_import(void *context, uint32_t token, uint32_t args_va,
+                         uint32_t *argc, uint32_t *value)
+{
+    const uint8_t *ram = context;
+    CHECK(token == 0x12345678 && *argc == 1);
+    CHECK(args_va == 0x1038);
+    CHECK(load32(ram + (args_va - 0x1000)) == 0); /* PUSH EAX */
+    CHECK(load32(ram + (args_va - 0x1004)) == 0x1007); /* Saved PC */
+    *value = 0x87654321;
+    return -1;
+}
+
+static void check_import_faults(void)
+{
+    /* push eax; call [0x1010]; ret */
+    uint8_t ram[64] = {0x50, 0xff, 0x15, 0x10, 0x10, 0, 0, 0xc3};
+    ram[16] = 0x78; ram[17] = 0x56; ram[18] = 0x34; ram[19] = 0x12;
+    CHECK(r86_win86_bind_section(0x1000, ram, sizeof ram, 24, (R86CodeRange){0, 8}));
+    CHECK(EmuExecute(0x1000, 0) == 0);
+    R86Win86Outcome out = r86_win86_last();
+    CHECK(out.result.status == R86_IMPORT_FAULT && out.result.access_address == 0x12345678);
+    CHECK(out.cpu.eip == 0x1001 && out.cpu.esp == 0x1038);
+
+    ram[52] = 0x3a; /* A rejected CALL restores the word below ESP. */
+    r86_win86_set_imports(reject_import, ram);
+    CHECK(EmuExecute(0x1000, 0) == 0);
+    out = r86_win86_last();
+    CHECK(out.result.status == R86_MEMORY_FAULT && out.result.access_address == 0x87654321);
+    CHECK(out.cpu.eip == 0x1001 && out.cpu.esp == 0x1038 && out.cpu.eflags == 2);
+    CHECK(load32(ram + 52) == 0x3a);
+    r86_win86_unbind();
+}
+
 int main(void)
 {
     uint8_t ram[RAM_SIZE] = {0};
@@ -133,6 +166,7 @@ int main(void)
     CHECK(EmuInitialize());
     CHECK(EmuExecute(image_base, 0) == 0 && r86_win86_last().result.status == R86_INVALID_ARGUMENT);
     check_bind_limits();
+    check_import_faults();
     CHECK(r86_win86_bind(image_base, ram, sizeof ram, IMAGE_SIZE));
     CHECK(EmuInitialize());
     check_call_and_frame(ram);
