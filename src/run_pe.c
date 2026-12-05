@@ -1,3 +1,4 @@
+#include "file_bridge.h"
 #include "pe32.h"
 #include "win86_adapter.h"
 
@@ -30,9 +31,13 @@ static int load_file(const char *path, R86PeImage *image)
         return 0;
     }
     fclose(stream);
-    R86PeStatus status = r86_pe_load(file, size, image);
+    R86PeImportError import_error;
+    R86PeStatus status = r86_pe_load_ex(file, size, image, &import_error);
     free(file);
-    if (status != R86_PE_OK)
+    if (status == R86_PE_UNRESOLVED)
+        fprintf(stderr, "PE32 load: %s: %s!%s\n", r86_pe_message(status),
+                import_error.dll, import_error.symbol);
+    else if (status != R86_PE_OK)
         fprintf(stderr, "PE32 load: %s\n", r86_pe_message(status));
     return status == R86_PE_OK;
 }
@@ -45,6 +50,7 @@ static const char *execution_error(R86Status status)
     case R86_MEMORY_FAULT: return "guest memory fault";
     case R86_STEP_LIMIT: return "instruction limit reached";
     case R86_STACK_IMBALANCE: return "unbalanced stack";
+    case R86_IMPORT_FAULT: return "unknown guest import target";
     case R86_INVALID_ARGUMENT: return "invalid call";
     default: return "unexpected engine status";
     }
@@ -58,9 +64,15 @@ static int run_entry(const R86PeImage *image)
         fputs("Cannot bind PE32 guest image and stack\n", stderr);
         return EXIT_FAILURE;
     }
+    R86FileBridge bridge;
+    r86_file_bridge_init(&bridge, image->bytes, image->size, image->base);
+    bridge.code_rva = image->code_rva;
+    bridge.code_size = image->code_size;
+    r86_win86_set_imports(r86_file_dispatch, &bridge);
     uint32_t value = EmuExecute(image->entry, 0);
     R86Result result = r86_win86_last().result;
     r86_win86_unbind();
+    r86_file_bridge_close(&bridge);
     if (result.status == R86_RETURNED) {
         printf("%" PRIu32 "\n", value);
         return EXIT_SUCCESS;
@@ -71,6 +83,8 @@ static int run_entry(const R86PeImage *image)
         fprintf(stderr, " %02x", (unsigned)result.bytes[i]);
     if (result.status == R86_MEMORY_FAULT)
         fprintf(stderr, " (access 0x%08" PRIx32 ")", result.access_address);
+    if (result.status == R86_IMPORT_FAULT)
+        fprintf(stderr, " (target 0x%08" PRIx32 ")", result.access_address);
     fputc('\n', stderr);
     return EXIT_FAILURE;
 }
