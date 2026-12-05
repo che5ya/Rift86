@@ -22,7 +22,7 @@ Use the same application release on the x86 Windows reference system and on Surf
 
 | Candidate | Task on both systems | Pass condition |
 | --- | --- | --- |
-| 7-Zip 25.01 (`7za.exe`, i386) | Archive a Korean filename and a nested file, then extract both to an empty directory. This passed on native x86 Windows. On Linux, the Rift86 loader stops at the PE resource directory before guest entry. The Surface RT startup test is pending. [Reproduce](README.md#7-zip-2501-startup-test) | Both operations exit with code 0. The extracted paths and SHA-256 hashes match the inputs. |
+| 7-Zip 25.01 (`7za.exe`, i386) | Archive a Korean filename and a nested file, then extract both to an empty directory. This passed on native x86 Windows. **Startup blocked on Surface RT.** At `053eb00` the loader reported the same error before guest entry as on Linux. Archive creation and extraction remain untested on the device. [Reproduce](README.md#7-zip-2501-startup-test) | Both operations exit with code 0. The extracted paths and SHA-256 hashes match the inputs. |
 | Notepad2 (x86) | Open a UTF-8 file containing Korean text, edit one line, save and reopen it. | Text displays correctly after reopening. The saved bytes match the reference result with the same encoding and line endings. |
 | PuTTY (x86) | Connect to a tester-controlled SSH server with a test account, run a command with known output, then disconnect. | The terminal shows the expected output and closes the connection cleanly. Record client and server versions. |
 | SumatraPDF (x86) | Open a shareable multipage PDF, navigate to a specified page, zoom and reopen the document. | Page count and reference text match. The zoomed page displays correctly and navigation still works after reopening. |
