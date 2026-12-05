@@ -32,12 +32,15 @@ static int load_file(const char *path, R86PeImage *image)
         return 0;
     }
     fclose(stream);
-    R86PeImportError import_error;
-    R86PeStatus status = r86_pe_load_ex(file, size, image, &import_error);
+    R86PeImportError error;
+    R86PeStatus status = r86_pe_load_ex(file, size, image, &error);
     free(file);
     if (status == R86_PE_UNRESOLVED)
         fprintf(stderr, "PE32 load: %s: %s!%s\n", r86_pe_message(status),
-                import_error.dll, import_error.symbol);
+                error.dll, error.symbol);
+    else if (status == R86_PE_DIRECTORY)
+        fprintf(stderr, "PE32 load: %s #%" PRIu32 "\n", r86_pe_message(status),
+                error.directory_index);
     else if (status != R86_PE_OK)
         fprintf(stderr, "PE32 load: %s\n", r86_pe_message(status));
     return status == R86_PE_OK;
