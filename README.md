@@ -8,7 +8,7 @@ Rift86 is a user-mode x86 emulator and Win32 compatibility runtime in developmen
 
 The first target is the original Surface RT (Tegra 3) running Windows RT 8.1, already configured to run third-party desktop software. The plan is to load a 32-bit x86 Windows executable, interpret its instructions, and pass supported Win32 calls to Windows RT. A guest Windows installation is unnecessary.
 
-Surface RT has run three x86 test programs. One returns `42`, one creates, writes and closes a file, and one handles two nested messages in a hidden window. Later candidates include extracting an archive with 7-Zip and editing Korean text in Notepad2. [Roadmap](ROADMAP.md)
+Surface RT has run three x86 test programs. One returns `42`, one creates, writes and closes a file, and one handles two nested messages in a hidden window. The first application test uses the standalone x86 edition of 7-Zip 25.01. A later candidate is editing Korean text in Notepad2. [Roadmap](ROADMAP.md)
 
 ## Starting code and engine replacement
 
@@ -62,6 +62,24 @@ At `51ba9f0`, Windows Server 2022 x64 (10.0.20348.5870) ran the same guest twice
 On Surface RT running Windows RT 8.1 (6.3.9600), the ARM32 runner built from `3e7dba2` with clang 23.1.3 printed exactly `42\r\n` and exited with code `0`. The device's `fc /b` comparison matched all four output bytes, and `result.txt` ended in `PASS`. All eight files from the distributed ZIP, including the x86 guest and ARM32 binaries, were byte-for-byte identical in the returned archive.
 
 To repeat the test, use `make device-window-test` with the ARM toolchain below to build `build/Rift86-SurfaceRT-window-test.zip`. On Surface RT, extract the package, run `run-test.cmd` and return the top-level `result.txt`. The expected runner output is `42` with exit code `0`. For native x86 Windows comparison, extract the `build/Rift86-Windows-window-reference.zip` built by `make windows-window-reference`, run `run-reference.cmd` and collect its `result.txt`. The native guest should exit with code `42` and empty standard output.
+
+## 7-Zip 25.01 startup test
+
+The test guest is the root-level i386 `7za.exe` in the official `7z2501-extra.7z` archive (858,112 bytes). On Linux at `eb100c4` (runtime unchanged since `3e7dba2`), `./build/rift86-run /path/to/7za.exe` exited with code `1` before the guest entry point. The diagnostic was `PE32 load: unsupported nonempty PE data directory`. In this file the first unsupported directory is #2, resources, at RVA `0xd8000` with size `0x7d0`. The runner accepts only the executable path. Archive creation and extraction on Surface RT remain untested. [Pinned release files](tests/sevenzip_release.json)
+
+On Windows Server 2022 (build 20348), the native i386 7-Zip 25.01 executable returned `0` for both archive creation (`a`) and extraction (`x`). The restored paths `한글.txt` and `nested/payload.bin` and their SHA-256 hashes matched the inputs. [Native Windows reference](https://github.com/che5ya/Rift86/actions/runs/47542610556)
+
+To reproduce the startup test, extract the archive's root `7za.exe` and `License.txt` into `SEVENZIP_DIR` and download the matching source archive. The package includes the guest, its source archive and its notice. [Official 7-Zip release](https://github.com/ip7z/7zip/releases/tag/25.01)
+
+```sh
+make device-sevenzip-test SEVENZIP_DIR=/path/to/extra SEVENZIP_SOURCE=/path/to/7z2501-src.tar.xz ARM_CC=/path/to/armv7-w64-mingw32-clang
+```
+
+On Surface RT, extract `build/Rift86-SurfaceRT-7zip-startup.zip`, run `run-test.cmd` and collect the top-level `result.txt`. A matching loader diagnostic is recorded as `BLOCKED`. To compare archive creation and extraction on native x86 Windows, run the following in PowerShell from the Rift86 repository and supply the path to the same guest.
+
+```powershell
+./tests/sevenzip_reference.ps1 -SevenZipPath ./7za.exe -ExpectedSha256 26817725650583d99ca3e617a618dd75c0f71bd316b5761780b7361f5f824cad
+```
 
 ## Building and testing the host adapter
 
