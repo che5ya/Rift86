@@ -15,7 +15,7 @@ pe_headers := src/pe32.h src/pe_imports.h src/file_imports.h
 runner_sources := src/run_pe.c $(pe_sources) src/file_bridge.c src/file_host.c
 runner_headers := $(pe_headers) src/file_bridge.h src/file_host.h $(adapter_headers)
 
-.PHONY: test test-native adapter adapter-arm runner runner-arm device-file-test
+.PHONY: test test-native adapter adapter-arm runner runner-arm device-file-test windows-file-reference
 test: build/test_engine build/test_win86_adapter build/rift86-run build/test_pe_mapping
 	./build/test_engine
 	./build/test_win86_adapter
@@ -41,6 +41,9 @@ runner-arm: build/rift86-run.exe
 
 device-file-test: runner-arm
 	$(PYTHON) -B tests/package_file_test.py $(ARM_CC)
+
+windows-file-reference: | build
+	$(PYTHON) -B tests/package_file_test.py --windows-reference
 
 build/rift86-run.exe: $(runner_sources) $(runner_headers) build/libx86_emu.dll.a | build
 	$(ARM_CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -Isrc $(runner_sources) \
