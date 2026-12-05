@@ -1,0 +1,49 @@
+name: Native Windows x86 file reference
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/native-windows-reference.yml'
+      - 'tests/windows_file_reference.cmd'
+      - 'tests/package_file_test.py'
+      - 'tests/test_file_cli.py'
+      - 'tests/test_pe_cli.py'
+
+permissions:
+  contents: read
+
+jobs:
+  reference:
+    runs-on: windows-2022
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Package the i386 fixture
+        run: python -B tests/package_file_test.py --windows-reference
+
+      - name: Run the fixture on Windows
+        shell: pwsh
+        run: |
+          $trial = Join-Path $env:RUNNER_TEMP ("rift86-ref-" + [guid]::NewGuid())
+          Expand-Archive -LiteralPath build/Rift86-Windows-file-reference.zip -DestinationPath $trial
+          Push-Location -LiteralPath $trial
+          try {
+            $PSNativeCommandUseErrorActionPreference = $false
+            & .\run-reference.cmd
+            $rc = $LASTEXITCODE
+            Write-Output '::group::Native reference results'
+            try {
+              Write-Output "Image: $env:ImageOS $env:ImageVersion"
+              Get-Content -LiteralPath native-result.txt -ErrorAction Stop
+            } finally {
+              Write-Output '::endgroup::'
+            }
+            exit $rc
+          } finally {
+            Pop-Location
+          }
