@@ -8,7 +8,7 @@ Rift86은 ARM32 Windows에서 기존 x86용 Windows 데스크톱 앱을 실행�
 
 첫 시험 환경은 타사 데스크톱 프로그램을 실행할 수 있도록 설정된 1세대 Surface RT(Tegra 3)와 Windows RT 8.1입니다. 32비트 x86 Windows 실행 파일을 불러와 명령어를 해석하고, 지원하는 Win32 호출을 기기의 Windows RT에 전달하는 구조를 목표로 합니다. 게스트 Windows를 별도로 설치할 필요가 없습니다.
 
-태블릿에서 처음 검증할 앱 동작은 파일 쓰기, Windows 콜백 수신, 종료 코드 확인입니다. 이후에는 7-Zip으로 압축을 풀고 Notepad2에서 한글 문서를 편집하는 작업을 시험할 계획입니다. [로드맵](ROADMAP.ko.md)
+Surface RT에서 처음 실행한 게스트는 `return42.exe`입니다. 다음으로 검증할 앱 동작은 파일 쓰기, Windows 콜백 수신, 종료 코드 확인입니다. 이후에는 7-Zip으로 압축을 풀고 Notepad2에서 한글 문서를 편집하는 작업을 시험할 계획입니다. [로드맵](ROADMAP.ko.md)
 
 ## 기반 코드와 실행 엔진 교체
 
@@ -30,7 +30,7 @@ python3 tests/test_pe_cli.py --write-fixture build/return42.exe
 
 ## 호스트 어댑터 빌드와 테스트
 
-Linux 테스트에는 GNU Make, C11 컴파일러와 Python 3이 필요합니다. 게스트 함수가 스택에서 32비트 인수 두 개를 읽어 더하고 복귀하면 EAX의 결과와 RET 직후의 스택 포인터를 검사합니다. 합이 32비트 범위를 넘어 0이 될 때의 캐리·제로 플래그와 미지원 명령의 게스트 주소·연산 코드도 확인합니다. 32비트 x86 실행을 지원하는 Linux에서 네이티브 결과를 대조하려면 `make test-native`를 실행합니다. 테스트 대상 `test`에는 외부에 공개한 Win86emu 호출 규약 검사도 포함됩니다. Surface RT 앱 검증은 이후 단계입니다.
+Linux 테스트에는 GNU Make, C11 컴파일러와 Python 3이 필요합니다. 게스트 함수가 스택에서 32비트 인수 두 개를 읽어 더하고 복귀하면 EAX의 결과와 RET 직후의 스택 포인터를 검사합니다. 합이 32비트 범위를 넘어 0이 될 때의 캐리·제로 플래그와 미지원 명령의 게스트 주소·연산 코드도 확인합니다. 32비트 x86 실행을 지원하는 Linux에서 네이티브 결과를 대조하려면 `make test-native`를 실행합니다. 테스트 대상 `test`에는 외부에 공개한 Win86emu 호출 규약 검사도 포함됩니다.
 
 `make adapter`를 실행하면 Linux 공유 라이브러리 `build/libx86_emu.so`가 생성됩니다. 호스트에서는 Win86emu의 기존 진입점을 통해 다음과 같이 게스트 함수를 호출합니다.
 
@@ -41,7 +41,7 @@ Linux 테스트에는 GNU Make, C11 컴파일러와 Python 3이 필요합니다.
 
 ## ARM32 어댑터 교차 빌드
 
-`armv7-w64-mingw32-clang`이 PATH에 있는 상태에서 `make adapter-arm`을 실행하거나 `ARM_CC`에 해당 컴파일러의 전체 경로를 지정합니다. 이 대상은 GNU Make 4.3 이상에서 DLL(`build/x86_emu.dll`)과 ARM 호출 프로그램을 링크할 때 쓰는 임포트 라이브러리(`build/libx86_emu.dll.a`)를 생성합니다. LLVM-MinGW 20261006 UCRT 도구로 빌드한 DLL에서 PE32/ARMNT 형식, Windows 서브시스템 버전 6.3, 내보낸 함수 `EmuInitialize`와 `EmuExecute`를 확인했습니다. DLL은 KERNEL32와 UCRT API를 가져옵니다. `make runner-arm`은 ARM32 콘솔 실행기 `build/rift86-run.exe`를 이 DLL과 링크합니다. Windows RT 8.1에서 실행기와 DLL을 함께 로드하고 임포트를 해석한 뒤 게스트 진입점을 실행하는 과정은 Surface RT 실기 검증이 남아 있습니다.
+`armv7-w64-mingw32-clang`이 PATH에 있는 상태에서 `make adapter-arm`을 실행하거나 `ARM_CC`에 해당 컴파일러의 전체 경로를 지정합니다. 이 대상은 GNU Make 4.3 이상에서 DLL(`build/x86_emu.dll`)과 ARM 호출 프로그램을 링크할 때 쓰는 임포트 라이브러리(`build/libx86_emu.dll.a`)를 생성합니다. LLVM-MinGW 20261006 UCRT 도구로 빌드한 DLL에서 PE32/ARMNT 형식, Windows 서브시스템 버전 6.3, 내보낸 함수 `EmuInitialize`와 `EmuExecute`를 확인했습니다. DLL은 KERNEL32와 UCRT API를 가져옵니다. `make runner-arm`은 ARM32 콘솔 실행기 `build/rift86-run.exe`를 이 DLL과 링크합니다. 관리자가 Windows RT 8.1(6.3.9600)을 설치한 Surface RT에서 커밋 `22e719b`의 `rift86-run.exe return42.exe`를 실행했습니다. 실행기는 `42`를 출력하고 종료 코드 `0`으로 끝났습니다. 이 게스트에는 Win32 임포트가 없습니다.
 
 ## 라이선스와 기여
 

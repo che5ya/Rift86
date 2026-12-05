@@ -8,7 +8,7 @@ Rift86 is a user-mode x86 emulator and Win32 compatibility runtime in developmen
 
 The first target is the original Surface RT (Tegra 3) running Windows RT 8.1, already configured to run third-party desktop software. The plan is to load a 32-bit x86 Windows executable, interpret its instructions, and pass supported Win32 calls to Windows RT. A guest Windows installation is unnecessary.
 
-On the tablet, the first application tests will write a file, receive a Windows callback and check the exit code. Later candidates include extracting an archive with 7-Zip and editing Korean text in Notepad2. [Roadmap](ROADMAP.md)
+The first Surface RT test ran the `return42.exe` guest. The next application tests will write a file, receive a Windows callback and check the exit code. Later candidates include extracting an archive with 7-Zip and editing Korean text in Notepad2. [Roadmap](ROADMAP.md)
 
 ## Starting code and engine replacement
 
@@ -30,7 +30,7 @@ The expected output is `42`. The runner maps the headers and sections into a bou
 
 ## Building and testing the host adapter
 
-The Linux tests use GNU Make, a C11 compiler and Python 3. The guest function reads two 32-bit stack arguments, adds them and returns. The checks include the result in EAX, the stack pointer after RET, the carry and zero flags for an addition that wraps to zero, and the guest address and opcode of an unsupported instruction. For a native comparison on Linux with 32-bit x86 execution support, run `make test-native`. The `test` target also exercises the exported Win86emu calls. Surface RT application tests are a later milestone.
+The Linux tests use GNU Make, a C11 compiler and Python 3. The guest function reads two 32-bit stack arguments, adds them and returns. The checks include the result in EAX, the stack pointer after RET, the carry and zero flags for an addition that wraps to zero, and the guest address and opcode of an unsupported instruction. For a native comparison on Linux with 32-bit x86 execution support, run `make test-native`. The `test` target also exercises the exported Win86emu calls.
 
 `make adapter` builds the Linux shared library `build/libx86_emu.so`. To call a guest function through its Win86emu entry points, use this sequence.
 
@@ -41,7 +41,7 @@ The Linux tests use GNU Make, a C11 compiler and Python 3. The guest function re
 
 ## Cross-building the ARM32 adapter
 
-Run `make adapter-arm` with `armv7-w64-mingw32-clang` on PATH, or set `ARM_CC` to its full path. Use GNU Make 4.3 or later. The target produces `build/x86_emu.dll` and its import library `build/libx86_emu.dll.a` for ARM callers. With the LLVM-MinGW 20261006 UCRT toolchain, the DLL was verified as PE32/ARMNT, with Windows subsystem version 6.3 and the exports `EmuInitialize` and `EmuExecute`. The DLL imports KERNEL32 and UCRT APIs. Use `make runner-arm` to link the ARM32 console runner `build/rift86-run.exe` to this DLL. Loading the runner and DLL together on Windows RT 8.1, resolving their imports and interpreting the guest entry on a Surface RT still require device validation.
+Run `make adapter-arm` with `armv7-w64-mingw32-clang` on PATH, or set `ARM_CC` to its full path. Use GNU Make 4.3 or later. The target produces `build/x86_emu.dll` and its import library `build/libx86_emu.dll.a` for ARM callers. With the LLVM-MinGW 20261006 UCRT toolchain, the DLL was verified as PE32/ARMNT, with Windows subsystem version 6.3 and the exports `EmuInitialize` and `EmuExecute`. The DLL imports KERNEL32 and UCRT APIs. Use `make runner-arm` to link the ARM32 console runner `build/rift86-run.exe` to this DLL. At commit `22e719b`, the maintainer ran `rift86-run.exe return42.exe` on a Surface RT running Windows RT 8.1 (6.3.9600). The runner printed `42` and exited with status `0`. This guest uses no Win32 imports.
 
 ## License and contributions
 
