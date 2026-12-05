@@ -20,6 +20,18 @@ typedef struct {
  * Unbind before releasing or reusing the RAM.
  */
 EMU_EXPORT int r86_win86_bind(uint32_t base, uint8_t *bytes, size_t size, size_t image_size);
+
+typedef struct {
+    uint32_t rva;
+    uint32_t size;
+} R86CodeRange;
+
+/* As above, with all guest instruction fetches confined to the nonempty
+ * image interval [code.rva, code.rva + code.size). Stack bounds still use
+ * the full image size. r86_win86_bind permits the entire image as code.
+ */
+EMU_EXPORT int r86_win86_bind_section(uint32_t base, uint8_t *bytes, size_t size,
+                                      size_t image_size, R86CodeRange code);
 EMU_EXPORT void r86_win86_unbind(void);
 
 /* EmuExecute returns EAX on success and zero on failure. Read the result

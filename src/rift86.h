@@ -25,7 +25,7 @@ typedef struct {
     R86Status status;
     uint32_t instruction_address;
     uint32_t access_address; /* Start of the operand or frame on R86_MEMORY_FAULT. */
-    uint8_t bytes[4];        /* Bytes consumed by the decoder at instruction_address. */
+    uint8_t bytes[4];        /* First four bytes fetched at instruction_address. */
     uint8_t byte_count;
 } R86Result;
 

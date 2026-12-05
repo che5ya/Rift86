@@ -1,4 +1,4 @@
-#include "rift86.h"
+#include "rift86_internal.h"
 
 #include <stdbool.h>
 
@@ -8,7 +8,23 @@ typedef struct {
     uint32_t base;
 } GuestMemory;
 
-typedef enum { INVALID, MOV_STACK, ADD_STACK, NEAR_RET } Operation;
+typedef enum { INVALID, MOV_STACK, ADD_STACK, MOV_IMMEDIATE, NEAR_RET } Operation;
+
+typedef struct {
+    uint32_t address;
+    uint8_t bytes[5]; /* Longest instruction currently decoded is B8 imm32. */
+    uint8_t length;
+    R86Status status;
+} Instruction;
+
+static R86Result report(const Instruction *instruction, R86Status status, uint32_t access)
+{
+    R86Result result = {.status = status, .instruction_address = instruction->address,
+                        .access_address = access};
+    for (size_t i = 0; i < instruction->length && i < sizeof result.bytes; ++i)
+        result.bytes[result.byte_count++] = instruction->bytes[i];
+    return result;
+}
 
 static bool contains(GuestMemory memory, uint32_t address, size_t width)
 {
@@ -18,23 +34,23 @@ static bool contains(GuestMemory memory, uint32_t address, size_t width)
     return offset < memory.size && width <= memory.size - offset;
 }
 
-static bool fetch_byte(GuestMemory memory, R86Result *instruction)
+static bool fetch_byte(GuestMemory memory, Instruction *instruction)
 {
-    uint32_t start = instruction->instruction_address;
-    uint8_t index = instruction->byte_count;
+    uint32_t start = instruction->address;
+    uint8_t index = instruction->length;
     if (index > UINT32_MAX - start || !contains(memory, start + index, 1))
         return false;
 
     instruction->bytes[index] = memory.bytes[start + index - memory.base];
-    instruction->byte_count++;
+    instruction->length++;
     return true;
 }
 
-static bool match_byte(GuestMemory memory, R86Result *instruction, uint8_t expected)
+static bool match_byte(GuestMemory memory, Instruction *instruction, uint8_t expected)
 {
     if (!fetch_byte(memory, instruction))
         return false;
-    if (instruction->bytes[instruction->byte_count - 1] == expected)
+    if (instruction->bytes[instruction->length - 1] == expected)
         return true;
     instruction->status = R86_UNSUPPORTED;
     return false;
@@ -44,13 +60,19 @@ static bool match_byte(GuestMemory memory, R86Result *instruction, uint8_t expec
  * and "32-Bit Addressing Forms with the SIB Byte". 44 24 selects EAX and
  * [ESP + signed disp8] for both supported register/memory operations.
  */
-static Operation decode(GuestMemory memory, R86Result *instruction)
+static Operation decode(GuestMemory memory, Instruction *instruction)
 {
     if (!fetch_byte(memory, instruction))
         return INVALID;
     switch (instruction->bytes[0]) {
     case 0xc3:
         return NEAR_RET;
+    case 0xb8:
+        while (instruction->length < 5) {
+            if (!fetch_byte(memory, instruction))
+                return INVALID;
+        }
+        return MOV_IMMEDIATE;
     case 0x8b:
     case 0x03:
         break;
@@ -73,13 +95,17 @@ static uint32_t stack_operand(uint32_t esp, uint8_t displacement)
     return esp - (256u - displacement);
 }
 
+static uint32_t little_u32(const uint8_t *p)
+{
+    return (uint32_t)p[0] | (uint32_t)p[1] << 8 |
+           (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+}
+
 static bool read_dword(GuestMemory memory, uint32_t address, uint32_t *value)
 {
     if (!contains(memory, address, 4))
         return false;
-    const uint8_t *p = &memory.bytes[address - memory.base];
-    *value = (uint32_t)p[0] | (uint32_t)p[1] << 8 |
-             (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+    *value = little_u32(&memory.bytes[address - memory.base]);
     return true;
 }
 
@@ -111,42 +137,41 @@ static void add_eax(R86Cpu *cpu, uint32_t operand)
     cpu->eflags = flags;
 }
 
-/* Intel SDM Vol. 2, MOV r32,r/m32 and RET (near, 32-bit, no immediate).
+/* Intel SDM Vol. 2, MOV r32,r/m32, MOV r32,imm32 and RET (near, no immediate).
  * Fetch and operand reads finish before the current instruction commits.
  */
-static R86Result execute(R86Cpu *cpu, GuestMemory guest, size_t code_size,
+static R86Result execute(R86Cpu *cpu, GuestMemory guest, GuestMemory code,
                          uint32_t return_address, uint32_t step_limit)
 {
-    GuestMemory code = {guest.bytes, code_size, guest.base};
     for (; step_limit != 0; step_limit--) {
-        R86Result result = {.status = R86_TRUNCATED, .instruction_address = cpu->eip};
-        Operation op = decode(code, &result);
+        Instruction instruction = {.address = cpu->eip, .status = R86_TRUNCATED};
+        Operation op = decode(code, &instruction);
         if (op == INVALID)
-            return result;
+            return report(&instruction, instruction.status, 0);
+        if (op == MOV_IMMEDIATE) {
+            cpu->eax = little_u32(&instruction.bytes[1]);
+            cpu->eip += instruction.length;
+            continue;
+        }
 
         uint32_t address = cpu->esp;
         if (op != NEAR_RET)
-            address = stack_operand(cpu->esp, result.bytes[3]);
+            address = stack_operand(cpu->esp, instruction.bytes[3]);
         uint32_t value;
-        if (!read_dword(guest, address, &value)) {
-            result.status = R86_MEMORY_FAULT;
-            result.access_address = address;
-            return result;
-        }
+        if (!read_dword(guest, address, &value))
+            return report(&instruction, R86_MEMORY_FAULT, address);
 
         if (op == NEAR_RET) {
             cpu->esp += 4;
             cpu->eip = value;
-            if (value == return_address) {
-                result.status = R86_RETURNED;
-                return result;
-            }
+            if (value == return_address)
+                return report(&instruction, R86_RETURNED, 0);
         } else {
             if (op == MOV_STACK)
                 cpu->eax = value;
             else
                 add_eax(cpu, value);
-            cpu->eip += result.byte_count;
+            cpu->eip += instruction.length;
         }
     }
     return (R86Result){.status = R86_STEP_LIMIT, .instruction_address = cpu->eip};
@@ -163,7 +188,7 @@ R86Result r86_run(R86Cpu *cpu, const uint8_t *memory, size_t memory_size,
     if (cpu == NULL || (memory == NULL && memory_size != 0) || !fits_guest(0, memory_size))
         return (R86Result){.status = R86_INVALID_ARGUMENT};
     GuestMemory guest = {memory, memory_size, 0};
-    return execute(cpu, guest, memory_size, return_address, step_limit);
+    return execute(cpu, guest, guest, return_address, step_limit);
 }
 
 static void write_frame(uint8_t *destination, const R86Call *call)
@@ -193,12 +218,13 @@ static bool valid_arguments(const R86Call *call)
            (call->arg_count == 0 || call->args != NULL);
 }
 
-R86Result r86_call_mapped(R86Cpu *cpu, R86Memory memory, const R86Call *call)
+R86Result r86_call_mapped_from(R86Cpu *cpu, R86Memory memory, const R86Call *call,
+                               uint32_t code_rva)
 {
     if (cpu == NULL)
         return (R86Result){.status = R86_INVALID_ARGUMENT};
     R86Result error = {.status = R86_INVALID_ARGUMENT, .instruction_address = cpu->eip};
-    if (!valid_mapping(memory) || !valid_arguments(call))
+    if (!valid_mapping(memory) || !valid_arguments(call) || code_rva > memory.code_size)
         return error;
 
     R86Call request = *call;
@@ -214,8 +240,9 @@ R86Result r86_call_mapped(R86Cpu *cpu, R86Memory memory, const R86Call *call)
 
     write_frame(&memory.bytes[frame_start - memory.base], &request);
     cpu->esp = frame_start;
-    R86Result result = execute(cpu, guest, memory.code_size, request.return_address,
-                               request.step_limit);
+    GuestMemory code = {memory.bytes + code_rva, memory.code_size - code_rva,
+                        memory.base + code_rva};
+    R86Result result = execute(cpu, guest, code, request.return_address, request.step_limit);
     if (result.status == R86_RETURNED) {
         if (cpu->esp != frame_start + 4)
             result.status = R86_STACK_IMBALANCE;
@@ -223,6 +250,11 @@ R86Result r86_call_mapped(R86Cpu *cpu, R86Memory memory, const R86Call *call)
             cpu->esp = caller_esp;
     }
     return result;
+}
+
+R86Result r86_call_mapped(R86Cpu *cpu, R86Memory memory, const R86Call *call)
+{
+    return r86_call_mapped_from(cpu, memory, call, 0);
 }
 
 R86Result r86_call(R86Cpu *cpu, uint8_t *memory, size_t memory_size,

@@ -16,9 +16,21 @@ Rift86은 **mamaich의 Win86emu**와 **satouhinata1이 제출한 미병합 PR #2
 
 원본에서 x86 호출을 전달하는 코드는 DOSBox와 Bochs 엔진 DLL을 불러옵니다. Rift86은 이 실행 경로를 교체하고 두 엔진의 코드, 표, 바이너리, 설정을 빌드와 배포에서 제외합니다. 대체 엔진은 앱이 사용하는 x86 명령을 공개 CPU 명세와 네이티브 x86 실행 결과에 근거해 직접 구현합니다.
 
+## Linux에서 게스트 PE32 파일 실행
+
+저장소 루트에서 실행기를 빌드하고 Python 3으로 작은 i386 테스트 실행 파일을 생성합니다.
+
+```sh
+make runner
+python3 tests/test_pe_cli.py --write-fixture build/return42.exe
+./build/rift86-run build/return42.exe
+```
+
+기대 출력은 `42`입니다. 실행기는 PE 헤더와 섹션을 범위가 제한된 게스트 버퍼에 배치합니다. 게스트 주소는 PE에 기록된 기본 이미지 주소에서 시작합니다. 진입점이 실행 가능한 섹션에 있는지 확인한 뒤 `EmuExecute(entry, 0)`을 호출합니다. 해석기는 게스트 메모리의 `MOV EAX, 42`와 `RET`를 실행하고, 실행기는 EAX 값을 출력합니다. 로더는 데이터 디렉터리가 모두 비어 있는 i386 PE32 콘솔·GUI 실행 파일을 받습니다. 파일 크기와 매핑된 이미지 크기는 각각 64 MiB로 제한됩니다. 이 테스트는 게스트 함수를 직접 호출합니다. Win32 프로세스 초기화와 임포트한 API의 호출은 이후 단계입니다. PE 파일, 어댑터, CPU 테스트는 `make test`로 실행합니다.
+
 ## 호스트 어댑터 빌드와 테스트
 
-Linux에서 C11 컴파일러와 Make를 사용해 저장소 루트에서 `make test`를 실행합니다. 게스트 함수가 스택에서 32비트 인수 두 개를 읽어 더하고 복귀하면 EAX의 결과와 RET 직후의 스택 포인터를 검사합니다. 합이 32비트 범위를 넘어 0이 될 때의 캐리·제로 플래그와 미지원 명령의 게스트 주소·연산 코드도 확인합니다. 32비트 x86 실행을 지원하는 Linux에서 네이티브 결과를 대조하려면 `make test-native`를 실행합니다. 테스트 대상 `test`에는 외부에 공개한 Win86emu 호출 규약 검사도 포함됩니다. Surface RT 앱 검증은 이후 단계입니다.
+Linux 테스트에는 GNU Make, C11 컴파일러와 Python 3이 필요합니다. 게스트 함수가 스택에서 32비트 인수 두 개를 읽어 더하고 복귀하면 EAX의 결과와 RET 직후의 스택 포인터를 검사합니다. 합이 32비트 범위를 넘어 0이 될 때의 캐리·제로 플래그와 미지원 명령의 게스트 주소·연산 코드도 확인합니다. 32비트 x86 실행을 지원하는 Linux에서 네이티브 결과를 대조하려면 `make test-native`를 실행합니다. 테스트 대상 `test`에는 외부에 공개한 Win86emu 호출 규약 검사도 포함됩니다. Surface RT 앱 검증은 이후 단계입니다.
 
 `make adapter`를 실행하면 Linux 공유 라이브러리 `build/libx86_emu.so`가 생성됩니다. 호스트에서는 Win86emu의 기존 진입점을 통해 다음과 같이 게스트 함수를 호출합니다.
 
@@ -29,7 +41,7 @@ Linux에서 C11 컴파일러와 Make를 사용해 저장소 루트에서 `make t
 
 ## ARM32 어댑터 교차 빌드
 
-`armv7-w64-mingw32-clang`이 PATH에 있는 상태에서 `make adapter-arm`을 실행하거나 `ARM_CC`에 해당 컴파일러의 전체 경로를 지정합니다. 이 대상은 GNU Make 4.3 이상에서 DLL(`build/x86_emu.dll`)과 ARM 호출 프로그램을 링크할 때 쓰는 임포트 라이브러리(`build/libx86_emu.dll.a`)를 생성합니다. LLVM-MinGW 20261006 UCRT 도구로 빌드한 DLL에서 PE32/ARMNT 형식, Windows 서브시스템 버전 6.3, 내보낸 함수 `EmuInitialize`와 `EmuExecute`를 확인했습니다. DLL은 KERNEL32와 UCRT API를 가져옵니다. Windows RT 8.1에서의 DLL 로딩, 임포트 해석, PE 로더의 게스트 메모리 등록은 실기 검증이 남아 있습니다.
+`armv7-w64-mingw32-clang`이 PATH에 있는 상태에서 `make adapter-arm`을 실행하거나 `ARM_CC`에 해당 컴파일러의 전체 경로를 지정합니다. 이 대상은 GNU Make 4.3 이상에서 DLL(`build/x86_emu.dll`)과 ARM 호출 프로그램을 링크할 때 쓰는 임포트 라이브러리(`build/libx86_emu.dll.a`)를 생성합니다. LLVM-MinGW 20261006 UCRT 도구로 빌드한 DLL에서 PE32/ARMNT 형식, Windows 서브시스템 버전 6.3, 내보낸 함수 `EmuInitialize`와 `EmuExecute`를 확인했습니다. DLL은 KERNEL32와 UCRT API를 가져옵니다. `make runner-arm`은 ARM32 콘솔 실행기 `build/rift86-run.exe`를 이 DLL과 링크합니다. Windows RT 8.1에서 실행기와 DLL을 함께 로드하고 임포트를 해석한 뒤 게스트 진입점을 실행하는 과정은 Surface RT 실기 검증이 남아 있습니다.
 
 ## 라이선스와 기여
 

@@ -46,6 +46,24 @@ static void check_short_instruction(void)
     CHECK(cpu.eip == 0 && cpu.eax == 99);
 }
 
+static void check_immediate_move(void)
+{
+    const uint8_t code[] = {0xb8, 0x78, 0x56, 0x34, 0xf2};
+    /* ESP deliberately has no mapped stack. MOV needs only instruction bytes. */
+    R86Cpu cpu = {.esp = UINT32_MAX, .eflags = 0x8d7};
+    R86Result r = r86_run(&cpu, code, sizeof code, RETURN_ADDRESS, 1);
+    CHECK(r.status == R86_STEP_LIMIT && cpu.eip == sizeof code);
+    CHECK(cpu.eax == UINT32_C(0xf2345678) && cpu.eflags == 0x8d7 && cpu.esp == UINT32_MAX);
+
+    for (size_t n = 0; n < sizeof code; ++n) {
+        cpu = (R86Cpu){.eax = 99, .esp = UINT32_MAX, .eflags = 0x8d7};
+        r = r86_run(&cpu, code, n, RETURN_ADDRESS, 1);
+        CHECK(r.status == R86_TRUNCATED && r.instruction_address == 0);
+        CHECK(r.byte_count == n && memcmp(r.bytes, code, n) == 0);
+        CHECK(cpu.eip == 0 && cpu.eax == 99 && cpu.eflags == 0x8d7 && cpu.esp == UINT32_MAX);
+    }
+}
+
 static void check_bad_stack(void)
 {
     uint8_t memory[MEMORY_SIZE] = {0};
@@ -145,12 +163,13 @@ int main(void)
         check_return(&add_cases[i]);
     check_bad_instruction();
     check_short_instruction();
+    check_immediate_move();
     check_bad_stack();
     check_step_limit();
     check_call_boundary();
     check_call_arity();
     check_frame_rejection();
     check_internal_return();
-    printf("PASS: %zu addition cases, 5 instruction/return scenarios and 3 host call scenarios\n", count);
+    printf("PASS: %zu addition cases, 6 instruction/return scenarios and 3 host call scenarios\n", count);
     return 0;
 }

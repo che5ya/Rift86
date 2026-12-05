@@ -1,0 +1,35 @@
+#ifndef RIFT86_PE32_H
+#define RIFT86_PE32_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+typedef enum {
+    R86_PE_OK,
+    R86_PE_ARGUMENT,
+    R86_PE_HEADER,
+    R86_PE_TARGET,
+    R86_PE_DIRECTORY,
+    R86_PE_LAYOUT,
+    R86_PE_SECTION,
+    R86_PE_OVERLAP,
+    R86_PE_ENTRY,
+    R86_PE_NO_MEMORY
+} R86PeStatus;
+
+typedef struct {
+    uint8_t *bytes;
+    size_t size;          /* Mapped image and private interpreter stack. */
+    uint32_t image_size;
+    uint32_t base;        /* Preferred guest image base. */
+    uint32_t entry;       /* Absolute guest entry address. */
+    uint32_t code_rva;    /* Executable section containing entry. */
+    uint32_t code_size;   /* Initialized bytes, excluding file padding. */
+} R86PeImage;
+
+/* Supply an unused output struct. Success transfers ownership of bytes to
+ * the caller (free); failure leaves *out zeroed. No host code is executed. */
+R86PeStatus r86_pe_load(const uint8_t *file, size_t length, R86PeImage *out);
+const char *r86_pe_message(R86PeStatus status);
+
+#endif

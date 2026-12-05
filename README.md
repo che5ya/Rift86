@@ -16,9 +16,21 @@ Rift86 starts from **mamaich’s Win86emu** and **satouhinata1’s unmerged PR #
 
 The upstream dispatcher loads DOSBox and Bochs engine DLLs. Rift86 will replace that execution path and exclude both engines’ code, tables, binaries and settings from its builds and releases. The replacement implements the x86 instructions applications need using published CPU specifications and native x86 results.
 
+## Running a guest PE32 file on Linux
+
+Build the command-line runner from the repository root and generate the small i386 test executable with Python 3:
+
+```sh
+make runner
+python3 tests/test_pe_cli.py --write-fixture build/return42.exe
+./build/rift86-run build/return42.exe
+```
+
+The expected output is `42`. The runner maps the headers and sections into a bounded guest byte buffer at the image's preferred virtual address. It checks that the entry lies in an executable section, then calls `EmuExecute(entry, 0)`. The interpreter reads `MOV EAX, 42` and `RET` from guest memory. The printed value comes from EAX. The loader accepts i386 PE32 console or GUI executables with empty data directories. File size and mapped image size are each limited to 64 MiB. This test enters a guest function directly. Win32 process startup and imported API calls are later milestones. Run `make test` for the PE file, adapter and CPU tests.
+
 ## Building and testing the host adapter
 
-On Linux, run `make test` from the repository root with Make and a C11 compiler. The guest function reads two 32-bit stack arguments, adds them and returns. The checks include the result in EAX, the stack pointer after RET, the carry and zero flags for an addition that wraps to zero, and the guest address and opcode of an unsupported instruction. For a native comparison on Linux with 32-bit x86 execution support, run `make test-native`. The `test` target also exercises the exported Win86emu calls. Surface RT application tests are a later milestone.
+The Linux tests use GNU Make, a C11 compiler and Python 3. The guest function reads two 32-bit stack arguments, adds them and returns. The checks include the result in EAX, the stack pointer after RET, the carry and zero flags for an addition that wraps to zero, and the guest address and opcode of an unsupported instruction. For a native comparison on Linux with 32-bit x86 execution support, run `make test-native`. The `test` target also exercises the exported Win86emu calls. Surface RT application tests are a later milestone.
 
 `make adapter` builds the Linux shared library `build/libx86_emu.so`. To call a guest function through its Win86emu entry points, use this sequence.
 
@@ -29,7 +41,7 @@ On Linux, run `make test` from the repository root with Make and a C11 compiler.
 
 ## Cross-building the ARM32 adapter
 
-Run `make adapter-arm` with `armv7-w64-mingw32-clang` on PATH, or set `ARM_CC` to its full path. Use GNU Make 4.3 or later. The target produces `build/x86_emu.dll` and its import library `build/libx86_emu.dll.a` for ARM callers. With the LLVM-MinGW 20261006 UCRT toolchain, the DLL was verified as PE32/ARMNT, with Windows subsystem version 6.3 and the exports `EmuInitialize` and `EmuExecute`. The DLL imports KERNEL32 and UCRT APIs. Loading it on Windows RT 8.1, resolving those imports and binding memory from the PE loader still require device validation.
+Run `make adapter-arm` with `armv7-w64-mingw32-clang` on PATH, or set `ARM_CC` to its full path. Use GNU Make 4.3 or later. The target produces `build/x86_emu.dll` and its import library `build/libx86_emu.dll.a` for ARM callers. With the LLVM-MinGW 20261006 UCRT toolchain, the DLL was verified as PE32/ARMNT, with Windows subsystem version 6.3 and the exports `EmuInitialize` and `EmuExecute`. The DLL imports KERNEL32 and UCRT APIs. Use `make runner-arm` to link the ARM32 console runner `build/rift86-run.exe` to this DLL. Loading the runner and DLL together on Windows RT 8.1, resolving their imports and interpreting the guest entry on a Surface RT still require device validation.
 
 ## License and contributions
 

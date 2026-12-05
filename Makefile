@@ -3,22 +3,41 @@ CFLAGS ?= -O2
 CPPFLAGS ?=
 NATIVE_CC ?= $(CC)
 ARM_CC ?= armv7-w64-mingw32-clang
+PYTHON ?= python3
 
 engine := src/rift86.c
-test_headers := src/rift86.h tests/add_fixture.h
+test_headers := src/rift86.h src/rift86_internal.h tests/add_fixture.h
 
-adapter_headers := src/win86_adapter.h src/x86emul.h src/rift86.h
+adapter_headers := src/win86_adapter.h src/x86emul.h src/rift86.h src/rift86_internal.h
 adapter_library := build/libx86_emu.so
+runner_sources := src/run_pe.c src/pe32.c
 
-.PHONY: test test-native adapter adapter-arm
-test: build/test_engine build/test_win86_adapter
+.PHONY: test test-native adapter adapter-arm runner runner-arm
+test: build/test_engine build/test_win86_adapter build/rift86-run build/test_pe_mapping
 	./build/test_engine
 	./build/test_win86_adapter
+	$(PYTHON) tests/test_pe_cli.py build/rift86-run build/test_pe_mapping
 
 adapter: $(adapter_library)
 
+runner: build/rift86-run
+
+build/rift86-run: $(runner_sources) src/pe32.h $(adapter_library) $(adapter_headers) | build
+	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -Isrc $(runner_sources) \
+	  -Lbuild -lx86_emu -Wl,-rpath,'$$ORIGIN' $(LDFLAGS) -o $@
+
+build/test_pe_mapping: tests/test_pe_mapping.c src/pe32.c src/pe32.h | build
+	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -Isrc tests/test_pe_mapping.c \
+	  src/pe32.c $(LDFLAGS) -o $@
+
 # PE32/ARMNT for Windows 8.1. LLVM-MinGW must be on PATH (or set ARM_CC).
 adapter-arm: build/x86_emu.dll build/libx86_emu.dll.a
+
+runner-arm: build/rift86-run.exe
+
+build/rift86-run.exe: $(runner_sources) src/pe32.h $(adapter_headers) build/libx86_emu.dll.a | build
+	$(ARM_CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -Isrc $(runner_sources) \
+	  -Lbuild -lx86_emu -Wl,--subsystem,console:6.03 -o $@
 
 build/x86_emu.dll build/libx86_emu.dll.a &: src/win86_adapter.c $(engine) $(adapter_headers) | build
 	$(ARM_CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -DRIFT86_BUILD_DLL \
