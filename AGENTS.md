@@ -12,9 +12,9 @@ Rift86 targets 32-bit x86 desktop applications on the first-generation Surface R
 
 ## Implementation and provenance
 
-- Implement the CPU core, PE32 loader and Win32 call bridge from architecture specifications, public API documentation and observations from programs you can run. Record the specification section or test case behind an observable behavior, especially where documentation leaves room for interpretation.
-- Treat mamaich’s Win86emu as historical inspiration. Keep its source and patches outside the Rift86 implementation. Keep DOSBox and Bochs code, copied tables, engine settings, DLLs and archives out of source trees and release packages. Translating an existing implementation or regenerating it from its source carries its provenance forward.
-- Apply the project’s MIT license to original contributions. Identify the source and license of any proposed third-party input, including test fixtures, before adding it. Prefer a small test program whose source can ship with its expected results.
+- Use mamaich’s Win86emu and the code proposed in upstream PR #2 as the starting points. For each file brought into Rift86, record its upstream path, revision, author or notice, applicable terms and dependencies in the [provenance inventory](PROVENANCE.md). Apply the MIT license to original Rift86 contributions and preserve upstream notices and terms. Include test fixtures in this review.
+- Exclude code and tables derived from DOSBox or Bochs, including material embedded in other files. Check build targets, dynamic DLL loads, registry settings and the contents of archives for dependencies on either engine. Implement the required CPU behavior from architecture specifications and observed native x86 results. Record the relevant specification section or test case.
+- For retained PE32 and Win32 code, use the public format and API documentation to verify behavior at the replacement engine boundary. Prefer small test programs whose source can ship with their expected results.
 
 ## Runtime code and diagnostics
 

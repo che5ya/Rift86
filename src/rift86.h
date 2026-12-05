@@ -1,0 +1,60 @@
+#ifndef RIFT86_H
+#define RIFT86_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+typedef struct {
+    uint32_t eax;
+    uint32_t eip;
+    uint32_t esp;
+    uint32_t eflags;
+} R86Cpu;
+
+typedef enum {
+    R86_RETURNED,
+    R86_UNSUPPORTED,
+    R86_TRUNCATED,
+    R86_MEMORY_FAULT,
+    R86_STEP_LIMIT,
+    R86_INVALID_ARGUMENT,
+    R86_STACK_IMBALANCE
+} R86Status;
+
+typedef struct {
+    R86Status status;
+    uint32_t instruction_address;
+    uint32_t access_address; /* Start of the operand or frame on R86_MEMORY_FAULT. */
+    uint8_t bytes[4];        /* Bytes consumed by the decoder at instruction_address. */
+    uint8_t byte_count;
+} R86Result;
+
+/* Run the supported IA-32 instructions with 32-bit operands and addresses.
+ * EIP and ESP are offsets in memory. The caller supplies initial EFLAGS and
+ * lays out [return address, arguments...] at ESP. A near RET to return_address
+ * pops the return address; the caller still owns the arguments. On failure,
+ * cpu describes the state immediately before the failing instruction.
+ */
+R86Result r86_run(R86Cpu *cpu, const uint8_t *memory, size_t memory_size,
+                  uint32_t return_address, uint32_t step_limit);
+
+enum { R86_MAX_ARGS = 8 };
+
+typedef struct {
+    const uint32_t *args;
+    size_t arg_count;
+    uint32_t return_address;
+    uint32_t step_limit;
+} R86Call;
+
+/* Call the guest function at EIP. ESP is the exclusive top of its available
+ * stack. The host writes the cdecl frame into guest RAM, then on a balanced
+ * return discards the arguments, restoring the pre-call ESP. EAX holds the
+ * result and EIP holds return_address. A frame/setup error changes nothing.
+ * An execution error leaves the frame and guest state available to inspect.
+ * cpu is host state and must be separate from guest RAM.
+ */
+R86Result r86_call(R86Cpu *cpu, uint8_t *memory, size_t memory_size,
+                   const R86Call *call);
+
+#endif
