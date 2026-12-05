@@ -24,6 +24,8 @@ Rift86 targets 32-bit x86 desktop applications on the first-generation Surface R
 
 ## Verification and review
 
+After validating a major unit of work, commit it and push it to the agreed remote branch. Write commit messages in English and format the subject as `# TYPE - English summary`. Use `ADD`, `DELETE`, `RENAME` or `MERGE` for the type. If the type is unclear, ask the maintainer before committing.
+
 - Cover new behavior with repeatable tests. For a fix, first make a regression test fail on the old code. Include a successful path and a specific failure in each end-to-end suite. For example, a file bridge test should check both the bytes read back and the error returned for a missing file.
 - For changes that touch per-thread state, locks or retries, exercise the affected case explicitly. A nested Windows callback must restore the outer guest state, and a retried operation must respect its documented effect.
 - Compare instruction results with the same input on native x86, including registers, memory and architecturally defined flags. For a bridge change, test arguments, stack balance and the return value. Exercise a callback when the affected API calls back into guest code.
