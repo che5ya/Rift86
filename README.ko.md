@@ -47,7 +47,7 @@ Surface RT에서 시험하려면 아래 설명에 따라 ARM 컴파일러를 준
 
 **네이티브 Windows 결과.** Windows Server 2022 x64(10.0.20348.5870)의 WOW64에서 같은 x86 파일을 두 번 실행했습니다. 두 프로세스 모두 종료 코드 `1`로 끝났고 표준 출력은 비어 있었습니다. 두 번 모두 `fc /b`로 대조한 15바이트가 일치했습니다. 두 번째 실행에서도 `CREATE_NEW`는 실패하고 기존 파일 내용은 보존됐습니다. 게스트의 최종 반환값은 `CloseHandle`의 결과입니다. 이 Windows 실행에서는 핸들 값 `0xffffffff`에 대한 호출이 `1`을 반환했습니다. [Windows CI 관측 결과](https://github.com/che5ya/Rift86/actions/runs/47536435717)
 
-커밋 `eb3ea67`에서 Windows로 네 가지 호출을 따로 확인했습니다. 중복 생성 시 `CreateFileW`는 `0xffffffff`, 이어지는 `WriteFile`은 `0`, `CloseHandle(0xffffffff)`는 `1`, `CloseHandle(NULL)`은 `0`을 반환했습니다. 여섯 번의 실행 후 매번 파일 내용이 일치했습니다. 수정 빌드의 Surface RT 실기 재시험이 남아 있습니다. 원래 게스트를 두 번 실행하면 모두 실행기 출력 `1`, 실행기 종료 코드 `0`이 예상됩니다. [Windows 대조 시험 통과 기록](https://github.com/che5ya/Rift86/actions/runs/47536647631)
+**Surface RT 재시험을 통과했습니다.** clang 23.1.3으로 빌드한 커밋 `eb3ea67`의 ARM32 실행기는 Windows RT 8.1(6.3.9600)에서 `write-file.exe`를 두 번 실행해 모두 `1`을 출력했습니다. 네 가지 API의 개별 결과도 네이티브 Windows와 일치했습니다. 중복 생성 시 `CreateFileW`는 `0xffffffff`, 이어지는 `WriteFile`은 `0`, `CloseHandle(0xffffffff)`는 `1`, `CloseHandle(NULL)`은 `0`을 반환했습니다. 여섯 번 모두 실행기의 종료 코드는 `0`이었고, 매번 `fc /b`로 대조한 15바이트가 일치했습니다. 기기에서 수집한 `result.txt`의 마지막 줄은 `PASS`였습니다. [Windows 대조 시험 통과 기록](https://github.com/che5ya/Rift86/actions/runs/47536647631)
 
 **네이티브 대조 재현.** GNU Make와 Python 3이 있는 환경에서 저장소 루트의 `make windows-file-reference`를 실행합니다. Intel x86 또는 x64 프로세서를 탑재한 Windows 10 PC(예: Surface Pro 1)에서 `build/Rift86-Windows-file-reference.zip`을 압축 해제하고 `run-reference.cmd`를 실행합니다. 스크립트는 `write-file.exe`를 Windows에서 직접 두 번 실행해 각 프로세스의 종료 코드, 표준 출력과 바이트 비교 결과를 기록합니다. 실행 후 압축을 푼 폴더 최상위의 `native-result.txt`를 업로드해 주세요.
 
