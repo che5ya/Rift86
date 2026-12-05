@@ -80,6 +80,51 @@ native_file_end:
     movl $0x89abcdef, %eax
     ret $8
 
+/* native_window_observe(hwnd,message,wparam,lparam,observation) */
+.globl native_window_observe
+native_window_observe:
+    pushl %ebp
+    movl %esp, %ebp
+    pushl %esi
+    pushl %edi
+    movl 24(%ebp), %edi
+    movl %esp, %esi
+    pushl 20(%ebp)
+    pushl 16(%ebp)
+    pushl 12(%ebp)
+    pushl 8(%ebp)
+    pushfl
+    popl 0(%edi)
+    call native_window_code
+    pushfl
+    popl 4(%edi)
+    movl %eax, 8(%edi)
+    subl %esp, %esi              /* Callee owns all four argument words. */
+    movl %esi, 12(%edi)
+    popl %edi
+    popl %esi
+    popl %ebp
+    ret
+
+.globl native_window_code, native_window_end
+native_window_code:
+    movl 8(%esp), %eax
+    cmpl $0x8001, %eax
+    jne .Lother_message
+    movl 12(%esp), %eax
+    addl 16(%esp), %eax
+    jmp .Lwindow_ret
+.Lother_message:
+    cmpl $0x205, %eax
+    je .Lreturn_hwnd
+    movl $0, %eax
+    ret $16
+.Lreturn_hwnd:
+    movl 4(%esp), %eax
+.Lwindow_ret:
+    ret $16
+native_window_end:
+
 .data
 .p2align 2
 .globl native_file_slot, native_file_word, native_file_args

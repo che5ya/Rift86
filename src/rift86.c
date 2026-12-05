@@ -9,11 +9,11 @@ static R86Result report(const Instruction *instruction, R86Status status, uint32
     return result;
 }
 
-static uint32_t stack_operand(uint32_t esp, uint8_t displacement)
+static uint32_t add_disp8(uint32_t base, uint8_t displacement)
 {
     if (displacement < 128)
-        return esp + displacement;
-    return esp - (256u - displacement);
+        return base + displacement;
+    return base - (256u - displacement);
 }
 
 static uint32_t little_u32(const uint8_t *p)
@@ -65,6 +65,9 @@ static bool data_step(const Machine *m, R86Cpu *cpu, const Instruction *ins,
     case MOV_IMMEDIATE:
         cpu->eax = little_u32(ins->bytes + 1);
         return true;
+    case CMP_IMMEDIATE:
+        r86_compare_eax(cpu, little_u32(ins->bytes + 1));
+        return true;
     case PUSH_EAX:
     case PUSH_IMMEDIATE:
         value = op == PUSH_EAX ? cpu->eax : little_u32(ins->bytes + 1);
@@ -81,7 +84,7 @@ static bool data_step(const Machine *m, R86Cpu *cpu, const Instruction *ins,
         return read_dword(m->ram, *address, &cpu->eax);
     case MOV_STACK:
     case ADD_STACK:
-        *address = stack_operand(cpu->esp, ins->bytes[3]);
+        *address = add_disp8(cpu->esp, ins->bytes[3]);
         if (!read_dword(m->ram, *address, &value))
             return false;
         if (op == MOV_STACK)
@@ -117,8 +120,8 @@ static bool import_step(const Machine *m, R86Cpu *cpu, const Instruction *ins, R
     }
 
     uint32_t available = (m->frame_start - cpu->esp) / 4;
-    if (available > R86_MAX_ARGS)
-        available = R86_MAX_ARGS;
+    if (available > R86_MAX_IMPORT_ARGS)
+        available = R86_MAX_IMPORT_ARGS;
     uint32_t argc = available, value = 0;
     int handled = m->binding.handler(m->binding.context, target, cpu->esp, &argc, &value);
     uint8_t *saved_pc = m->writable + (save_at - m->ram.base);
@@ -136,9 +139,30 @@ static bool import_step(const Machine *m, R86Cpu *cpu, const Instruction *ins, R
     return true;
 }
 
+static bool take_step(uint32_t *shared_budget)
+{
+    if (shared_budget == NULL)
+        return true;
+    if (*shared_budget == 0)
+        return false;
+    --*shared_budget;
+    return true;
+}
+
+/* Intel SDM Vol. 2: Jcc and JMP relative to the following instruction.
+ * A taken target must pass the normal fetch check on the next iteration. */
+static void short_branch(R86Cpu *cpu, const Instruction *ins)
+{
+    uint8_t opcode = ins->bytes[0];
+    bool zero = (cpu->eflags & (1u << 6)) != 0;
+    cpu->eip += ins->length;
+    if (opcode == 0xeb || (opcode == 0x74 && zero) || (opcode == 0x75 && !zero))
+        cpu->eip = add_disp8(cpu->eip, ins->bytes[1]);
+}
+
 static R86Result execute(R86Cpu *cpu, const Machine *m, uint32_t return_address, uint32_t limit)
 {
-    for (; limit != 0; --limit) {
+    for (; limit != 0 && take_step(m->binding.remaining_steps); --limit) {
         Instruction ins = {.address = cpu->eip, .status = R86_TRUNCATED};
         Operation op = r86_decode(m->code, &ins);
         if (op == INVALID)
@@ -152,9 +176,13 @@ static R86Result execute(R86Cpu *cpu, const Machine *m, uint32_t return_address,
             if (!read_dword(m->ram, cpu->esp, &value))
                 return report(&ins, R86_MEMORY_FAULT, cpu->esp);
             cpu->esp += 4;
+            if (ins.length == 3) /* RET imm16 discards bytes after the return VA. */
+                cpu->esp += ins.bytes[1] | (uint32_t)ins.bytes[2] << 8;
             cpu->eip = value;
             if (value == return_address)
                 return report(&ins, R86_RETURNED, 0);
+        } else if (op == SHORT_BRANCH) {
+            short_branch(cpu, &ins);
         } else {
             uint32_t address = 0;
             if (!data_step(m, cpu, &ins, op, &address))
@@ -233,7 +261,10 @@ R86Result r86_call_mapped_from(R86Cpu *cpu, R86Memory memory, const R86Call *cal
                        .frame_start = frame_start, .binding = binding};
     R86Result result = execute(cpu, &machine, request.return_address, request.step_limit);
     if (result.status == R86_RETURNED) {
-        if (cpu->esp != frame_start + 4)
+        uint32_t expected_esp = binding.callee_cleanup ? caller_esp : frame_start + 4;
+        bool correct_ret = !binding.callee_cleanup ||
+            (result.bytes[0] == 0xc2 && result.bytes[1] == request.arg_count * 4 && result.bytes[2] == 0);
+        if (cpu->esp != expected_esp || !correct_ret)
             result.status = R86_STACK_IMBALANCE;
         else
             cpu->esp = caller_esp;

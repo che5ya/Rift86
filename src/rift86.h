@@ -19,7 +19,8 @@ typedef enum {
     R86_STEP_LIMIT,
     R86_INVALID_ARGUMENT,
     R86_STACK_IMBALANCE,
-    R86_IMPORT_FAULT
+    R86_IMPORT_FAULT,
+    R86_CALLBACK_LIMIT
 } R86Status;
 
 typedef struct {
@@ -48,7 +49,7 @@ typedef int (*R86ImportHandler)(void *context, uint32_t target, uint32_t args_va
 R86Result r86_run(R86Cpu *cpu, const uint8_t *memory, size_t memory_size,
                   uint32_t return_address, uint32_t step_limit);
 
-enum { R86_MAX_ARGS = 8 };
+enum { R86_MAX_ARGS = 8, R86_MAX_IMPORT_ARGS = 12 };
 
 typedef struct {
     const uint32_t *args;

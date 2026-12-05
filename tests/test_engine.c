@@ -92,6 +92,42 @@ static void check_step_limit(void)
     CHECK(cpu.eip == 8 && cpu.esp == STACK && cpu.eax == 42);
 }
 
+static void check_comparison_and_branch(void)
+{
+    const struct { uint32_t lhs, rhs, flags; } cases[] = {
+        {17, 17, PARITY | ZERO},
+        {0, 1, CARRY | PARITY | AUX_CARRY | SIGN},
+        {0x80000000, 1, PARITY | AUX_CARRY | OVERFLOW},
+        {0x7fffffff, 0xffffffff, CARRY | PARITY | SIGN | OVERFLOW}
+    };
+    /* CMP EAX,rhs; JE equal; MOV EAX,1; JMP end; equal: MOV EAX,2; end: RET */
+    uint8_t memory[MEMORY_SIZE] = {0x3d,0,0,0,0, 0x74,7, 0xb8,1,0,0,0,
+                                   0xeb,5, 0xb8,2,0,0,0, 0xc3};
+    store32(memory + STACK, RETURN_ADDRESS);
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        R86Cpu cpu = {.eax = cases[i].lhs, .esp = STACK, .eflags = 0x202 | ADD_FLAGS};
+        store32(memory + 1, cases[i].rhs);
+        R86Result r = r86_run(&cpu, memory, sizeof memory, RETURN_ADDRESS, 1);
+        CHECK(r.status == R86_STEP_LIMIT && cpu.eip == 5 && cpu.eax == cases[i].lhs);
+        CHECK(cpu.eflags == (0x202 | cases[i].flags));
+#if defined(__x86_64__) && defined(__GNUC__)
+        /* CMP with a 32-bit operand size has the same defined status flags
+         * in long mode. LAHF reads five of them and SETO records overflow. */
+        uint32_t hardware;
+        __asm__ volatile ("cmpl %2, %1; lahf; seto %%al"
+                          : "=a"(hardware) : "r"(cases[i].lhs), "r"(cases[i].rhs) : "cc");
+        CHECK((cpu.eflags & ADD_FLAGS) == (((hardware >> 8) & 0xd5u) | ((hardware & 1u) << 11)));
+#endif
+        r = r86_run(&cpu, memory, sizeof memory, RETURN_ADDRESS, 4);
+        CHECK(r.status == R86_RETURNED && cpu.eax == (cases[i].lhs == cases[i].rhs ? 2u : 1u));
+        CHECK(cpu.eflags == (0x202 | cases[i].flags));
+    }
+    const uint8_t backward[] = {0x75, 0xfe}; /* JNE to this same instruction. */
+    R86Cpu cpu = {0};
+    R86Result r = r86_run(&cpu, backward, sizeof backward, RETURN_ADDRESS, 3);
+    CHECK(r.status == R86_STEP_LIMIT && cpu.eip == 0);
+}
+
 static void check_const_memory(void)
 {
     /* Even when the VA is in range, the old const-memory API never writes. */
@@ -180,11 +216,12 @@ int main(void)
     check_immediate_move();
     check_bad_stack();
     check_step_limit();
+    check_comparison_and_branch();
     check_const_memory();
     check_call_boundary();
     check_call_arity();
     check_frame_rejection();
     check_internal_return();
-    printf("PASS: %zu addition cases, 7 instruction/return scenarios and 3 host call scenarios\n", count);
+    printf("PASS: %zu addition cases, 8 instruction/return scenarios and 3 host call scenarios\n", count);
     return 0;
 }

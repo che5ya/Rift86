@@ -65,6 +65,35 @@ static int compare_file_call(void)
     return 0;
 }
 
+extern void native_window_observe(uint32_t hwnd, uint32_t msg, uint32_t w, uint32_t l,
+                                  CallObservation *state);
+extern const uint8_t native_window_code[], native_window_end[];
+
+static int compare_window_proc(void)
+{
+    size_t code_size = (uintptr_t)native_window_end - (uintptr_t)native_window_code;
+    uint8_t ram[128] = {0};
+    if (code_size > sizeof ram - 20)
+        return 23;
+    for (size_t i = 0; i < code_size; ++i)
+        ram[i] = native_window_code[i];
+    const uint32_t messages[] = {0x8001, 0x205, 0, 0x80000000};
+    R86Memory memory = {ram, sizeof ram, 0, code_size};
+    for (size_t i = 0; i < sizeof messages / sizeof messages[0]; ++i) {
+        uint32_t args[4] = {5678, messages[i], 0xffffffff, 1};
+        CallObservation native;
+        native_window_observe(args[0], args[1], args[2], args[3], &native);
+        R86Cpu cpu = {.esp = sizeof ram, .eflags = native.flags_in};
+        R86Call call = {.args = args, .arg_count = 4, .return_address = UINT32_MAX, .step_limit = 10};
+        R86Binding binding = {.callee_cleanup = true};
+        R86Result result = r86_call_mapped_from(&cpu, memory, &call, binding);
+        if (result.status != R86_RETURNED || cpu.eax != native.eax ||
+            ((cpu.eflags ^ native.flags_out) & ADD_FLAGS) || sizeof ram - cpu.esp != native.esp_difference)
+            return 24 + (int)i;
+    }
+    return 0;
+}
+
 int compare_native(void)
 {
     for (size_t i = 0; i < sizeof add_cases / sizeof add_cases[0]; i++) {
@@ -80,5 +109,6 @@ int compare_native(void)
             native.right_after != input->right)
             return (int)i + 1; /* Failing vector number, starting at one. */
     }
-    return compare_file_call();
+    int status = compare_file_call();
+    return status ? status : compare_window_proc();
 }

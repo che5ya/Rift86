@@ -41,6 +41,11 @@ Operation r86_decode(GuestMemory code, Instruction *instruction)
         return INVALID;
     switch (instruction->bytes[0]) {
     case 0xc3: return NEAR_RET;
+    case 0xc2: return finish(code, instruction, 3, NEAR_RET);
+    case 0x3d: return finish(code, instruction, 5, CMP_IMMEDIATE);
+    case 0x74:
+    case 0x75:
+    case 0xeb: return finish(code, instruction, 2, SHORT_BRANCH);
     case 0x50: return PUSH_EAX;
     case 0x68: return finish(code, instruction, 5, PUSH_IMMEDIATE);
     case 0xb8: return finish(code, instruction, 5, MOV_IMMEDIATE);
@@ -66,25 +71,40 @@ enum {
     ZF = 1u << 6, SF = 1u << 7, OF = 1u << 11
 };
 
-/* Intel SDM Vol. 2, ADD, "Operation" and "Flags Affected".
- * Parity is even parity of the low byte of the result.
- */
-void r86_add_eax(R86Cpu *cpu, uint32_t operand)
+/* Intel SDM Vol. 2: ADD and CMP (subtraction without storing the result).
+ * Both update AF, PF, ZF and SF from their result in the same way. */
+static uint32_t arithmetic_flags(R86Cpu *cpu, uint32_t operand, uint32_t result)
 {
-    uint32_t left = cpu->eax;
-    uint32_t sum = left + operand;
     uint32_t flags = cpu->eflags & ~(uint32_t)(CF | PF | AF | ZF | SF | OF);
-    uint8_t parity = (uint8_t)sum;
+    uint8_t parity = (uint8_t)result;
     parity ^= parity >> 4;
     parity ^= parity >> 2;
     parity ^= parity >> 1;
 
-    if (sum < left) flags |= CF;
     if (!(parity & 1)) flags |= PF;
-    if ((sum ^ left ^ operand) & 0x10u) flags |= AF;
-    if (sum == 0) flags |= ZF;
-    if (sum >> 31) flags |= SF;
+    if ((result ^ cpu->eax ^ operand) & 0x10u) flags |= AF;
+    if (result == 0) flags |= ZF;
+    if (result >> 31) flags |= SF;
+    return flags;
+}
+
+void r86_add_eax(R86Cpu *cpu, uint32_t operand)
+{
+    uint32_t left = cpu->eax;
+    uint32_t sum = left + operand;
+    uint32_t flags = arithmetic_flags(cpu, operand, sum);
+    if (sum < left) flags |= CF;
     if ((~(left ^ operand) & (left ^ sum)) >> 31) flags |= OF;
     cpu->eax = sum;
+    cpu->eflags = flags;
+}
+
+void r86_compare_eax(R86Cpu *cpu, uint32_t operand)
+{
+    uint32_t left = cpu->eax;
+    uint32_t difference = left - operand;
+    uint32_t flags = arithmetic_flags(cpu, operand, difference);
+    if (left < operand) flags |= CF;
+    if (((left ^ operand) & (left ^ difference)) >> 31) flags |= OF;
     cpu->eflags = flags;
 }

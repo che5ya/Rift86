@@ -37,6 +37,14 @@ EMU_EXPORT int r86_win86_bind_section(uint32_t base, uint8_t *bytes, size_t size
 EMU_EXPORT void r86_win86_set_imports(R86ImportHandler handler, void *context);
 EMU_EXPORT void r86_win86_unbind(void);
 
+/* During a synchronous host import, run a guest stdcall window procedure
+ * with (hwnd, message, wParam, lParam). Inspect result.status even when EAX
+ * is zero. This call returns its own result and leaves r86_win86_last alone.
+ * A callback must finish with RET 16. Callbacks share the entry instruction
+ * budget and guest RAM, with at most eight callbacks nested on one thread.
+ */
+EMU_EXPORT R86Win86Outcome r86_win86_callback(uint32_t proc, const uint32_t args[4]);
+
 /* EmuExecute returns EAX on success and zero on failure. Read the result
  * after the call on the same thread to distinguish an error from EAX == 0.
  * EIP, ESP and diagnostic addresses are guest virtual addresses.
