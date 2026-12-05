@@ -3,6 +3,8 @@
  * relative to the image base. This implementation uses a bounded byte array.
  * Format reference: Microsoft PE/COFF, Optional Header and Section Table. */
 #include "pe32.h"
+#include "pe_imports.h"
+#include "file_imports.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -18,6 +20,7 @@ typedef struct {
     const uint8_t *table;
     unsigned sections;
     uint32_t headers, file_align, section_align, base, image_size, entry_rva;
+    R86PeDirectories dirs;
 } Layout;
 
 typedef struct {
@@ -63,20 +66,29 @@ static R86PeStatus check_layout(const Layout *layout, size_t length, size_t tabl
         layout->headers > layout->image_size || layout->headers % layout->file_align)
         return R86_PE_LAYOUT;
     if (layout->image_size > MAX_IMAGE_SIZE || layout->image_size % layout->section_align ||
-        (uint64_t)layout->base + layout->image_size + STACK_BYTES > UINT32_MAX)
+        (uint64_t)layout->base + layout->image_size + STACK_BYTES > R86_API_CREATE_FILE_W)
         return R86_PE_LAYOUT;
     return R86_PE_OK;
 }
 
-static R86PeStatus check_directories(const uint8_t *opt, size_t opt_size)
+static R86PeStatus read_directories(const uint8_t *opt, size_t opt_size, R86PeDirectories *dirs)
 {
     uint32_t count = get32(opt + 92);
     if (count > (opt_size - 96) / 8)
         return R86_PE_HEADER;
     for (uint32_t i = 0; i < count; ++i) {
         const uint8_t *dir = opt + 96 + i * 8;
-        if (get32(dir) || get32(dir + 4))
+        R86PeRange range = {get32(dir), get32(dir + 4)};
+        if (!range.rva && !range.size)
+            continue;
+        if (i != 1 && i != 12)
             return R86_PE_DIRECTORY;
+        if (!range.rva || !range.size)
+            return R86_PE_IMPORT;
+        if (i == 1)
+            dirs->descriptors = range;
+        else
+            dirs->iat = range;
     }
     return R86_PE_OK;
 }
@@ -100,10 +112,6 @@ static R86PeStatus read_headers(const uint8_t *file, size_t length, Layout *layo
     uint16_t subsystem = get16(opt + 68);
     if (get16(opt) != 0x010b || (subsystem != 2 && subsystem != 3))
         return R86_PE_TARGET;
-    R86PeStatus status = check_directories(opt, opt_size);
-    if (status != R86_PE_OK)
-        return status;
-
     size_t table_offset = pe + 24 + opt_size;
     unsigned count = get16(coff + 2);
     size_t table_size = count * SECTION_HEADER_SIZE;
@@ -113,6 +121,9 @@ static R86PeStatus read_headers(const uint8_t *file, size_t length, Layout *layo
                        .entry_rva = get32(opt + 16), .base = get32(opt + 28),
                        .section_align = get32(opt + 32), .file_align = get32(opt + 36),
                        .image_size = get32(opt + 56), .headers = get32(opt + 60)};
+    R86PeStatus status = read_directories(opt, opt_size, &layout->dirs);
+    if (status != R86_PE_OK)
+        return status;
     return check_layout(layout, length, table_offset + table_size);
 }
 
@@ -170,8 +181,28 @@ static R86PeStatus inspect_sections(const Layout *layout, size_t length, R86PeIm
     return image->code_size ? R86_PE_OK : R86_PE_ENTRY;
 }
 
-R86PeStatus r86_pe_load(const uint8_t *file, size_t length, R86PeImage *out)
+static R86PeStatus map_sections(const uint8_t *file, const Layout *layout, R86PeImage *image,
+                                R86PeImportError *error)
 {
+    R86PeRegion regions[MAX_SECTIONS];
+    unsigned count = 0;
+    memcpy(image->bytes, file, layout->headers);
+    for (unsigned i = 0; i < layout->sections; ++i) {
+        Section s = section_at(layout, i);
+        if (!s.copy_size)
+            continue;
+        regions[count++] = (R86PeRegion){{s.rva, s.copy_size}, file + s.file_offset,
+                                         (s.flags & UINT32_C(0x20000000)) != 0};
+        memcpy(image->bytes + s.rva, file + s.file_offset, s.copy_size);
+    }
+    return r86_pe_bind_imports(&layout->dirs, regions, count, image->bytes, error);
+}
+
+R86PeStatus r86_pe_load_ex(const uint8_t *file, size_t length, R86PeImage *out,
+                           R86PeImportError *error)
+{
+    if (error)
+        *error = (R86PeImportError){0};
     if (!out)
         return R86_PE_ARGUMENT;
     *out = (R86PeImage){0};
@@ -191,14 +222,18 @@ R86PeStatus r86_pe_load(const uint8_t *file, size_t length, R86PeImage *out)
     image.bytes = calloc(1, image.size);
     if (!image.bytes)
         return R86_PE_NO_MEMORY;
-    memcpy(image.bytes, file, layout.headers);
-    for (unsigned i = 0; i < layout.sections; ++i) {
-        Section s = section_at(&layout, i);
-        if (s.copy_size)
-            memcpy(image.bytes + s.rva, file + s.file_offset, s.copy_size);
+    status = map_sections(file, &layout, &image, error);
+    if (status != R86_PE_OK) {
+        free(image.bytes);
+        return status;
     }
     *out = image;
     return R86_PE_OK;
+}
+
+R86PeStatus r86_pe_load(const uint8_t *file, size_t length, R86PeImage *out)
+{
+    return r86_pe_load_ex(file, length, out, NULL);
 }
 
 const char *r86_pe_message(R86PeStatus status)
@@ -214,6 +249,8 @@ const char *r86_pe_message(R86PeStatus status)
     case R86_PE_OVERLAP:   return "overlapping PE sections";
     case R86_PE_ENTRY:     return "entry outside initialized executable section";
     case R86_PE_NO_MEMORY: return "unable to allocate guest memory";
+    case R86_PE_IMPORT:    return "invalid or unsupported PE import table";
+    case R86_PE_UNRESOLVED: return "unresolved PE import";
     default:               return "unknown PE loader status";
     }
 }

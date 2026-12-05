@@ -10,32 +10,39 @@ test_headers := src/rift86.h src/rift86_internal.h tests/add_fixture.h
 
 adapter_headers := src/win86_adapter.h src/x86emul.h src/rift86.h src/rift86_internal.h
 adapter_library := build/libx86_emu.so
-runner_sources := src/run_pe.c src/pe32.c
+pe_sources := src/pe32.c src/pe_imports.c
+pe_headers := src/pe32.h src/pe_imports.h src/file_imports.h
+runner_sources := src/run_pe.c $(pe_sources) src/file_bridge.c src/file_host.c
+runner_headers := $(pe_headers) src/file_bridge.h src/file_host.h $(adapter_headers)
 
-.PHONY: test test-native adapter adapter-arm runner runner-arm
+.PHONY: test test-native adapter adapter-arm runner runner-arm device-file-test
 test: build/test_engine build/test_win86_adapter build/rift86-run build/test_pe_mapping
 	./build/test_engine
 	./build/test_win86_adapter
 	$(PYTHON) tests/test_pe_cli.py build/rift86-run build/test_pe_mapping
+	$(PYTHON) -B tests/test_file_cli.py build/rift86-run
 
 adapter: $(adapter_library)
 
 runner: build/rift86-run
 
-build/rift86-run: $(runner_sources) src/pe32.h $(adapter_library) $(adapter_headers) | build
+build/rift86-run: $(runner_sources) $(runner_headers) $(adapter_library) | build
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -Isrc $(runner_sources) \
 	  -Lbuild -lx86_emu -Wl,-rpath,'$$ORIGIN' $(LDFLAGS) -o $@
 
-build/test_pe_mapping: tests/test_pe_mapping.c src/pe32.c src/pe32.h | build
+build/test_pe_mapping: tests/test_pe_mapping.c $(pe_sources) $(pe_headers) | build
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -Isrc tests/test_pe_mapping.c \
-	  src/pe32.c $(LDFLAGS) -o $@
+	  $(pe_sources) $(LDFLAGS) -o $@
 
 # PE32/ARMNT for Windows 8.1. LLVM-MinGW must be on PATH (or set ARM_CC).
 adapter-arm: build/x86_emu.dll build/libx86_emu.dll.a
 
 runner-arm: build/rift86-run.exe
 
-build/rift86-run.exe: $(runner_sources) src/pe32.h $(adapter_headers) build/libx86_emu.dll.a | build
+device-file-test: runner-arm
+	$(PYTHON) -B tests/package_file_test.py $(ARM_CC)
+
+build/rift86-run.exe: $(runner_sources) $(runner_headers) build/libx86_emu.dll.a | build
 	$(ARM_CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -Isrc $(runner_sources) \
 	  -Lbuild -lx86_emu -Wl,--subsystem,console:6.03 -o $@
 

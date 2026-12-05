@@ -26,7 +26,19 @@ python3 tests/test_pe_cli.py --write-fixture build/return42.exe
 ./build/rift86-run build/return42.exe
 ```
 
-The expected output is `42`. The runner maps the headers and sections into a bounded guest byte buffer at the image's preferred virtual address. It checks that the entry lies in an executable section, then calls `EmuExecute(entry, 0)`. The interpreter reads `MOV EAX, 42` and `RET` from guest memory. The printed value comes from EAX. The loader accepts i386 PE32 console or GUI executables with empty data directories. File size and mapped image size are each limited to 64 MiB. This test enters a guest function directly. Win32 process startup and imported API calls are later milestones. Run `make test` for the PE file, adapter and CPU tests.
+The expected output is `42`. The runner maps the headers and sections into a bounded guest byte buffer at the image's preferred virtual address. It checks that the entry lies in an executable section, then calls `EmuExecute(entry, 0)`. The interpreter reads `MOV EAX, 42` and `RET` from guest memory. The printed value comes from EAX. The loader accepts i386 PE32 console or GUI executables at their preferred guest base. It supports the import directory and import address table for the three file APIs below. File size and mapped image size are each limited to 64 MiB. This test enters a guest function directly. General Win32 process startup is a later milestone. Run `make test` for the PE file, adapter and CPU tests.
+
+## Testing Win32 file calls
+
+The `write-file.exe` fixture creates `rift86-output.bin` in the runner's current directory, writes 15 bytes, and closes the file. It imports `CreateFileW`, `WriteFile` and `CloseHandle` by name from KERNEL32.dll. To exercise the bridge on Linux, run `make test`. The tests compare the bytes on disk and check that `CREATE_NEW` preserves an existing file. For a manual run, generate the guest with `python3 -B tests/test_file_cli.py --write-fixture build/write-file.exe`, then run it with `build/rift86-run` from a writable directory where the output file does not yet exist.
+
+For a Surface RT test, run `make device-file-test` with the ARM compiler described below. Extract `build/Rift86-SurfaceRT-file-test.zip` on the tablet and run `run-test.cmd` from the extracted package. Each invocation uses a fresh working directory. Collect `result.txt` from the top level of the extracted package. The script invokes the runner twice in the same directory. The first invocation prints `1` (the guest's successful `CloseHandle` result). On the second, `CREATE_NEW` encounters the existing file and the guest returns `0`. Both invocations should exit with runner status `0`, with the same bytes on disk after each. The final line of `result.txt` reports `PASS` or `FAIL`. Expected file contents:
+
+```text
+52 69 66 74 38 36 00 77 72 69 74 65 0D 0A FF
+```
+
+This file test is pending on Surface RT. The recorded device result below is for the earlier `return42.exe` fixture.
 
 ## Building and testing the host adapter
 

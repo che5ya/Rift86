@@ -14,7 +14,9 @@ typedef enum {
     R86_PE_SECTION,
     R86_PE_OVERLAP,
     R86_PE_ENTRY,
-    R86_PE_NO_MEMORY
+    R86_PE_NO_MEMORY,
+    R86_PE_IMPORT,
+    R86_PE_UNRESOLVED
 } R86PeStatus;
 
 typedef struct {
@@ -27,9 +29,17 @@ typedef struct {
     uint32_t code_size;   /* Initialized bytes, excluding file padding. */
 } R86PeImage;
 
+typedef struct {
+    char dll[256];
+    char symbol[256];
+} R86PeImportError;
+
 /* Supply an unused output struct. Success transfers ownership of bytes to
  * the caller (free); failure leaves *out zeroed. No host code is executed. */
 R86PeStatus r86_pe_load(const uint8_t *file, size_t length, R86PeImage *out);
+/* On an unresolved import, also identify its DLL and symbol (or ordinal). */
+R86PeStatus r86_pe_load_ex(const uint8_t *file, size_t length, R86PeImage *out,
+                           R86PeImportError *error);
 const char *r86_pe_message(R86PeStatus status);
 
 #endif
