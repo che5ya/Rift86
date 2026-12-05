@@ -38,14 +38,18 @@ Surface RT에서 시험하려면 아래 설명에 따라 ARM 컴파일러를 준
 52 69 66 74 38 36 00 77 72 69 74 65 0D 0A FF
 ```
 
-**Surface RT 실기에서 통과했습니다.** 커밋 `d6399e0`을 clang 23.1.3으로 교차 빌드한 ARM32 실행기를 Windows RT 8.1(6.3.9600)에서 시험했습니다. 첫 번째 실행은 `1`(게스트의 `CloseHandle` 성공 값), 두 번째는 `0`을 출력했고, 실행기 종료 코드는 두 번 모두 `0`이었습니다. 두 실행 직후 각각 `fc /b`로 대조한 15바이트가 모두 일치했고 `result.txt`의 마지막 줄은 `PASS`였습니다.
+**기존 Surface RT 실기 결과.** 커밋 `d6399e0`을 clang 23.1.3으로 교차 빌드한 ARM32 실행기를 Windows RT 8.1(6.3.9600)에서 시험했습니다. 첫 번째 실행은 `1`(게스트의 `CloseHandle` 성공 값), 두 번째는 `0`을 출력했고, 실행기 종료 코드는 두 번 모두 `0`이었습니다. 두 실행 직후 각각 `fc /b`로 대조한 15바이트가 모두 일치했고 `result.txt`의 마지막 줄은 `PASS`였습니다.
 
 | 실기 시험 파일 | SHA-256 |
 | --- | --- |
 | `write-file.exe` (게스트) | `772028ec3b2d0df061f0624e6ee6b41b8c666ce1f5c7e04ad2de48832c76746b` |
 | `rift86-output.bin` (출력) | `22c13b2bdb22ad71a89b9acc94f85d8ccf5fa3a230828abc51fdd0e807b5bd90` |
 
-**네이티브 Windows 대조는 아직 미실행입니다.** GNU Make와 Python 3이 있는 환경에서 저장소 루트의 `make windows-file-reference`를 실행합니다. Intel x86 또는 x64 프로세서를 탑재한 Windows 10 PC(예: Surface Pro 1)에서 `build/Rift86-Windows-file-reference.zip`을 압축 해제하고 `run-reference.cmd`를 실행합니다. 스크립트는 같은 `write-file.exe`를 Windows에서 직접 두 번 실행합니다. 기대하는 프로세스 종료 코드는 첫 실행이 `1`, 두 번째가 `0`입니다. 두 번 모두 표준 출력은 비어 있어야 하며 파일의 15바이트가 일치해야 합니다. 실행 후 압축을 푼 폴더 최상위의 `native-result.txt`를 업로드해 주세요.
+**네이티브 Windows 결과.** Windows Server 2022 x64(10.0.20348.5870)의 WOW64에서 같은 x86 파일을 두 번 실행했습니다. 두 프로세스 모두 종료 코드 `1`로 끝났고 표준 출력은 비어 있었습니다. 두 번 모두 `fc /b`로 대조한 15바이트가 일치했습니다. 두 번째 실행에서도 `CREATE_NEW`는 실패하고 기존 파일 내용은 보존됐습니다. 게스트의 최종 반환값은 `CloseHandle`의 결과입니다. 이 Windows 실행에서는 핸들 값 `0xffffffff`에 대한 호출이 `1`을 반환했습니다. [Windows CI 관측 결과](https://github.com/che5ya/Rift86/actions/runs/47536435717)
+
+수정한 빌드는 Surface RT 실기에서 다시 시험해야 합니다. 기대 결과는 첫 번째와 두 번째 모두 실행기 출력 `1`, 실행기 종료 코드 `0`, 파일 내용 15바이트 일치입니다. 두 테스트 패키지는 API 반환값도 개별적으로 확인합니다. 기대값은 중복 생성 시 `CreateFileW`가 `0xffffffff`, 이어지는 `WriteFile`이 `0`, `CloseHandle(0xffffffff)`가 `1`, `CloseHandle(NULL)`이 `0`입니다.
+
+**네이티브 대조 재현.** GNU Make와 Python 3이 있는 환경에서 저장소 루트의 `make windows-file-reference`를 실행합니다. Intel x86 또는 x64 프로세서를 탑재한 Windows 10 PC(예: Surface Pro 1)에서 `build/Rift86-Windows-file-reference.zip`을 압축 해제하고 `run-reference.cmd`를 실행합니다. 스크립트는 `write-file.exe`를 Windows에서 직접 두 번 실행해 각 프로세스의 종료 코드, 표준 출력과 바이트 비교 결과를 기록합니다. 실행 후 압축을 푼 폴더 최상위의 `native-result.txt`를 업로드해 주세요.
 
 ## 호스트 어댑터 빌드와 테스트
 

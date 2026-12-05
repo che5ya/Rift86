@@ -9,22 +9,26 @@ mkdir "%trial_dir%" >>result.txt 2>&1 || goto :setup_failed
 pushd "%trial_dir%" || goto :setup_failed
 
 >>..\result.txt echo First run: create and write
-call :trial 1 || goto :failed
+call :trial write-file.exe 1 || goto :failed
 >>..\result.txt echo Second run: same name already exists
-call :trial 0 || goto :failed
+call :trial write-file.exe 1 || goto :failed
+call :trial create-existing.exe 4294967295 || goto :failed
+call :trial write-existing.exe 0 || goto :failed
+call :trial close-pseudo.exe 1 || goto :failed
+call :trial close-null.exe 0 || goto :failed
 popd
 >>result.txt echo PASS
 popd
 exit /b 0
 
 :trial
-..\rift86-run.exe ..\write-file.exe >guest.out 2>>..\result.txt
+..\rift86-run.exe ..\%1 >guest.out 2>>..\result.txt
 set "runner_rc=%ERRORLEVEL%"
 >>..\result.txt echo Runner exit code: %runner_rc%
->>..\result.txt echo Guest output, expected %1:
+>>..\result.txt echo %1 guest output, expected %2:
 type guest.out >>..\result.txt
 if not "%runner_rc%"=="0" exit /b 1
->expected-return.txt echo %1
+>expected-return.txt echo %2
 fc /b expected-return.txt guest.out >>..\result.txt 2>&1 || exit /b 1
 fc /b ..\expected.bin rift86-output.bin >>..\result.txt 2>&1 || exit /b 1
 exit /b 0
