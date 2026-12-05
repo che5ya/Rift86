@@ -1,4 +1,4 @@
-name: Native Windows x86 7-Zip reference
+name: Windows 7-Zip reference and Rift86 startup
 
 on:
   workflow_dispatch:
@@ -6,8 +6,12 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/windows-sevenzip-reference.yml'
+      - 'src/**'
+      - 'tests/build_windows_x64.cmd'
       - 'tests/sevenzip_release.json'
       - 'tests/sevenzip_reference.ps1'
+      - 'tests/sevenzip_test.cmd'
+      - 'tests/test_pe_cli.py'
 
 permissions:
   contents: read
@@ -34,4 +38,46 @@ jobs:
           $unpacker = Join-Path $env:ProgramFiles '7-Zip\7z.exe'
           & $unpacker x $archive "-o$($dir.FullName)" 7za.exe -y
           if ($LASTEXITCODE -ne 0) { throw "Upstream archive extraction failed with $LASTEXITCODE" }
-          & ./tests/sevenzip_reference.ps1 -SevenZipPath (Join-Path $dir.FullName '7za.exe') -ExpectedSha256 $release.guest_sha256
+          $guest = Join-Path $dir.FullName '7za.exe'
+          & ./tests/sevenzip_reference.ps1 -SevenZipPath $guest -ExpectedSha256 $release.guest_sha256
+          "SEVENZIP_GUEST=$guest" >> $env:GITHUB_ENV
+
+      - name: Build Rift86 for the Windows x64 host
+        shell: cmd
+        run: call tests\build_windows_x64.cmd
+
+      - name: Run the native resource control and the device test batch on Windows x64
+        shell: pwsh
+        run: |
+          $trial = Join-Path $env:RUNNER_TEMP ('rift86-sevenzip-' + [guid]::NewGuid())
+          $guestDir = [IO.Directory]::CreateDirectory((Join-Path $trial '7zip'))
+          Copy-Item -LiteralPath $env:SEVENZIP_GUEST -Destination $guestDir.FullName
+          Copy-Item -LiteralPath 'build/rift86-run.exe','build/x86_emu.dll' -Destination $trial
+          $control = Join-Path $trial 'resource-control.exe'
+          python -B -c "import sys; from pathlib import Path; sys.path.insert(0, 'tests'); from test_pe_cli import resource_fixture; Path(sys.argv[1]).write_bytes(resource_fixture())" $control
+          if ($LASTEXITCODE -ne 0) { throw 'Generating the i386 resource control failed.' }
+
+          $PSNativeCommandUseErrorActionPreference = $false
+          $output = @(& $control 2>&1)
+          $nativeExit = $LASTEXITCODE
+          Write-Output "::notice title=Native x86 resource control::Process exit $nativeExit, output lines $($output.Count)"
+          if ($nativeExit -ne 42 -or $output.Count -ne 0) { throw "Unexpected native resource control result: $output" }
+
+          $release = Get-Content -LiteralPath tests/sevenzip_release.json -Raw | ConvertFrom-Json
+          @("Rift86 $env:GITHUB_SHA", "Windows x64 runner: clang-cl on $env:ImageOS $env:ImageVersion",
+            "Guest: 7-Zip Extra $($release.version) 7za.exe (i386)", "Guest SHA-256: $($release.guest_sha256)") |
+            Set-Content -LiteralPath (Join-Path $trial 'build-info.txt') -Encoding ascii
+          $batch = (Get-Content -LiteralPath tests/sevenzip_test.cmd -Raw).Replace("`r`n", "`n").Replace("`n", "`r`n")
+          $cmd = Join-Path $trial 'run-test.cmd'
+          [IO.File]::WriteAllText($cmd, $batch, [Text.Encoding]::ASCII)
+          & $cmd
+          $rc = $LASTEXITCODE
+          $lines = Get-Content -LiteralPath (Join-Path $trial 'result.txt') -ErrorAction Stop
+          $lines
+          $report = ($lines -join "`n").Replace('%', '%25').Replace("`n", '%0A')
+          Write-Output "::notice title=Rift86 Windows x64 startup (batch exit $rc)::$report"
+          if ($rc -ne 0 -or $lines -cnotcontains 'PASS: resource control returned 42.' -or
+              $lines -cnotcontains 'BLOCKED: expected PE data directory #5 (base relocations) before guest entry.') {
+            throw 'The Windows x64 runner or the test batch diverged from the expected startup result.'
+          }
+          exit 0

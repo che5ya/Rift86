@@ -65,11 +65,13 @@ Windows RT 8.1(6.3.9600)을 설치한 Surface RT에서 커밋 `3e7dba2`를 clang
 
 ## 7-Zip 25.01 기동 시험
 
-시험 게스트는 공식 `7z2501-extra.7z` 최상위의 i386용 `7za.exe`(858,112바이트)입니다. 커밋 `eb100c4`에서 Linux 실행기(런타임 소스는 `3e7dba2`와 동일)에 `./build/rift86-run /path/to/7za.exe`로 파일을 전달하면 게스트 진입점에 도달하기 전에 종료 코드 `1`로 끝납니다. 진단 메시지는 `PE32 load: unsupported nonempty PE data directory`입니다. 이 파일에서 처음 만나는 미지원 디렉터리는 2번 리소스 디렉터리로, RVA는 `0xd8000`, 크기는 `0x7d0`입니다. 현재 실행기는 실행 파일 경로만 인수로 받습니다. [시험에 사용한 릴리스 파일](tests/sevenzip_release.json)
+시험 게스트는 공식 `7z2501-extra.7z` 최상위의 i386용 `7za.exe`(858,112바이트)입니다. 커밋 `eb100c4`에서 Linux 실행기(런타임 소스는 `3e7dba2`와 동일)에 `./build/rift86-run /path/to/7za.exe`로 파일을 전달했을 때 게스트 진입점에 도달하기 전에 종료 코드 `1`로 끝났습니다. 진단 메시지는 `PE32 load: unsupported nonempty PE data directory`였습니다. 당시 로더가 처음 거부한 항목은 2번 리소스 디렉터리(RVA `0xd8000`, 크기 `0x7d0`)였습니다. 현재 실행기는 실행 파일 경로만 인수로 받습니다. [시험에 사용한 릴리스 파일](tests/sevenzip_release.json)
 
 Windows RT 8.1(ARM, 빌드 6.3.9600)을 실행하는 Surface RT에서 clang 23.1.3으로 빌드한 `053eb00` 실행기는 표준 출력 없이 코드 `1`로 종료했습니다. 오류 메시지는 위 Linux 결과와 일치했고, 실기 기록은 게스트 진입 전 `BLOCKED`였습니다. Surface RT에서 압축과 해제는 아직 실행하지 못했습니다.
 
 Windows Server 2022(빌드 20348)에서 네이티브 i386용 7-Zip 25.01로 압축(`a`)과 해제(`x`)를 실행했고, 두 명령 모두 종료 코드 `0`을 반환했습니다. 복원한 두 파일 `한글.txt`와 `nested/payload.bin`의 상대 경로와 SHA-256 해시가 원본과 일치했습니다. [네이티브 Windows 대조 결과](https://github.com/che5ya/Rift86/actions/runs/47542610556)
+
+새 로더는 2번 리소스 디렉터리 전체가 한 섹션의 초기화된 바이트 범위에 있고 루트 헤더와 항목 표가 디렉터리 안에 들어가는지 확인한 뒤 리소스를 데이터로 매핑합니다. Linux에서 `resource-control.exe`가 리소스 데이터의 4바이트 값을 직접 읽었고, 실행기는 `42`를 출력한 뒤 종료 코드 `0`으로 끝났습니다. 같은 `7za.exe`는 표준 출력 없이 게스트 진입 전에 코드 `1`로 종료했습니다. 진단은 `PE32 load: unsupported nonempty PE data directory #5`로, 5번은 기준 주소 재배치 디렉터리입니다. 리소스 트리의 하위 항목 탐색과 Win32 리소스 API는 아직 미구현입니다.
 
 기동 시험을 재현하려면 아카이브 최상위의 `7za.exe`와 `License.txt`를 `SEVENZIP_DIR`에 풀고 같은 버전의 소스 아카이브를 받습니다. 패키지에는 게스트와 해당 소스 아카이브, 라이선스 고지가 포함됩니다. [7-Zip 공식 릴리스](https://github.com/ip7z/7zip/releases/tag/25.01)
 
@@ -77,7 +79,7 @@ Windows Server 2022(빌드 20348)에서 네이티브 i386용 7-Zip 25.01로 압�
 make device-sevenzip-test SEVENZIP_DIR=/path/to/extra SEVENZIP_SOURCE=/path/to/7z2501-src.tar.xz ARM_CC=/path/to/armv7-w64-mingw32-clang
 ```
 
-Surface RT에서 `build/Rift86-SurfaceRT-7zip-startup.zip`을 풀고 `run-test.cmd`를 실행한 뒤 최상위의 `result.txt`를 회수합니다. 로더 진단이 Linux 결과와 일치하면 스크립트가 `BLOCKED`를 기록합니다. 네이티브 x86 Windows에서 압축과 해제 결과를 대조하려면 Rift86 저장소에서 PowerShell을 열고 같은 게스트의 경로를 지정해 실행합니다.
+Surface RT에서 `build/Rift86-SurfaceRT-7zip-startup.zip`을 풀고 `run-test.cmd`를 실행한 뒤 최상위의 `result.txt`를 회수합니다. 스크립트는 리소스 시험 게스트와 7-Zip을 차례로 실행해 위 Linux 결과와 대조합니다. 새 패키지의 Surface RT 실기 시험은 아직 남아 있습니다. 네이티브 x86 Windows에서 압축과 해제 결과를 대조하려면 Rift86 저장소에서 PowerShell을 열고 같은 게스트의 경로를 지정해 실행합니다.
 
 ```powershell
 ./tests/sevenzip_reference.ps1 -SevenZipPath ./7za.exe -ExpectedSha256 26817725650583d99ca3e617a618dd75c0f71bd316b5761780b7361f5f824cad
