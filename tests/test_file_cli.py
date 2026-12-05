@@ -127,8 +127,14 @@ class Win32FileTests(unittest.TestCase):
         self.output.write_bytes(original)
         self.assert_eax(file_fixture(file_program(result="open")), 0xffffffff)
         self.assert_eax(file_fixture(file_program(result="write")), 0)
-        self.assert_eax(file_fixture(), 0)
+        self.assert_eax(file_fixture(file_program(result="close")), 1)
         self.assertEqual(self.output.read_bytes(), original)
+
+    def test_close_pseudo_handle_and_unknown_handle(self):
+        for handle, expected in ((0xffffffff, 1), (0x12345678, 0)):
+            with self.subTest(handle=handle):
+                code = push(handle) + call_import(2) + b"\xc3"
+                self.assert_eax(file_fixture(code), expected)
 
     def test_close_invalidates_handle(self):
         self.assert_eax(file_fixture(file_program(result="double_close")), 0)

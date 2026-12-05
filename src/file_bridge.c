@@ -172,6 +172,13 @@ static int write_file(R86FileBridge *bridge, const uint32_t *args, uint32_t *val
 
 static int close_handle(R86FileBridge *bridge, uint32_t handle, uint32_t *value)
 {
+    /* The Win32 current-process pseudo-handle has the same bits as
+     * INVALID_HANDLE_VALUE. Closing it outside a debugger succeeds without
+     * closing any file, even if CreateFileW just returned those bits. */
+    if (handle == UINT32_MAX) {
+        *value = 1;
+        return 1;
+    }
     R86FileHandle *h = find_handle(bridge, handle);
     *value = 0;
     if (h) {

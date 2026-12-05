@@ -5,7 +5,7 @@ import subprocess
 import sys
 from zipfile import ZipFile, ZIP_DEFLATED
 
-from test_file_cli import PAYLOAD, file_fixture
+from test_file_cli import PAYLOAD, call_import, file_fixture, file_program, push
 
 # Recorded for the Surface RT run at d6399e0. Keep the comparison inputs identical.
 RT_COMMIT = "d6399e0d42d8d0d7013eca9e3f387f5bf937aa63"
@@ -35,6 +35,11 @@ def main():
     build.mkdir(exist_ok=True)
     files = {"write-file.exe": bytes(file_fixture()), "expected.bin": PAYLOAD,
              "LICENSE": (root / "LICENSE").read_bytes()}
+    # Observe each return independently after the original guest creates its file.
+    files["create-existing.exe"] = bytes(file_fixture(file_program(result="open")))
+    files["write-existing.exe"] = bytes(file_fixture(file_program(result="write")))
+    for name, handle in (("close-pseudo.exe", 0xffffffff), ("close-null.exe", 0)):
+        files[name] = bytes(file_fixture(push(handle) + call_import(2) + b"\xc3"))
     if sys.argv[1:] == ["--windows-reference"]:
         filename = windows_reference(tests, files)
     else:
