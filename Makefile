@@ -2,13 +2,36 @@ CC ?= cc
 CFLAGS ?= -O2
 CPPFLAGS ?=
 NATIVE_CC ?= $(CC)
+ARM_CC ?= armv7-w64-mingw32-clang
 
 engine := src/rift86.c
 test_headers := src/rift86.h tests/add_fixture.h
 
-.PHONY: test test-native
-test: build/test_engine
+adapter_headers := src/win86_adapter.h src/x86emul.h src/rift86.h
+adapter_library := build/libx86_emu.so
+
+.PHONY: test test-native adapter adapter-arm
+test: build/test_engine build/test_win86_adapter
 	./build/test_engine
+	./build/test_win86_adapter
+
+adapter: $(adapter_library)
+
+# PE32/ARMNT for Windows 8.1. LLVM-MinGW must be on PATH (or set ARM_CC).
+adapter-arm: build/x86_emu.dll build/libx86_emu.dll.a
+
+build/x86_emu.dll build/libx86_emu.dll.a &: src/win86_adapter.c $(engine) $(adapter_headers) | build
+	$(ARM_CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -DRIFT86_BUILD_DLL \
+	  -shared src/win86_adapter.c $(engine) -Wl,--subsystem,windows:6.03 \
+	  -Wl,--out-implib,build/libx86_emu.dll.a -o build/x86_emu.dll
+
+$(adapter_library): src/win86_adapter.c $(engine) $(adapter_headers) | build
+	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -fPIC -shared -Isrc \
+	  src/win86_adapter.c $(engine) $(LDFLAGS) -Wl,-z,defs -o $@
+
+build/test_win86_adapter: tests/test_win86_adapter.c $(adapter_library) $(adapter_headers) | build
+	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -Isrc tests/test_win86_adapter.c \
+	  -Lbuild -lx86_emu -pthread -Wl,-rpath,'$$ORIGIN' $(LDFLAGS) -o $@
 
 build/test_engine: tests/test_engine.c $(engine) $(test_headers) | build
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c99 -Wall -Wextra -Isrc tests/test_engine.c $(engine) $(LDFLAGS) -o $@

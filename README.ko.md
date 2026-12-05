@@ -16,10 +16,21 @@ Rift86은 **mamaich의 Win86emu**와 **satouhinata1이 제출한 미병합 PR #2
 
 원본에서 x86 호출을 전달하는 코드는 DOSBox와 Bochs 엔진 DLL을 불러옵니다. Rift86은 이 실행 경로를 교체하고 두 엔진의 코드, 표, 바이너리, 설정을 빌드와 배포에서 제외합니다. 대체 엔진은 앱이 사용하는 x86 명령을 공개 CPU 명세와 네이티브 x86 실행 결과에 근거해 직접 구현합니다.
 
-## 첫 호스트 테스트 실행
+## 호스트 어댑터 빌드와 테스트
 
-C 컴파일러와 Make가 있는 환경에서 저장소 루트의 `make test`를 실행합니다. 게스트 함수가 스택에서 32비트 인수 두 개를 읽어 더하고 복귀하면 EAX의 결과와 RET 직후의 스택 포인터를 검사합니다. 합이 32비트 범위를 넘어 0이 될 때의 캐리·제로 플래그와 미지원 명령의 게스트 주소·연산 코드도 확인합니다. 32비트 x86 실행을 지원하는 Linux에서 네이티브 결과를 대조하려면 `make test-native`를 실행합니다. Surface RT 앱 검증은 이후 단계입니다.
+Linux에서 C11 컴파일러와 Make를 사용해 저장소 루트에서 `make test`를 실행합니다. 게스트 함수가 스택에서 32비트 인수 두 개를 읽어 더하고 복귀하면 EAX의 결과와 RET 직후의 스택 포인터를 검사합니다. 합이 32비트 범위를 넘어 0이 될 때의 캐리·제로 플래그와 미지원 명령의 게스트 주소·연산 코드도 확인합니다. 32비트 x86 실행을 지원하는 Linux에서 네이티브 결과를 대조하려면 `make test-native`를 실행합니다. 테스트 대상 `test`에는 외부에 공개한 Win86emu 호출 규약 검사도 포함됩니다. Surface RT 앱 검증은 이후 단계입니다.
+
+`make adapter`를 실행하면 Linux 공유 라이브러리 `build/libx86_emu.so`가 생성됩니다. 호스트에서는 Win86emu의 기존 진입점을 통해 다음과 같이 게스트 함수를 호출합니다.
+
+1. `EmuInitialize()`로 엔진을 초기화합니다. 쓰기 가능한 버퍼의 첫 `image_size`바이트에 게스트 이미지를 넣습니다. 그 뒤에 스택 공간을 확보합니다. 4바이트 경계로 내림한 스택 상단 아래에 DWORD 아홉 개가 들어가야 합니다.
+2. 호출할 스레드에서 `r86_win86_bind(base, bytes, size, image_size)`로 버퍼를 등록하고 1이 반환됐는지 확인합니다. 등록되어 있는 동안 버퍼를 유지합니다. 게스트에서 이 메모리는 `base`부터 시작하는 연속 주소 영역입니다.
+3. `EmuExecute(entry, count, ...)`에 함수의 **게스트 주소**, 인수 개수, 그 수에 맞는 `DWORD` 값 0~8개를 전달합니다. 정상 복귀하면 어댑터가 게스트 스택 포인터를 복원하고 EAX를 반환합니다. 실패 시에도 0이 반환될 수 있으므로 같은 스레드에서 `r86_win86_last().result.status`를 확인합니다. 정상 복귀한 경우 상태 값은 `R86_RETURNED`입니다.
+4. 버퍼를 재사용하거나 해제하기 전에 같은 스레드에서 `r86_win86_unbind()`를 호출합니다. [Win86emu 진입점](src/x86emul.h) · [메모리 등록과 진단](src/win86_adapter.h)
+
+## ARM32 어댑터 교차 빌드
+
+`armv7-w64-mingw32-clang`이 PATH에 있는 상태에서 `make adapter-arm`을 실행하거나 `ARM_CC`에 해당 컴파일러의 전체 경로를 지정합니다. 이 대상은 GNU Make 4.3 이상에서 DLL(`build/x86_emu.dll`)과 ARM 호출 프로그램을 링크할 때 쓰는 임포트 라이브러리(`build/libx86_emu.dll.a`)를 생성합니다. LLVM-MinGW 20261006 UCRT 도구로 빌드한 DLL에서 PE32/ARMNT 형식, Windows 서브시스템 버전 6.3, 내보낸 함수 `EmuInitialize`와 `EmuExecute`를 확인했습니다. DLL은 KERNEL32와 UCRT API를 가져옵니다. Windows RT 8.1에서의 DLL 로딩, 임포트 해석, PE 로더의 게스트 메모리 등록은 실기 검증이 남아 있습니다.
 
 ## 라이선스와 기여
 
-Rift86에서 독자적으로 작성한 코드와 문서에는 MIT 라이선스가 적용됩니다. 외부에서 가져온 코드에는 해당 사용 조건과 저작자 표시를 유지합니다. [mamaich의 소스 공개 글](https://xdaforums.com/t/beta-win86emu-running-x86-apps-on-winrt-devices.2095934/page-20#post-49948525) · [MIT 라이선스](LICENSE) · [기여 지침](AGENTS.ko.md)
+Rift86에서 독자적으로 작성한 코드와 문서에는 MIT 라이선스가 적용됩니다. mamaich는 자신의 저작권 표시를 남기는 조건으로 자신이 작성한 Win86emu 소스의 사용을 허락했습니다. 다른 기여자의 코드에는 해당 사용 조건을 유지합니다. [mamaich의 소스 공개 글](https://xdaforums.com/t/beta-win86emu-running-x86-apps-on-winrt-devices.2095934/post-49948525) · [MIT 라이선스](LICENSE) · [기여 지침](AGENTS.ko.md)

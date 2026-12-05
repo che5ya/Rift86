@@ -1,0 +1,34 @@
+#ifndef RIFT86_WIN86_ADAPTER_H
+#define RIFT86_WIN86_ADAPTER_H
+
+#include "rift86.h"
+#include "x86emul.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct {
+    R86Result result;
+    R86Cpu cpu;
+} R86Win86Outcome;
+
+/* Bind caller-owned guest RAM on this thread. The image starts at base,
+ * followed by stack space for at least nine DWORDs. The top of the stack is
+ * the end of the buffer rounded down to a DWORD address. The exclusive end
+ * must fit in a DWORD. A rejected bind leaves the previous binding intact.
+ * Unbind before releasing or reusing the RAM.
+ */
+EMU_EXPORT int r86_win86_bind(uint32_t base, uint8_t *bytes, size_t size, size_t image_size);
+EMU_EXPORT void r86_win86_unbind(void);
+
+/* EmuExecute returns EAX on success and zero on failure. Read the result
+ * after the call on the same thread to distinguish an error from EAX == 0.
+ * EIP, ESP and diagnostic addresses are guest virtual addresses.
+ */
+EMU_EXPORT R86Win86Outcome r86_win86_last(void);
+
+#ifdef __cplusplus
+}
+#endif
+#endif
