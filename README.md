@@ -8,7 +8,7 @@ Rift86 is a user-mode x86 emulator and Win32 compatibility runtime in developmen
 
 The first target is the original Surface RT (Tegra 3) running Windows RT 8.1, already configured to run third-party desktop software. The plan is to load a 32-bit x86 Windows executable, interpret its instructions, and pass supported Win32 calls to Windows RT. A guest Windows installation is unnecessary.
 
-Surface RT has run three x86 test programs. One returns `42`, one creates, writes and closes a file, and one handles two nested messages in a hidden window. The first application test uses the standalone x86 edition of 7-Zip 25.01. A later candidate is editing Korean text in Notepad2. [Roadmap](ROADMAP.md)
+On Surface RT, x86 test programs have returned `42`, created and written a file, handled nested window messages, and read a value from a mapped PE resource. The first application test uses the standalone x86 edition of 7-Zip 25.01. A later candidate is editing Korean text in Notepad2. [Roadmap](ROADMAP.md)
 
 ## Starting code and engine replacement
 
@@ -73,13 +73,15 @@ On Windows Server 2022 (build 20348), the native i386 7-Zip 25.01 executable ret
 
 The updated loader accepts a resource directory (#2) as data when it fits within the initialized bytes of one section and its root header and entry table fit inside the directory. On Linux and on Windows Server 2022 x64 (10.0.20348.5870) at `5dc9423`, `resource-control.exe` read a four-byte value directly from its resource payload. The runner printed `42` and exited with code `0`. The unchanged `7za.exe` produced no standard output and exited with code `1` before entry. Its diagnostic was `PE32 load: unsupported nonempty PE data directory #5` (base relocations). The control exited with code `42` and empty output when run directly on Windows. Resource-tree traversal and Win32 resource APIs remain unimplemented. [Windows batch and native results](https://github.com/che5ya/Rift86/actions/runs/47543610087)
 
+On the same Surface RT (Windows RT 8.1, build 6.3.9600), the `5dc9423` ARM32 runner built with clang 23.1.3 printed `42` for the resource control and exited with code `0`. For 7-Zip it exited with code `1`, with empty standard output and the same directory #5 diagnostic as on Linux and Windows x64. The device report recorded `PASS` for the control and `BLOCKED` for 7-Zip before guest entry.
+
 To reproduce the startup test, extract the archive's root `7za.exe` and `License.txt` into `SEVENZIP_DIR` and download the matching source archive. The package includes the guest, its source archive and its notice. [Official 7-Zip release](https://github.com/ip7z/7zip/releases/tag/25.01)
 
 ```sh
 make device-sevenzip-test SEVENZIP_DIR=/path/to/extra SEVENZIP_SOURCE=/path/to/7z2501-src.tar.xz ARM_CC=/path/to/armv7-w64-mingw32-clang
 ```
 
-On Surface RT, extract `build/Rift86-SurfaceRT-7zip-startup.zip`, run `run-test.cmd` and collect the top-level `result.txt`. The script runs the resource control followed by 7-Zip and compares both results against the Linux observations above. The Surface RT retest is pending. To compare archive creation and extraction on native x86 Windows, run the following in PowerShell from the Rift86 repository and supply the path to the same guest.
+On Surface RT, extract `build/Rift86-SurfaceRT-7zip-startup.zip`, run `run-test.cmd` and collect the top-level `result.txt`. The script runs the resource control followed by 7-Zip and compares both results against the Linux observations above. To compare archive creation and extraction on native x86 Windows, run the following in PowerShell from the Rift86 repository and supply the path to the same guest.
 
 ```powershell
 ./tests/sevenzip_reference.ps1 -SevenZipPath ./7za.exe -ExpectedSha256 26817725650583d99ca3e617a618dd75c0f71bd316b5761780b7361f5f824cad
