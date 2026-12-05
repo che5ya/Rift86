@@ -17,6 +17,8 @@ SECTIONS = OPTIONAL + 224
 TEXT_RVA, DATA_RVA = 0x1000, 0x2000
 TEXT_RAW, DATA_RAW = 0x200, 0x400
 ENTRY_OFFSET = 16
+RESOURCE_DIR = OPTIONAL + 96 + 2 * 8
+RESOURCE_OFFSET = 0x20
 
 
 def return_value(value):
@@ -50,6 +52,33 @@ def fixture(code=return_value(42)):
     data[entry + len(code):entry + len(code) + 6] = return_value(99)  # Raw padding.
     data[DATA_RAW:DATA_RAW + 0x200] = b"\xab" * 0x200
     return data
+
+
+
+def resource_fixture(marker=42):
+    """An RT_RCDATA resource, ID 1, language 0x0409, holding one DWORD."""
+    root_rva = DATA_RVA + RESOURCE_OFFSET
+    root_raw = DATA_RAW + RESOURCE_OFFSET
+    leaf_offset, payload_offset = 72, 88
+    # MOV EAX,[marker VA]; RET. No resource API is needed to read mapped data.
+    code = b"\xa1" + struct.pack("<I", 0x400000 + root_rva + payload_offset) + b"\xc3"
+    image = fixture(code)
+    struct.pack_into("<8s", image, SECTIONS + 40, b".rsrc")
+    struct.pack_into("<I", image, SECTIONS + 40 + 36, 0x40000040)  # Initialized, read-only.
+    image[DATA_RAW:DATA_RAW + 0x200] = bytes(0x200)
+    size = payload_offset + 4
+    struct.pack_into("<II", image, RESOURCE_DIR, root_rva, size)
+    for offset, item_id, target in [
+        (0, 10, 0x80000000 | 24),  # Type -> name subdirectory
+        (24, 1, 0x80000000 | 48),  # ID -> language subdirectory
+        (48, 0x0409, leaf_offset),  # Language -> data entry
+    ]:
+        # IMAGE_RESOURCE_DIRECTORY (one ID entry), then its 8-byte entry.
+        struct.pack_into("<IIHHHHII", image, root_raw + offset, 0, 0, 0, 0, 0, 1,
+                         item_id, target)
+    struct.pack_into("<IIII", image, root_raw + leaf_offset, root_rva + payload_offset, 4, 0, 0)
+    struct.pack_into("<I", image, root_raw + payload_offset, marker)
+    return image
 
 
 class PeCliTests(unittest.TestCase):
@@ -95,13 +124,51 @@ class PeCliTests(unittest.TestCase):
                 struct.pack_into(fmt, data, offset, *values)
                 self.assert_rejected(data, "PE32 load:")
 
-    def test_resource_directory_stops_load_before_entry(self):
-        # First unsupported directory in 7-Zip 25.01 x86 7za.exe. Isolate
-        # directory #2 with a valid, empty IMAGE_RESOURCE_DIRECTORY root.
-        data = fixture()
-        struct.pack_into("<II", data, OPTIONAL + 96 + 2 * 8, DATA_RVA, 16)
-        data[DATA_RAW:DATA_RAW + 16] = bytes(16)
-        self.assert_rejected(data, "PE32 load: unsupported nonempty PE data directory")
+    def test_reads_mapped_resource(self):
+        for marker in (42, 0x40506070):
+            with self.subTest(marker=marker):
+                image = resource_fixture(marker)
+                # Make the resource's final byte exactly the section's final mapped byte.
+                struct.pack_into("<I", image, SECTIONS + 40 + 8, RESOURCE_OFFSET + 92)
+                run = self.run_file(image)
+                self.assertEqual(run.returncode, 0, run.stderr)
+                self.assertEqual(run.stdout, f"{marker}\n")
+
+    def test_resource_range_and_root_size(self):
+        root_rva = DATA_RVA + RESOURCE_OFFSET
+        bad_directories = [
+            (root_rva, 0), (0, 92),       # Only one half of the directory pair is zero.
+            (root_rva, 15),              # Short fixed header.
+            (root_rva, 23),              # Header advertises an 8-byte entry.
+            (DATA_RVA + 0x1e0, 0x40),    # End in virtual zero-fill.
+            (DATA_RVA + 0x200, 16),      # Entire header in virtual zero-fill.
+            (0x3000, 16),                # Unmapped.
+        ]
+        for rva, size in bad_directories:
+            with self.subTest(rva=rva, size=size):
+                data = resource_fixture()
+                struct.pack_into("<II", data, RESOURCE_DIR, rva, size)
+                self.assert_rejected(data, "PE32 load: invalid PE resource directory")
+
+    def test_resource_in_raw_padding(self):
+        image = resource_fixture()
+        struct.pack_into("<I", image, SECTIONS + 40 + 8, RESOURCE_OFFSET + 91)
+        self.assert_rejected(image, "PE32 load: invalid PE resource directory")
+
+    def test_resource_checked_before_unsupported_relocations(self):
+        data = resource_fixture()
+        # One HIGHLOW fixup on the absolute operand of the guest MOV; followed
+        # by an ABSOLUTE padding entry. The current loader defers relocations.
+        struct.pack_into("<H", data, PE + 22, 0x102)  # Relocations present.
+        struct.pack_into("<II", data, OPTIONAL + 96 + 5 * 8, DATA_RVA + 0x120, 12)
+        struct.pack_into("<IIHH", data, DATA_RAW + 0x120, TEXT_RVA, 12, 0x3000 | (ENTRY_OFFSET + 1), 0)
+        self.assert_rejected(data, "PE32 load: unsupported nonempty PE data directory #5")
+
+        # Both 16-bit counts contribute to the number of 8-byte entries.
+        for named, numbered in [(5, 5), (0xffff, 1)]:
+            with self.subTest(named=named, numbered=numbered):
+                struct.pack_into("<HH", data, DATA_RAW + RESOURCE_OFFSET + 12, named, numbered)
+                self.assert_rejected(data, "PE32 load: invalid PE resource directory")
 
     def test_entry_and_section_ranges(self):
         for offset, value in [
