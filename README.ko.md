@@ -57,7 +57,9 @@ Surface RT에서 시험하려면 아래 설명에 따라 ARM 컴파일러를 준
 
 Windows 실행기는 USER32의 `RegisterClassW`, `CreateWindowExW`, `SendMessageW`, `DestroyWindow`, `UnregisterClassW`를 사용합니다. 브리지는 같은 스레드에서 자신이 만든 창에 보낸 앱 메시지(`0x8000`~`0xbfff`)를 게스트 창 프로시저로 전달합니다. WPARAM과 LPARAM은 32비트 값으로 전달합니다. 시스템 메시지는 Windows의 기본 창 프로시저가 처리합니다. Linux에서는 동기식 모델로 게스트 콜백의 순서, 인수 전달, 스택 복원을 시험합니다.
 
-Surface RT용 패키지는 아래의 ARM 도구로 `make device-window-test`를 실행해 생성합니다. 태블릿에서 `build/Rift86-SurfaceRT-window-test.zip`을 압축 해제한 뒤 `run-test.cmd`를 실행하고 최상위 폴더의 `result.txt`를 회수합니다. 실행기의 기대 출력은 `42`, 종료 코드는 `0`입니다. 네이티브 x86 Windows 대조용 패키지는 `make windows-window-reference`로 생성합니다. `build/Rift86-Windows-window-reference.zip`을 압축 해제하고 `run-reference.cmd`를 실행한 뒤 `result.txt`를 회수합니다. 네이티브 게스트는 표준 출력 없이 종료 코드 `42`로 끝나야 합니다. 이 중첩 콜백의 Surface RT 실기 검증은 남아 있습니다.
+Windows Server 2022 x64(10.0.20348.5870)에서 커밋 `51ba9f0`으로 동일한 게스트(SHA-256 `7cd116474d3dd7df5a16e19f35af1fd3b8b56c66a9c3de815caec755e23ad704`)를 두 방식으로 실행했습니다. 네이티브 i386 프로세스는 표준 출력 없이 종료 코드 `42`로 끝났습니다. Windows SDK로 빌드한 x64 Rift86 실행기는 USER32를 통해 두 메시지를 전달했고, `42`를 출력한 뒤 종료 코드 `0`으로 끝났습니다. 별도의 Linux 어댑터 시험에서는 동시에 실행한 두 스레드가 중첩 콜백 동안 각자의 게스트 상태를 유지했습니다. [Windows CI 결과](https://github.com/che5ya/Rift86/actions/runs/47538878354)
+
+커밋 `3e7dba2`로 빌드한 ARM32 패키지는 Surface RT 실기 검증을 기다리고 있습니다. 패키지를 다시 빌드하려면 아래의 ARM 도구로 `make device-window-test`를 실행합니다. 태블릿에서 `build/Rift86-SurfaceRT-window-test.zip`을 압축 해제한 뒤 `run-test.cmd`를 실행하고 최상위 폴더의 `result.txt`를 회수합니다. 실행기의 기대 출력은 `42`, 종료 코드는 `0`입니다. 네이티브 x86 Windows 대조용 패키지는 `make windows-window-reference`로 생성합니다. `build/Rift86-Windows-window-reference.zip`을 압축 해제하고 `run-reference.cmd`를 실행한 뒤 `result.txt`를 회수합니다. 네이티브 게스트는 표준 출력 없이 종료 코드 `42`로 끝나야 합니다.
 
 ## 호스트 어댑터 빌드와 테스트
 
