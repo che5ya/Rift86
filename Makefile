@@ -11,17 +11,21 @@ test_headers := src/rift86.h src/rift86_internal.h tests/add_fixture.h
 adapter_headers := src/win86_adapter.h src/x86emul.h src/rift86.h src/rift86_internal.h
 adapter_library := build/libx86_emu.so
 pe_sources := src/pe32.c src/pe_imports.c
-pe_headers := src/pe32.h src/pe_imports.h src/file_imports.h
-runner_sources := src/run_pe.c $(pe_sources) src/file_bridge.c src/file_host.c
-runner_headers := $(pe_headers) src/file_bridge.h src/file_host.h $(adapter_headers)
+pe_headers := src/pe32.h src/pe_imports.h src/file_imports.h src/window_imports.h
+runner_sources := src/run_pe.c $(pe_sources) src/file_bridge.c src/file_host.c \
+                  src/window_bridge.c src/window_host.c
+runner_headers := $(pe_headers) src/file_bridge.h src/file_host.h src/window_bridge.h \
+                  src/window_host.h $(adapter_headers)
 
 .PHONY: test test-native adapter adapter-arm runner runner-arm device-file-test windows-file-reference
+.PHONY: device-window-test windows-window-reference
 test: build/test_engine build/test_win86_adapter build/test_callbacks build/rift86-run build/test_pe_mapping
 	./build/test_engine
 	./build/test_win86_adapter
 	./build/test_callbacks
 	$(PYTHON) tests/test_pe_cli.py build/rift86-run build/test_pe_mapping
 	$(PYTHON) -B tests/test_file_cli.py build/rift86-run
+	$(PYTHON) -B tests/test_window_cli.py build/rift86-run
 
 adapter: $(adapter_library)
 
@@ -46,9 +50,15 @@ device-file-test: runner-arm
 windows-file-reference: | build
 	$(PYTHON) -B tests/package_file_test.py --windows-reference
 
+device-window-test: runner-arm
+	$(PYTHON) -B tests/package_window_test.py --device $(ARM_CC)
+
+windows-window-reference: | build
+	$(PYTHON) -B tests/package_window_test.py --windows-reference
+
 build/rift86-run.exe: $(runner_sources) $(runner_headers) build/libx86_emu.dll.a | build
 	$(ARM_CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -Isrc $(runner_sources) \
-	  -Lbuild -lx86_emu -Wl,--subsystem,console:6.03 -o $@
+	  -Lbuild -lx86_emu -luser32 -Wl,--subsystem,console:6.03 -o $@
 
 build/x86_emu.dll build/libx86_emu.dll.a &: src/win86_adapter.c $(engine) $(adapter_headers) | build
 	$(ARM_CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -DRIFT86_BUILD_DLL \

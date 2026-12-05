@@ -4,6 +4,7 @@
  * never process addresses. See Microsoft PE Format, "Import Section". */
 #include "pe_imports.h"
 #include "file_imports.h"
+#include "window_imports.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -68,27 +69,41 @@ static const char *import_name(View view, unsigned skip)
     return NULL;
 }
 
-static int kernel32(const char *dll)
+typedef struct {
+    const char *name;
+    uint32_t id;
+} NamedApi;
+
+static const NamedApi kernel32[] = {
+    {"CreateFileW", R86_API_CREATE_FILE_W}, {"WriteFile", R86_API_WRITE_FILE},
+    {"CloseHandle", R86_API_CLOSE_HANDLE}, {NULL, 0}
+};
+
+static const NamedApi user32[] = {
+    {"RegisterClassW", R86_API_REGISTER_CLASS_W},
+    {"CreateWindowExW", R86_API_CREATE_WINDOW_EX_W},
+    {"SendMessageW", R86_API_SEND_MESSAGE_W},
+    {"DestroyWindow", R86_API_DESTROY_WINDOW},
+    {"UnregisterClassW", R86_API_UNREGISTER_CLASS_W}, {NULL, 0}
+};
+
+static int same_dll(const char *dll, const char *lowercase)
 {
-    const char expected[] = "kernel32.dll";
-    for (size_t i = 0; i < sizeof expected; ++i) {
-        int c = (unsigned char)dll[i];
+    while (*lowercase) {
+        int c = (unsigned char)*dll++;
         if (c >= 'A' && c <= 'Z')
             c += 'a' - 'A';
-        if (c != expected[i])
+        if (c != *lowercase++)
             return 0;
     }
-    return 1;
+    return *dll == '\0';
 }
 
-static uint32_t api_number(const char *dll, const char *symbol)
+static const NamedApi *dll_exports(const char *dll)
 {
-    if (!kernel32(dll))
-        return 0;
-    if (strcmp(symbol, "CreateFileW") == 0) return R86_API_CREATE_FILE_W;
-    if (strcmp(symbol, "WriteFile") == 0)   return R86_API_WRITE_FILE;
-    if (strcmp(symbol, "CloseHandle") == 0) return R86_API_CLOSE_HANDLE;
-    return 0;
+    if (same_dll(dll, "kernel32.dll")) return kernel32;
+    if (same_dll(dll, "user32.dll")) return user32;
+    return NULL;
 }
 
 static R86PeStatus unresolved(const Imports *imports, const char *dll, const char *symbol)
@@ -114,8 +129,14 @@ static R86PeStatus resolve(const Imports *imports, const char *dll, uint32_t loo
         if (!name)
             return R86_PE_IMPORT;
     }
-    *id = api_number(dll, name);
-    return *id ? R86_PE_OK : unresolved(imports, dll, name);
+    const NamedApi *api = dll_exports(dll);
+    for (; api && api->name; ++api) {
+        if (strcmp(api->name, name) == 0) {
+            *id = api->id;
+            return R86_PE_OK;
+        }
+    }
+    return unresolved(imports, dll, name);
 }
 
 static int record_iat(Imports *imports, uint32_t rva, uint32_t size)
@@ -158,7 +179,7 @@ static R86PeStatus bind_thunks(Imports *imports, const uint8_t *desc)
         if (!thunk) {
             if (dword(iat.p + off) || !record_iat(imports, iat_rva, off + 4))
                 return R86_PE_IMPORT;
-            return kernel32(dll) ? R86_PE_OK : unresolved(imports, dll, "");
+            return dll_exports(dll) ? R86_PE_OK : unresolved(imports, dll, "");
         }
         if (++imports->thunks > MAX_THUNKS)
             return R86_PE_IMPORT;

@@ -1,0 +1,78 @@
+name: Windows window callback reference
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/windows-window-reference.yml'
+      - 'Makefile'
+      - 'src/**'
+      - 'tests/test_pe_cli.py'
+      - 'tests/test_file_cli.py'
+      - 'tests/test_window_cli.py'
+      - 'tests/package_window_test.py'
+      - 'tests/window_test.cmd'
+
+permissions:
+  contents: read
+
+jobs:
+  callback:
+    runs-on: windows-2022
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+        with:
+          persist-credentials: false
+
+      - name: Package the i386 window callback fixture
+        run: python -B tests/package_window_test.py --windows-reference
+
+      - name: Run the guest directly on Windows
+        shell: pwsh
+        run: |
+          $trial = Join-Path $env:RUNNER_TEMP ('rift86-window-' + [guid]::NewGuid())
+          Expand-Archive -LiteralPath build/Rift86-Windows-window-reference.zip -DestinationPath $trial
+          "WINDOW_TRIAL=$trial" >> $env:GITHUB_ENV
+          $PSNativeCommandUseErrorActionPreference = $false
+          & "$trial\run-reference.cmd"
+          $rc = $LASTEXITCODE
+          $report = Get-Content -LiteralPath "$trial\result.txt" -Raw -ErrorAction Stop
+          Write-Output $report
+          $annotation = $report.Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A')
+          Write-Output "::notice title=Native x86 callback ($env:ImageOS $env:ImageVersion)::$annotation"
+          exit $rc
+
+      - name: Build Rift86 for the Windows x64 host
+        shell: bash
+        run: |
+          for bin in /c/mingw64/bin /c/msys64/mingw64/bin /c/msys64/ucrt64/bin; do
+            if [[ -x "$bin/gcc.exe" ]]; then
+              export PATH="$bin:$PATH"
+              cygpath -w "$bin" >> "$GITHUB_PATH"
+              break
+            fi
+          done
+          [[ "$(gcc -dumpmachine)" == x86_64-w64-mingw32 ]]
+          builder="$(command -v make || command -v mingw32-make)"
+          "$builder" build/rift86-run.exe ARM_CC=gcc
+
+      - name: Run the same guest through Rift86 and Windows USER32
+        shell: pwsh
+        run: |
+          $runner = (Resolve-Path build/rift86-run.exe).Path
+          Push-Location -LiteralPath $env:WINDOW_TRIAL
+          try {
+            $PSNativeCommandUseErrorActionPreference = $false
+            $output = @(& $runner .\window-callback.exe 2>&1)
+            $rc = $LASTEXITCODE
+            $sha = (Get-FileHash -LiteralPath .\window-callback.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+            $observed = $output -join ' '
+            Write-Output "::notice title=Rift86 Windows x64 callback::Guest SHA-256 $sha, runner exit $rc, guest output $observed (expected 0, 42)"
+            if ($rc -ne 0 -or $output.Count -ne 1 -or $output[0] -cne '42') {
+              throw "Windows x64 runner disagrees with the native window callback reference."
+            }
+          } finally {
+            Pop-Location
+          }

@@ -8,7 +8,7 @@ Rift86은 ARM32 Windows에서 기존 x86용 Windows 데스크톱 앱을 실행�
 
 첫 시험 환경은 타사 데스크톱 프로그램을 실행할 수 있도록 설정된 1세대 Surface RT(Tegra 3)와 Windows RT 8.1입니다. 32비트 x86 Windows 실행 파일을 불러와 명령어를 해석하고, 지원하는 Win32 호출을 기기의 Windows RT에 전달하는 구조를 목표로 합니다. 게스트 Windows를 별도로 설치할 필요가 없습니다.
 
-Surface RT에서 `return42.exe`와 파일을 새로 만들어 쓰고 닫는 게스트를 실행했습니다. Windows 콜백은 이후 실기 시험 항목입니다. 이후에는 7-Zip으로 압축을 풀고 Notepad2에서 한글 문서를 편집하는 작업을 시험할 계획입니다. [로드맵](ROADMAP.ko.md)
+Surface RT에서 `return42.exe`와 파일을 새로 만들어 쓰고 닫는 게스트를 실행했습니다. 다음 실기 시험은 게스트 창 프로시저에 두 메시지를 중첩 전달하는 것입니다. 이후에는 7-Zip으로 압축을 풀고 Notepad2에서 한글 문서를 편집하는 작업을 시험할 계획입니다. [로드맵](ROADMAP.ko.md)
 
 ## 기반 코드와 실행 엔진 교체
 
@@ -26,7 +26,7 @@ python3 tests/test_pe_cli.py --write-fixture build/return42.exe
 ./build/rift86-run build/return42.exe
 ```
 
-기대 출력은 `42`입니다. 실행기는 PE 헤더와 섹션을 범위가 제한된 게스트 버퍼에 배치합니다. 게스트 주소는 PE에 기록된 기본 이미지 주소에서 시작합니다. 진입점이 실행 가능한 섹션에 있는지 확인한 뒤 `EmuExecute(entry, 0)`을 호출합니다. 해석기는 게스트 메모리의 `MOV EAX, 42`와 `RET`를 실행하고, 실행기는 EAX 값을 출력합니다. 로더는 i386 PE32 콘솔·GUI 실행 파일을 기본 게스트 주소에 매핑합니다. 아래 세 가지 파일 API를 위해 임포트 디렉터리와 임포트 주소 테이블을 지원합니다. 파일 크기와 매핑된 이미지 크기는 각각 64 MiB로 제한됩니다. 이 테스트는 게스트 함수를 직접 호출합니다. 일반적인 Win32 프로세스 초기화는 이후 단계입니다. PE 파일, 어댑터, CPU 테스트는 `make test`로 실행합니다.
+기대 출력은 `42`입니다. 실행기는 PE 헤더와 섹션을 범위가 제한된 게스트 버퍼에 배치합니다. 게스트 주소는 PE에 기록된 기본 이미지 주소에서 시작합니다. 진입점이 실행 가능한 섹션에 있는지 확인한 뒤 `EmuExecute(entry, 0)`을 호출합니다. 해석기는 게스트 메모리의 `MOV EAX, 42`와 `RET`를 실행하고, 실행기는 EAX 값을 출력합니다. 로더는 i386 PE32 콘솔·GUI 실행 파일을 기본 게스트 주소에 매핑합니다. 아래 설명한 파일·창 API를 이름으로 가져올 수 있습니다. 파일 크기와 매핑된 이미지 크기는 각각 64 MiB로 제한됩니다. 이 테스트는 게스트 함수를 직접 호출합니다. 일반적인 Win32 프로세스 초기화는 이후 단계입니다. PE 파일, 어댑터, CPU 테스트는 `make test`로 실행합니다.
 
 ## Win32 파일 호출 테스트
 
@@ -50,6 +50,14 @@ Surface RT에서 시험하려면 아래 설명에 따라 ARM 컴파일러를 준
 **Surface RT 재시험을 통과했습니다.** clang 23.1.3으로 빌드한 커밋 `eb3ea67`의 ARM32 실행기는 Windows RT 8.1(6.3.9600)에서 `write-file.exe`를 두 번 실행해 모두 `1`을 출력했습니다. 네 가지 API의 개별 결과도 네이티브 Windows와 일치했습니다. 중복 생성 시 `CreateFileW`는 `0xffffffff`, 이어지는 `WriteFile`은 `0`, `CloseHandle(0xffffffff)`는 `1`, `CloseHandle(NULL)`은 `0`을 반환했습니다. 여섯 번 모두 실행기의 종료 코드는 `0`이었고, 매번 `fc /b`로 대조한 15바이트가 일치했습니다. 기기에서 수집한 `result.txt`의 마지막 줄은 `PASS`였습니다. [Windows 대조 시험 통과 기록](https://github.com/che5ya/Rift86/actions/runs/47536647631)
 
 **네이티브 대조 재현.** GNU Make와 Python 3이 있는 환경에서 저장소 루트의 `make windows-file-reference`를 실행합니다. Intel x86 또는 x64 프로세서를 탑재한 Windows 10 PC(예: Surface Pro 1)에서 `build/Rift86-Windows-file-reference.zip`을 압축 해제하고 `run-reference.cmd`를 실행합니다. 스크립트는 `write-file.exe`를 Windows에서 직접 두 번 실행해 각 프로세스의 종료 코드, 표준 출력과 바이트 비교 결과를 기록합니다. 실행 후 압축을 푼 폴더 최상위의 `native-result.txt`를 업로드해 주세요.
+
+## 중첩 창 콜백 테스트
+
+`window-callback.exe` 게스트는 창 클래스를 등록하고 숨겨진 `WS_POPUP` 창 하나를 만든 뒤 `SendMessageW`로 `WM_APP + 1` 메시지를 보냅니다. 게스트 창 프로시저는 첫 메시지에서 복귀하기 전에 같은 창으로 `WM_APP + 2` 메시지를 보냅니다. 두 콜백 모두 32비트 인수 네 개를 받고 `RET 16`으로 복귀하면서 스택에서 인수를 제거합니다. 바깥쪽 호출도 복귀하면 게스트가 창을 파괴하고 클래스를 해제합니다.
+
+Windows 실행기는 USER32의 `RegisterClassW`, `CreateWindowExW`, `SendMessageW`, `DestroyWindow`, `UnregisterClassW`를 사용합니다. 브리지는 같은 스레드에서 자신이 만든 창에 보낸 앱 메시지(`0x8000`~`0xbfff`)를 게스트 창 프로시저로 전달합니다. WPARAM과 LPARAM은 32비트 값으로 전달합니다. 시스템 메시지는 Windows의 기본 창 프로시저가 처리합니다. Linux에서는 동기식 모델로 게스트 콜백의 순서, 인수 전달, 스택 복원을 시험합니다.
+
+Surface RT용 패키지는 아래의 ARM 도구로 `make device-window-test`를 실행해 생성합니다. 태블릿에서 `build/Rift86-SurfaceRT-window-test.zip`을 압축 해제한 뒤 `run-test.cmd`를 실행하고 최상위 폴더의 `result.txt`를 회수합니다. 실행기의 기대 출력은 `42`, 종료 코드는 `0`입니다. 네이티브 x86 Windows 대조용 패키지는 `make windows-window-reference`로 생성합니다. `build/Rift86-Windows-window-reference.zip`을 압축 해제하고 `run-reference.cmd`를 실행한 뒤 `result.txt`를 회수합니다. 네이티브 게스트는 표준 출력 없이 종료 코드 `42`로 끝나야 합니다. 이 중첩 콜백의 Surface RT 실기 검증은 남아 있습니다.
 
 ## 호스트 어댑터 빌드와 테스트
 
