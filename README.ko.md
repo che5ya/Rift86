@@ -8,7 +8,7 @@ Rift86은 ARM32 Windows에서 기존 x86용 Windows 데스크톱 앱을 실행�
 
 첫 시험 환경은 타사 데스크톱 프로그램을 실행할 수 있도록 설정된 1세대 Surface RT(Tegra 3)와 Windows RT 8.1입니다. 32비트 x86 Windows 실행 파일을 불러와 명령어를 해석하고, 지원하는 Win32 호출을 기기의 Windows RT에 전달하는 구조를 목표로 합니다. 게스트 Windows를 별도로 설치할 필요가 없습니다.
 
-Surface RT에서 `return42.exe`와 파일을 새로 만들어 쓰고 닫는 게스트를 실행했습니다. 다음 실기 시험은 게스트 창 프로시저에 두 메시지를 중첩 전달하는 것입니다. 이후에는 7-Zip으로 압축을 풀고 Notepad2에서 한글 문서를 편집하는 작업을 시험할 계획입니다. [로드맵](ROADMAP.ko.md)
+Surface RT에서 x86 시험 프로그램 세 개를 실행했습니다. 첫 번째는 `42`를 반환했고, 두 번째는 파일을 새로 만들어 쓰고 닫았으며, 세 번째는 숨겨진 창에서 두 메시지를 중첩 처리했습니다. 이후에는 7-Zip으로 압축을 풀고 Notepad2에서 한글 문서를 편집하는 작업을 시험할 계획입니다. [로드맵](ROADMAP.ko.md)
 
 ## 기반 코드와 실행 엔진 교체
 
@@ -59,7 +59,9 @@ Windows 실행기는 USER32의 `RegisterClassW`, `CreateWindowExW`, `SendMessage
 
 Windows Server 2022 x64(10.0.20348.5870)에서 커밋 `51ba9f0`으로 동일한 게스트(SHA-256 `7cd116474d3dd7df5a16e19f35af1fd3b8b56c66a9c3de815caec755e23ad704`)를 두 방식으로 실행했습니다. 네이티브 i386 프로세스는 표준 출력 없이 종료 코드 `42`로 끝났습니다. Windows SDK로 빌드한 x64 Rift86 실행기는 USER32를 통해 두 메시지를 전달했고, `42`를 출력한 뒤 종료 코드 `0`으로 끝났습니다. 별도의 Linux 어댑터 시험에서는 동시에 실행한 두 스레드가 중첩 콜백 동안 각자의 게스트 상태를 유지했습니다. [Windows CI 결과](https://github.com/che5ya/Rift86/actions/runs/47538878354)
 
-커밋 `3e7dba2`로 빌드한 ARM32 패키지는 Surface RT 실기 검증을 기다리고 있습니다. 패키지를 다시 빌드하려면 아래의 ARM 도구로 `make device-window-test`를 실행합니다. 태블릿에서 `build/Rift86-SurfaceRT-window-test.zip`을 압축 해제한 뒤 `run-test.cmd`를 실행하고 최상위 폴더의 `result.txt`를 회수합니다. 실행기의 기대 출력은 `42`, 종료 코드는 `0`입니다. 네이티브 x86 Windows 대조용 패키지는 `make windows-window-reference`로 생성합니다. `build/Rift86-Windows-window-reference.zip`을 압축 해제하고 `run-reference.cmd`를 실행한 뒤 `result.txt`를 회수합니다. 네이티브 게스트는 표준 출력 없이 종료 코드 `42`로 끝나야 합니다.
+Windows RT 8.1(6.3.9600)을 설치한 Surface RT에서 커밋 `3e7dba2`를 clang 23.1.3으로 빌드한 ARM32 실행기가 정확히 `42\r\n`을 출력하고 종료 코드 `0`으로 끝났습니다. 기기에서 `fc /b`로 대조한 출력 4바이트가 모두 일치했고, `result.txt`의 마지막 줄은 `PASS`였습니다. 회수한 압축 파일에서 x86 게스트와 ARM32 바이너리를 포함한 배포 ZIP의 원본 파일 8개가 바이트 단위로 모두 일치했습니다.
+
+패키지를 다시 빌드하려면 아래의 ARM 도구로 `make device-window-test`를 실행합니다. 태블릿에서 `build/Rift86-SurfaceRT-window-test.zip`을 압축 해제한 뒤 `run-test.cmd`를 실행하고 최상위 폴더의 `result.txt`를 회수합니다. 실행기의 기대 출력은 `42`, 종료 코드는 `0`입니다. 네이티브 x86 Windows 대조용 패키지는 `make windows-window-reference`로 생성합니다. `build/Rift86-Windows-window-reference.zip`을 압축 해제하고 `run-reference.cmd`를 실행한 뒤 `result.txt`를 회수합니다. 네이티브 게스트는 표준 출력 없이 종료 코드 `42`로 끝나야 합니다.
 
 ## 호스트 어댑터 빌드와 테스트
 
