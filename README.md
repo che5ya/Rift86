@@ -8,7 +8,7 @@ Rift86 is a user-mode x86 emulator and Win32 compatibility runtime in developmen
 
 The first target is the original Surface RT (Tegra 3) running Windows RT 8.1, already configured to run third-party desktop software. The plan is to load a 32-bit x86 Windows executable, interpret its instructions, and pass supported Win32 calls to Windows RT. A guest Windows installation is unnecessary.
 
-The first Surface RT test ran the `return42.exe` guest. The next application tests will write a file, receive a Windows callback and check the exit code. Later candidates include extracting an archive with 7-Zip and editing Korean text in Notepad2. [Roadmap](ROADMAP.md)
+Surface RT has run the `return42.exe` guest and a second guest that creates, writes and closes a file. A Windows callback is a later device test. Later candidates include extracting an archive with 7-Zip and editing Korean text in Notepad2. [Roadmap](ROADMAP.md)
 
 ## Starting code and engine replacement
 
@@ -32,13 +32,18 @@ The expected output is `42`. The runner maps the headers and sections into a bou
 
 The `write-file.exe` fixture creates `rift86-output.bin` in the runner's current directory, writes 15 bytes, and closes the file. It imports `CreateFileW`, `WriteFile` and `CloseHandle` by name from KERNEL32.dll. To exercise the bridge on Linux, run `make test`. The tests compare the bytes on disk and check that `CREATE_NEW` preserves an existing file. For a manual run, generate the guest with `python3 -B tests/test_file_cli.py --write-fixture build/write-file.exe`, then run it with `build/rift86-run` from a writable directory where the output file does not yet exist.
 
-For a Surface RT test, run `make device-file-test` with the ARM compiler described below. Extract `build/Rift86-SurfaceRT-file-test.zip` on the tablet and run `run-test.cmd` from the extracted package. Each invocation uses a fresh working directory. Collect `result.txt` from the top level of the extracted package. The script invokes the runner twice in the same directory. The first invocation prints `1` (the guest's successful `CloseHandle` result). On the second, `CREATE_NEW` encounters the existing file and the guest returns `0`. Both invocations should exit with runner status `0`, with the same bytes on disk after each. The final line of `result.txt` reports `PASS` or `FAIL`. Expected file contents:
+For a Surface RT test, run `make device-file-test` with the ARM compiler described below. Extract `build/Rift86-SurfaceRT-file-test.zip` on the tablet and run `run-test.cmd` from the extracted package. Each invocation uses a fresh working directory. Collect `result.txt` from the top level of the extracted package. The script invokes the runner twice in that directory to test both file creation and the `CREATE_NEW` failure when the file already exists. After each invocation it compares the output file against these expected bytes:
 
 ```text
 52 69 66 74 38 36 00 77 72 69 74 65 0D 0A FF
 ```
 
-This file test is pending on Surface RT. The recorded device result below is for the earlier `return42.exe` fixture.
+**Passed on Surface RT.** On Windows RT 8.1 (6.3.9600), the ARM32 runner built from `d6399e0` with clang 23.1.3 printed `1` on the first run (successful `CloseHandle`) and `0` on the second. The runner exited with status `0` both times. `fc /b` matched all 15 bytes after each run, and `result.txt` ended in `PASS`. Comparison on native x86 Windows is still pending.
+
+| File from the device test | SHA-256 |
+| --- | --- |
+| `write-file.exe` (guest) | `772028ec3b2d0df061f0624e6ee6b41b8c666ce1f5c7e04ad2de48832c76746b` |
+| `rift86-output.bin` (output) | `22c13b2bdb22ad71a89b9acc94f85d8ccf5fa3a230828abc51fdd0e807b5bd90` |
 
 ## Building and testing the host adapter
 

@@ -8,7 +8,7 @@ Rift86은 ARM32 Windows에서 기존 x86용 Windows 데스크톱 앱을 실행�
 
 첫 시험 환경은 타사 데스크톱 프로그램을 실행할 수 있도록 설정된 1세대 Surface RT(Tegra 3)와 Windows RT 8.1입니다. 32비트 x86 Windows 실행 파일을 불러와 명령어를 해석하고, 지원하는 Win32 호출을 기기의 Windows RT에 전달하는 구조를 목표로 합니다. 게스트 Windows를 별도로 설치할 필요가 없습니다.
 
-Surface RT에서 처음 실행한 게스트는 `return42.exe`입니다. 다음으로 검증할 앱 동작은 파일 쓰기, Windows 콜백 수신, 종료 코드 확인입니다. 이후에는 7-Zip으로 압축을 풀고 Notepad2에서 한글 문서를 편집하는 작업을 시험할 계획입니다. [로드맵](ROADMAP.ko.md)
+Surface RT에서 `return42.exe`와 파일을 새로 만들어 쓰고 닫는 게스트를 실행했습니다. Windows 콜백은 이후 실기 시험 항목입니다. 이후에는 7-Zip으로 압축을 풀고 Notepad2에서 한글 문서를 편집하는 작업을 시험할 계획입니다. [로드맵](ROADMAP.ko.md)
 
 ## 기반 코드와 실행 엔진 교체
 
@@ -32,13 +32,18 @@ python3 tests/test_pe_cli.py --write-fixture build/return42.exe
 
 `write-file.exe`는 실행기의 현재 작업 디렉터리에 `rift86-output.bin`을 새로 만들고 15바이트를 쓴 뒤 파일을 닫습니다. KERNEL32.dll에서 이름으로 가져오는 함수는 `CreateFileW`, `WriteFile`, `CloseHandle`입니다. Linux에서 `make test`를 실행하면 파일에 기록한 바이트를 비교하고, 기존 파일이 있을 때 `CREATE_NEW`가 내용을 보존하는지도 검사합니다. 직접 실행하려면 `python3 -B tests/test_file_cli.py --write-fixture build/write-file.exe`로 게스트를 생성한 뒤, 출력 파일이 아직 없는 쓰기 가능한 디렉터리에서 `build/rift86-run`에 게스트 파일 경로를 전달합니다.
 
-Surface RT에서 시험하려면 아래 설명에 따라 ARM 컴파일러를 준비하고 `make device-file-test`를 실행합니다. 생성된 `build/Rift86-SurfaceRT-file-test.zip`을 태블릿에서 압축 해제한 뒤 `run-test.cmd`를 실행합니다. 매번 새 작업 디렉터리에서 실행되며 결과는 압축을 푼 최상위 폴더의 `result.txt`에서 확인할 수 있습니다. 스크립트는 같은 디렉터리에서 실행기를 두 번 호출합니다. 첫 번째 호출은 `1`(게스트의 `CloseHandle` 성공 값)을 출력합니다. 두 번째 호출은 기존 파일 때문에 `CREATE_NEW`가 실패해 게스트가 `0`을 반환합니다. 두 호출 모두 실행기의 종료 코드는 `0`이어야 하며 파일 내용은 아래와 같아야 합니다. 스크립트는 `result.txt`의 마지막 줄에 `PASS` 또는 `FAIL`을 기록합니다.
+Surface RT에서 시험하려면 아래 설명에 따라 ARM 컴파일러를 준비하고 `make device-file-test`를 실행합니다. 생성된 `build/Rift86-SurfaceRT-file-test.zip`을 태블릿에서 압축 해제한 뒤 `run-test.cmd`를 실행합니다. 매번 새 작업 디렉터리에서 실행되며 결과는 압축을 푼 최상위 폴더의 `result.txt`에서 확인할 수 있습니다. 스크립트는 그 디렉터리에서 실행기를 두 번 호출해 파일 생성과 기존 파일에 대한 `CREATE_NEW` 실패를 시험합니다. 각 호출이 끝나면 출력 파일을 아래의 기대 바이트와 대조합니다.
 
 ```text
 52 69 66 74 38 36 00 77 72 69 74 65 0D 0A FF
 ```
 
-이 파일 테스트는 Surface RT 실기 검증을 기다리고 있습니다. 아래에 기록한 실기 결과는 앞 단계의 `return42.exe` 실행에 해당합니다.
+**Surface RT 실기에서 통과했습니다.** 커밋 `d6399e0`을 clang 23.1.3으로 교차 빌드한 ARM32 실행기를 Windows RT 8.1(6.3.9600)에서 시험했습니다. 첫 번째 실행은 `1`(게스트의 `CloseHandle` 성공 값), 두 번째는 `0`을 출력했고, 실행기 종료 코드는 두 번 모두 `0`이었습니다. 두 실행 직후 각각 `fc /b`로 대조한 15바이트가 모두 일치했고 `result.txt`의 마지막 줄은 `PASS`였습니다. 네이티브 x86 Windows와의 대조는 아직 수행하지 않았습니다.
+
+| 실기 시험 파일 | SHA-256 |
+| --- | --- |
+| `write-file.exe` (게스트) | `772028ec3b2d0df061f0624e6ee6b41b8c666ce1f5c7e04ad2de48832c76746b` |
+| `rift86-output.bin` (출력) | `22c13b2bdb22ad71a89b9acc94f85d8ccf5fa3a230828abc51fdd0e807b5bd90` |
 
 ## 호스트 어댑터 빌드와 테스트
 
