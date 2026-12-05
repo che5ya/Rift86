@@ -1,0 +1,37 @@
+name: Native Windows x86 7-Zip reference
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/windows-sevenzip-reference.yml'
+      - 'tests/sevenzip_release.json'
+      - 'tests/sevenzip_reference.ps1'
+
+permissions:
+  contents: read
+
+jobs:
+  reference:
+    runs-on: windows-2022
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run the pinned i386 console program on Windows
+        shell: pwsh
+        run: |
+          $release = Get-Content -LiteralPath tests/sevenzip_release.json -Raw | ConvertFrom-Json
+          $dir = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP ('sevenzip-' + [guid]::NewGuid()))
+          $archive = Join-Path $dir.FullName 'extra.7z'
+          Invoke-WebRequest -Uri $release.archive_url -OutFile $archive
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $release.archive_sha256) {
+            throw 'The 7-Zip Extra download differs from the pinned release.'
+          }
+          $unpacker = Join-Path $env:ProgramFiles '7-Zip\7z.exe'
+          & $unpacker x $archive "-o$($dir.FullName)" 7za.exe -y
+          if ($LASTEXITCODE -ne 0) { throw "Upstream archive extraction failed with $LASTEXITCODE" }
+          & ./tests/sevenzip_reference.ps1 -SevenZipPath (Join-Path $dir.FullName '7za.exe') -ExpectedSha256 $release.guest_sha256
