@@ -1,6 +1,7 @@
 #include "file_bridge.h"
 #include "pe32.h"
 #include "win86_adapter.h"
+#include "window_bridge.h"
 
 #include <inttypes.h>
 #include <stdio.h>
@@ -49,6 +50,7 @@ static const char *execution_error(R86Status status)
     case R86_TRUNCATED: return "truncated instruction";
     case R86_MEMORY_FAULT: return "guest memory fault";
     case R86_STEP_LIMIT: return "instruction limit reached";
+    case R86_CALLBACK_LIMIT: return "callback nesting limit reached";
     case R86_STACK_IMBALANCE: return "unbalanced stack";
     case R86_IMPORT_FAULT: return "unknown guest import target";
     case R86_INVALID_ARGUMENT: return "invalid call";
@@ -56,23 +58,23 @@ static const char *execution_error(R86Status status)
     }
 }
 
-static int run_entry(const R86PeImage *image)
+typedef struct {
+    R86FileBridge files;
+    R86WindowBridge window;
+} RunnerImports;
+
+static int dispatch(void *context, uint32_t target, uint32_t args_va,
+                    uint32_t *argc, uint32_t *value)
 {
-    R86CodeRange code = {.rva = image->code_rva, .size = image->code_size};
-    if (!EmuInitialize() ||
-        !r86_win86_bind_section(image->base, image->bytes, image->size, image->image_size, code)) {
-        fputs("Cannot bind PE32 guest image and stack\n", stderr);
-        return EXIT_FAILURE;
-    }
-    R86FileBridge bridge;
-    r86_file_bridge_init(&bridge, image->bytes, image->size, image->base);
-    bridge.code_rva = image->code_rva;
-    bridge.code_size = image->code_size;
-    r86_win86_set_imports(r86_file_dispatch, &bridge);
-    uint32_t value = EmuExecute(image->entry, 0);
-    R86Result result = r86_win86_last().result;
-    r86_win86_unbind();
-    r86_file_bridge_close(&bridge);
+    RunnerImports *imports = context;
+    int handled = r86_file_dispatch(&imports->files, target, args_va, argc, value);
+    if (handled)
+        return handled;
+    return r86_window_dispatch(&imports->window, target, args_va, argc, value);
+}
+
+static int report_result(R86Result result, uint32_t value)
+{
     if (result.status == R86_RETURNED) {
         printf("%" PRIu32 "\n", value);
         return EXIT_SUCCESS;
@@ -87,6 +89,30 @@ static int run_entry(const R86PeImage *image)
         fprintf(stderr, " (target 0x%08" PRIx32 ")", result.access_address);
     fputc('\n', stderr);
     return EXIT_FAILURE;
+}
+
+static int run_entry(const R86PeImage *image)
+{
+    R86CodeRange code = {.rva = image->code_rva, .size = image->code_size};
+    if (!EmuInitialize() ||
+        !r86_win86_bind_section(image->base, image->bytes, image->size, image->image_size, code)) {
+        fputs("Cannot bind PE32 guest image and stack\n", stderr);
+        return EXIT_FAILURE;
+    }
+    RunnerImports imports;
+    r86_file_bridge_init(&imports.files, image->bytes, image->size, image->base);
+    imports.files.code_rva = image->code_rva;
+    imports.files.code_size = image->code_size;
+    r86_window_bridge_init(&imports.window, image);
+    r86_win86_set_imports(dispatch, &imports);
+    uint32_t value = EmuExecute(image->entry, 0);
+    R86Result result = r86_win86_last().result;
+    if (imports.window.callback_error.status != R86_RETURNED)
+        result = imports.window.callback_error;
+    r86_window_bridge_close(&imports.window);
+    r86_win86_unbind();
+    r86_file_bridge_close(&imports.files);
+    return report_result(result, value);
 }
 
 int main(int argc, char **argv)

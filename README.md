@@ -8,7 +8,7 @@ Rift86 is a user-mode x86 emulator and Win32 compatibility runtime in developmen
 
 The first target is the original Surface RT (Tegra 3) running Windows RT 8.1, already configured to run third-party desktop software. The plan is to load a 32-bit x86 Windows executable, interpret its instructions, and pass supported Win32 calls to Windows RT. A guest Windows installation is unnecessary.
 
-Surface RT has run the `return42.exe` guest and a second guest that creates, writes and closes a file. A Windows callback is a later device test. Later candidates include extracting an archive with 7-Zip and editing Korean text in Notepad2. [Roadmap](ROADMAP.md)
+Surface RT has run the `return42.exe` guest and a second guest that creates, writes and closes a file. The next device test delivers two nested messages to a guest window procedure. Later candidates include extracting an archive with 7-Zip and editing Korean text in Notepad2. [Roadmap](ROADMAP.md)
 
 ## Starting code and engine replacement
 
@@ -26,7 +26,7 @@ python3 tests/test_pe_cli.py --write-fixture build/return42.exe
 ./build/rift86-run build/return42.exe
 ```
 
-The expected output is `42`. The runner maps the headers and sections into a bounded guest byte buffer at the image's preferred virtual address. It checks that the entry lies in an executable section, then calls `EmuExecute(entry, 0)`. The interpreter reads `MOV EAX, 42` and `RET` from guest memory. The printed value comes from EAX. The loader accepts i386 PE32 console or GUI executables at their preferred guest base. It supports the import directory and import address table for the three file APIs below. File size and mapped image size are each limited to 64 MiB. This test enters a guest function directly. General Win32 process startup is a later milestone. Run `make test` for the PE file, adapter and CPU tests.
+The expected output is `42`. The runner maps the headers and sections into a bounded guest byte buffer at the image's preferred virtual address. It checks that the entry lies in an executable section, then calls `EmuExecute(entry, 0)`. The interpreter reads `MOV EAX, 42` and `RET` from guest memory. The printed value comes from EAX. The loader accepts i386 PE32 console or GUI executables at their preferred guest base. It supports named imports for the file and window calls described below. File size and mapped image size are each limited to 64 MiB. This test enters a guest function directly. General Win32 process startup is a later milestone. Run `make test` for the PE file, adapter and CPU tests.
 
 ## Testing Win32 file calls
 
@@ -50,6 +50,14 @@ For a Surface RT test, run `make device-file-test` with the ARM compiler describ
 **Surface RT retest passed.** The `eb3ea67` ARM32 runner built with clang 23.1.3 printed `1` on both runs of `write-file.exe` on Windows RT 8.1 (6.3.9600). Four probes matched the native Windows reference: duplicate `CreateFileW` returned `0xffffffff`, the subsequent `WriteFile` returned `0`, `CloseHandle(0xffffffff)` returned `1`, and `CloseHandle(NULL)` returned `0`. All six runner invocations exited with status `0`. After each invocation, `fc /b` matched the 15 output bytes. The device's `result.txt` ended in `PASS`. [Passing Windows reference](https://github.com/che5ya/Rift86/actions/runs/47536647631)
 
 **Repeat the native comparison.** From the repository root, run `make windows-file-reference` with GNU Make and Python 3. Extract `build/Rift86-Windows-file-reference.zip` on a Windows 10 PC with an Intel x86 or x64 processor, such as a Surface Pro 1, and run `run-reference.cmd`. The script runs `write-file.exe` directly under Windows twice and records both process exit codes, standard output and byte comparisons. Upload `native-result.txt` from the top level of the extracted package to report the result.
+
+## Testing nested window callbacks
+
+The `window-callback.exe` guest registers a window class, creates one hidden `WS_POPUP` window and sends it `WM_APP + 1` using `SendMessageW`. Its window procedure sends `WM_APP + 2` to the same window before the first message returns. Both callbacks receive four 32-bit arguments and return with `RET 16`, which removes the arguments from the guest stack. After the outer call returns, the guest destroys the window and unregisters the class.
+
+On Windows the runner uses USER32's `RegisterClassW`, `CreateWindowExW`, `SendMessageW`, `DestroyWindow` and `UnregisterClassW`. The bridge forwards same-thread application messages (`0x8000`–`0xbfff`) for the window it owns, passing WPARAM and LPARAM as 32-bit values. Windows handles system messages through the native default procedure. Linux uses a synchronous model to exercise guest callback order, arguments and stack restoration.
+
+Use `make device-window-test` with the ARM toolchain below to build `build/Rift86-SurfaceRT-window-test.zip`. On Surface RT, extract the package, run `run-test.cmd` and return the top-level `result.txt`. The expected runner output is `42` with exit code `0`. For native x86 Windows comparison, extract the `build/Rift86-Windows-window-reference.zip` built by `make windows-window-reference`, run `run-reference.cmd` and collect its `result.txt`. The native guest should exit with code `42` and empty standard output. The nested callback has yet to be verified on Surface RT.
 
 ## Building and testing the host adapter
 
