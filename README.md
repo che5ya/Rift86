@@ -16,10 +16,21 @@ Rift86 starts from **mamaich’s Win86emu** and **satouhinata1’s unmerged PR #
 
 The upstream dispatcher loads DOSBox and Bochs engine DLLs. Rift86 will replace that execution path and exclude both engines’ code, tables, binaries and settings from its builds and releases. The replacement implements the x86 instructions applications need using published CPU specifications and native x86 results.
 
-## Running the first host test
+## Building and testing the host adapter
 
-From the repository root, run `make test` with a C compiler and Make. The guest function reads two 32-bit stack arguments, adds them and returns. The checks include the result in EAX, the stack pointer after RET, the carry and zero flags for an addition that wraps to zero, and the guest address and opcode of an unsupported instruction. For a native comparison on Linux with 32-bit x86 execution support, run `make test-native`. Surface RT application tests are a later milestone.
+On Linux, run `make test` from the repository root with Make and a C11 compiler. The guest function reads two 32-bit stack arguments, adds them and returns. The checks include the result in EAX, the stack pointer after RET, the carry and zero flags for an addition that wraps to zero, and the guest address and opcode of an unsupported instruction. For a native comparison on Linux with 32-bit x86 execution support, run `make test-native`. The `test` target also exercises the exported Win86emu calls. Surface RT application tests are a later milestone.
+
+`make adapter` builds the Linux shared library `build/libx86_emu.so`. To call a guest function through its Win86emu entry points, use this sequence.
+
+1. Call `EmuInitialize()`. Place the guest image in the first `image_size` bytes of a writable buffer. Leave room above it for nine DWORDs below the four-byte-aligned stack top.
+2. On the calling thread, bind the buffer with `r86_win86_bind(base, bytes, size, image_size)` and check that it returns 1. Keep the buffer alive while bound. The guest sees a contiguous address range starting at `base`.
+3. Pass the **guest address** of the function to `EmuExecute(entry, count, ...)`, followed by its argument count and zero to eight `DWORD` values. On a balanced return, the adapter restores the guest stack pointer and returns EAX. A zero result can also indicate failure. Check `r86_win86_last().result.status` on the same thread. A completed call reports `R86_RETURNED`.
+4. Call `r86_win86_unbind()` on that thread before reusing or releasing the buffer. [Win86emu entry points](src/x86emul.h) · [Memory binding and diagnostics](src/win86_adapter.h)
+
+## Cross-building the ARM32 adapter
+
+Run `make adapter-arm` with `armv7-w64-mingw32-clang` on PATH, or set `ARM_CC` to its full path. Use GNU Make 4.3 or later. The target produces `build/x86_emu.dll` and its import library `build/libx86_emu.dll.a` for ARM callers. With the LLVM-MinGW 20261006 UCRT toolchain, the DLL was verified as PE32/ARMNT, with Windows subsystem version 6.3 and the exports `EmuInitialize` and `EmuExecute`. The DLL imports KERNEL32 and UCRT APIs. Loading it on Windows RT 8.1, resolving those imports and binding memory from the PE loader still require device validation.
 
 ## License and contributions
 
-The MIT License covers original Rift86 code and documentation. Upstream contributions retain their applicable terms and attribution. [mamaich’s source release discussion](https://xdaforums.com/t/beta-win86emu-running-x86-apps-on-winrt-devices.2095934/page-20#post-49948525) · [MIT License](LICENSE) · [Contributor instructions](AGENTS.md)
+The MIT License covers original Rift86 code and documentation. mamaich permits use of his Win86emu source with his copyright notice retained. Other contributors’ work retains its applicable terms. [mamaich’s source release discussion](https://xdaforums.com/t/beta-win86emu-running-x86-apps-on-winrt-devices.2095934/post-49948525) · [MIT License](LICENSE) · [Contributor instructions](AGENTS.md)

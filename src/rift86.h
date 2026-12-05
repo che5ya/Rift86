@@ -47,6 +47,13 @@ typedef struct {
     uint32_t step_limit;
 } R86Call;
 
+typedef struct {
+    uint8_t *bytes;
+    size_t size;
+    uint32_t base;    /* Guest VA of bytes[0]. All size bytes must fit IA-32. */
+    size_t code_size; /* Only this prefix is available for instruction fetch. */
+} R86Memory;
+
 /* Call the guest function at EIP. ESP is the exclusive top of its available
  * stack. The host writes the cdecl frame into guest RAM, then on a balanced
  * return discards the arguments, restoring the pre-call ESP. EAX holds the
@@ -56,5 +63,11 @@ typedef struct {
  */
 R86Result r86_call(R86Cpu *cpu, uint8_t *memory, size_t memory_size,
                    const R86Call *call);
+
+/* Same cdecl call at a mapped guest VA. Registers, return and fault addresses
+ * retain guest VA values. Operands and the caller's frame use the full map;
+ * the caller chooses a stack that does not overlap code or other live data.
+ */
+R86Result r86_call_mapped(R86Cpu *cpu, R86Memory memory, const R86Call *call);
 
 #endif

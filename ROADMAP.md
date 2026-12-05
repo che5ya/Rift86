@@ -2,7 +2,7 @@
 
 **English (reference edition)** · [한국어](ROADMAP.ko.md) · [README](README.md)
 
-The first target is the original Surface RT (Tegra 3, ARM32) running Windows RT 8.1 and already configured to run desktop software. The goal is broad compatibility with 32-bit x86 Windows desktop applications. The first host target exercises a guest function. The device workflows below are planned. Surface 2, Windows RT 8.0 and Windows 10 ARM32 build 15035 are candidates for later testing once the same workflows can be repeated on those configurations.
+The first target is the original Surface RT (Tegra 3, ARM32) running Windows RT 8.1 and already configured to run desktop software. The goal is broad compatibility with 32-bit x86 Windows desktop applications. The first host target calls a guest function through the Win86emu engine interface using a registered guest memory range. The device workflows below are planned. Surface 2, Windows RT 8.0 and Windows 10 ARM32 build 15035 are candidates for later testing once the same workflows can be repeated on those configurations.
 
 Development starts from mamaich’s Win86emu and the code in upstream PR #2. The PE loader, Win32 bridge, callbacks and PR changes are reviewed by file for their provenance and their dependencies on the engines being replaced. Track the upstream revisions, terms and disposition of each component in the [provenance inventory](PROVENANCE.md).
 

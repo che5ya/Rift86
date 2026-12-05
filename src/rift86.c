@@ -5,18 +5,27 @@
 typedef struct {
     const uint8_t *bytes;
     size_t size;
+    uint32_t base;
 } GuestMemory;
 
 typedef enum { INVALID, MOV_STACK, ADD_STACK, NEAR_RET } Operation;
+
+static bool contains(GuestMemory memory, uint32_t address, size_t width)
+{
+    if (address < memory.base)
+        return false;
+    size_t offset = address - memory.base;
+    return offset < memory.size && width <= memory.size - offset;
+}
 
 static bool fetch_byte(GuestMemory memory, R86Result *instruction)
 {
     uint32_t start = instruction->instruction_address;
     uint8_t index = instruction->byte_count;
-    if (index > UINT32_MAX - start || start + index >= memory.size)
+    if (index > UINT32_MAX - start || !contains(memory, start + index, 1))
         return false;
 
-    instruction->bytes[index] = memory.bytes[start + index];
+    instruction->bytes[index] = memory.bytes[start + index - memory.base];
     instruction->byte_count++;
     return true;
 }
@@ -66,9 +75,9 @@ static uint32_t stack_operand(uint32_t esp, uint8_t displacement)
 
 static bool read_dword(GuestMemory memory, uint32_t address, uint32_t *value)
 {
-    if (address > UINT32_MAX - 3 || address >= memory.size || memory.size - address < 4)
+    if (!contains(memory, address, 4))
         return false;
-    const uint8_t *p = &memory.bytes[address];
+    const uint8_t *p = &memory.bytes[address - memory.base];
     *value = (uint32_t)p[0] | (uint32_t)p[1] << 8 |
              (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
     return true;
@@ -105,15 +114,13 @@ static void add_eax(R86Cpu *cpu, uint32_t operand)
 /* Intel SDM Vol. 2, MOV r32,r/m32 and RET (near, 32-bit, no immediate).
  * Fetch and operand reads finish before the current instruction commits.
  */
-R86Result r86_run(R86Cpu *cpu, const uint8_t *memory, size_t memory_size,
-                  uint32_t return_address, uint32_t step_limit)
+static R86Result execute(R86Cpu *cpu, GuestMemory guest, size_t code_size,
+                         uint32_t return_address, uint32_t step_limit)
 {
-    if (cpu == NULL || (memory == NULL && memory_size != 0))
-        return (R86Result){.status = R86_INVALID_ARGUMENT};
-    GuestMemory guest = {memory, memory_size};
+    GuestMemory code = {guest.bytes, code_size, guest.base};
     for (; step_limit != 0; step_limit--) {
         R86Result result = {.status = R86_TRUNCATED, .instruction_address = cpu->eip};
-        Operation op = decode(guest, &result);
+        Operation op = decode(code, &result);
         if (op == INVALID)
             return result;
 
@@ -145,6 +152,20 @@ R86Result r86_run(R86Cpu *cpu, const uint8_t *memory, size_t memory_size,
     return (R86Result){.status = R86_STEP_LIMIT, .instruction_address = cpu->eip};
 }
 
+static bool fits_guest(uint32_t base, size_t size)
+{
+    return size == 0 || size - 1 <= UINT32_MAX - base;
+}
+
+R86Result r86_run(R86Cpu *cpu, const uint8_t *memory, size_t memory_size,
+                  uint32_t return_address, uint32_t step_limit)
+{
+    if (cpu == NULL || (memory == NULL && memory_size != 0) || !fits_guest(0, memory_size))
+        return (R86Result){.status = R86_INVALID_ARGUMENT};
+    GuestMemory guest = {memory, memory_size, 0};
+    return execute(cpu, guest, memory_size, return_address, step_limit);
+}
+
 static void write_frame(uint8_t *destination, const R86Call *call)
 {
     /* Capture arguments before writing, even if they reside in guest RAM. */
@@ -160,29 +181,40 @@ static void write_frame(uint8_t *destination, const R86Call *call)
     }
 }
 
-R86Result r86_call(R86Cpu *cpu, uint8_t *memory, size_t memory_size,
-                   const R86Call *call)
+static bool valid_mapping(R86Memory memory)
+{
+    return memory.bytes != NULL && memory.code_size <= memory.size &&
+           fits_guest(memory.base, memory.size);
+}
+
+static bool valid_arguments(const R86Call *call)
+{
+    return call != NULL && call->arg_count <= R86_MAX_ARGS &&
+           (call->arg_count == 0 || call->args != NULL);
+}
+
+R86Result r86_call_mapped(R86Cpu *cpu, R86Memory memory, const R86Call *call)
 {
     if (cpu == NULL)
         return (R86Result){.status = R86_INVALID_ARGUMENT};
     R86Result error = {.status = R86_INVALID_ARGUMENT, .instruction_address = cpu->eip};
-    if (memory == NULL || call == NULL || call->arg_count > R86_MAX_ARGS ||
-        (call->arg_count != 0 && call->args == NULL))
+    if (!valid_mapping(memory) || !valid_arguments(call))
         return error;
 
     R86Call request = *call;
     uint32_t frame_size = 4u * ((uint32_t)request.arg_count + 1u);
     uint32_t caller_esp = cpu->esp;
     uint32_t frame_start = caller_esp - frame_size;
-    if (caller_esp < frame_size || caller_esp > memory_size) {
+    GuestMemory guest = {memory.bytes, memory.size, memory.base};
+    if (caller_esp < frame_size || !contains(guest, frame_start, frame_size)) {
         error.status = R86_MEMORY_FAULT;
         error.access_address = frame_start;
         return error;
     }
 
-    write_frame(&memory[frame_start], &request);
+    write_frame(&memory.bytes[frame_start - memory.base], &request);
     cpu->esp = frame_start;
-    R86Result result = r86_run(cpu, memory, memory_size, request.return_address,
+    R86Result result = execute(cpu, guest, memory.code_size, request.return_address,
                                request.step_limit);
     if (result.status == R86_RETURNED) {
         if (cpu->esp != frame_start + 4)
@@ -191,4 +223,11 @@ R86Result r86_call(R86Cpu *cpu, uint8_t *memory, size_t memory_size,
             cpu->esp = caller_esp;
     }
     return result;
+}
+
+R86Result r86_call(R86Cpu *cpu, uint8_t *memory, size_t memory_size,
+                   const R86Call *call)
+{
+    R86Memory guest = {memory, memory_size, 0, memory_size};
+    return r86_call_mapped(cpu, guest, call);
 }
