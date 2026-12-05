@@ -18,7 +18,7 @@ runner_headers := $(pe_headers) src/file_bridge.h src/file_host.h src/window_bri
                   src/window_host.h $(adapter_headers)
 
 .PHONY: test test-native adapter adapter-arm runner runner-arm device-file-test windows-file-reference
-.PHONY: device-window-test windows-window-reference
+.PHONY: device-window-test windows-window-reference device-sevenzip-test
 test: build/test_engine build/test_win86_adapter build/test_callbacks build/rift86-run build/test_pe_mapping
 	./build/test_engine
 	./build/test_win86_adapter
@@ -55,6 +55,10 @@ device-window-test: runner-arm
 
 windows-window-reference: | build
 	$(PYTHON) -B tests/package_window_test.py --windows-reference
+
+device-sevenzip-test: runner-arm
+	$(PYTHON) -B tests/package_sevenzip_test.py --extra-dir "$(SEVENZIP_DIR)" \
+	  --source "$(SEVENZIP_SOURCE)" --device $(ARM_CC)
 
 build/rift86-run.exe: $(runner_sources) $(runner_headers) build/libx86_emu.dll.a | build
 	$(ARM_CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -Isrc $(runner_sources) \

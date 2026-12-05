@@ -49,6 +49,10 @@ In mamaich's `user32_impl.cpp`, `yact_RegisterClassW` saves the guest procedure,
 
 Rift86 uses a native window procedure on Windows and a synchronous model on Linux. The guest owns a single hidden window and receives scalar application messages from its own `SendMessageW` calls. System messages use the native default procedure. A nested send suspends the outer invocation while the guest procedure runs again with its own stack frame. The stdcall procedure returns an LRESULT in EAX and uses `RET 16` to pop its four arguments before control resumes in the caller. [WNDPROC](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nc-winuser-wndproc) · [SendMessageW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendmessagew)
 
+### Third-party test guest
+
+The Surface RT startup test distributes Igor Pavlov's unmodified standalone i386 `7za.exe` from the root of 7-Zip 25.01's `7z2501-extra.7z` as a separate guest executable. It measures 858,112 bytes and has SHA-256 `26817725650583d99ca3e617a618dd75c0f71bd316b5761780b7361f5f824cad`. The test package carries the upstream `License.txt`, the LGPL text from `DOC/copying.txt`, and the corresponding official source archive `7z2501-src.tar.xz`. The notice specifies LGPL-2.1-or-later for most code, BSD-3-Clause for ZSTD decompression code and BSD-2-Clause for XXH64. [Official release](https://github.com/ip7z/7zip/releases/tag/25.01) · [Pinned files and hashes](tests/sevenzip_release.json)
+
 ### Attribution and terms
 
 On February 1, 2014, mamaich announced the release of the Win86emu sources and wrote, “Feel free to use them, just leave my copyright somewhere.” This quotation is from the supplied transcript of the [source-release post](https://xdaforums.com/t/beta-win86emu-running-x86-apps-on-winrt-devices.2095934/post-49948525).

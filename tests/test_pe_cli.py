@@ -95,6 +95,14 @@ class PeCliTests(unittest.TestCase):
                 struct.pack_into(fmt, data, offset, *values)
                 self.assert_rejected(data, "PE32 load:")
 
+    def test_resource_directory_stops_load_before_entry(self):
+        # First unsupported directory in 7-Zip 25.01 x86 7za.exe. Isolate
+        # directory #2 with a valid, empty IMAGE_RESOURCE_DIRECTORY root.
+        data = fixture()
+        struct.pack_into("<II", data, OPTIONAL + 96 + 2 * 8, DATA_RVA, 16)
+        data[DATA_RAW:DATA_RAW + 16] = bytes(16)
+        self.assert_rejected(data, "PE32 load: unsupported nonempty PE data directory")
+
     def test_entry_and_section_ranges(self):
         for offset, value in [
             (OPTIONAL + 16, DATA_RVA),             # Entry in writable data.
