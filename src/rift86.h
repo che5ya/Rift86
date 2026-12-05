@@ -18,16 +18,26 @@ typedef enum {
     R86_MEMORY_FAULT,
     R86_STEP_LIMIT,
     R86_INVALID_ARGUMENT,
-    R86_STACK_IMBALANCE
+    R86_STACK_IMBALANCE,
+    R86_IMPORT_FAULT
 } R86Status;
 
 typedef struct {
     R86Status status;
     uint32_t instruction_address;
-    uint32_t access_address; /* Start of the operand or frame on R86_MEMORY_FAULT. */
+    uint32_t access_address; /* Memory fault VA or unhandled import token. */
     uint8_t bytes[4];        /* First four bytes fetched at instruction_address. */
     uint8_t byte_count;
 } R86Result;
+
+/* The host validates its target, argument count and pointed-to guest data
+ * before performing the API operation. args_va addresses the first DWORD.
+ * On entry *argc limits the number of argument words available. On success
+ * return 1 with consumed argc and EAX in *value. Return 0 for unknown target,
+ * or -1 with *value set to the guest VA of an invalid access.
+ */
+typedef int (*R86ImportHandler)(void *context, uint32_t target, uint32_t args_va,
+                                uint32_t *argc, uint32_t *value);
 
 /* Run the supported IA-32 instructions with 32-bit operands and addresses.
  * EIP and ESP are offsets in memory. The caller supplies initial EFLAGS and

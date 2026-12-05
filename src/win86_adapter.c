@@ -11,7 +11,7 @@
 
 typedef struct {
     R86Memory ram;
-    uint32_t code_rva;
+    R86Binding binding;
     uint32_t stack_top;
     R86Win86Outcome last;
 } Win86Thread;
@@ -44,7 +44,7 @@ int r86_win86_bind_section(uint32_t base, uint8_t *bytes, size_t size,
 
     thread = (Win86Thread){
         .ram = {.bytes = bytes, .size = size, .base = base, .code_size = code.rva + code.size},
-        .code_rva = code.rva,
+        .binding = {.code_rva = code.rva, .stack_min = image_end, .protect_code = true},
         .stack_top = top,
         .last.result.status = R86_INVALID_ARGUMENT
     };
@@ -55,6 +55,12 @@ int r86_win86_bind(uint32_t base, uint8_t *bytes, size_t size, size_t image_size
 {
     return r86_win86_bind_section(base, bytes, size, image_size,
                                   (R86CodeRange){0, (uint32_t)image_size});
+}
+
+void r86_win86_set_imports(R86ImportHandler handler, void *context)
+{
+    thread.binding.handler = handler;
+    thread.binding.context = context;
 }
 
 void r86_win86_unbind(void)
@@ -77,7 +83,8 @@ DWORD R86_CDECL EmuExecute(DWORD Addr, int NParams, ...)
         thread.last = outcome;
         return 0;
     }
-    if (Addr < thread.ram.base + thread.code_rva || Addr - thread.ram.base >= thread.ram.code_size) {
+    if (Addr < thread.ram.base + thread.binding.code_rva ||
+        Addr - thread.ram.base >= thread.ram.code_size) {
         outcome.result.status = R86_MEMORY_FAULT;
         outcome.result.access_address = Addr;
         thread.last = outcome;
@@ -95,7 +102,7 @@ DWORD R86_CDECL EmuExecute(DWORD Addr, int NParams, ...)
      * finishes a call. Bound execution even when the guest doesn't return. */
     R86Call call = {.args = args, .arg_count = (size_t)NParams,
                     .return_address = UINT32_MAX, .step_limit = 65536};
-    outcome.result = r86_call_mapped_from(&outcome.cpu, thread.ram, &call, thread.code_rva);
+    outcome.result = r86_call_mapped_from(&outcome.cpu, thread.ram, &call, thread.binding);
     thread.last = outcome;
     return outcome.result.status == R86_RETURNED ? outcome.cpu.eax : 0;
 }

@@ -92,6 +92,20 @@ static void check_step_limit(void)
     CHECK(cpu.eip == 8 && cpu.esp == STACK && cpu.eax == 42);
 }
 
+static void check_const_memory(void)
+{
+    /* Even when the VA is in range, the old const-memory API never writes. */
+    static const uint8_t push[] = {0x50, 0, 0, 0};
+    static const uint8_t store[] = {0xa3, 0, 0, 0, 0};
+    R86Cpu cpu = {.esp = 4, .eax = 0xdeadbeef, .eflags = 0x246};
+    R86Result r = r86_run(&cpu, push, sizeof push, RETURN_ADDRESS, 1);
+    CHECK(r.status == R86_MEMORY_FAULT && r.access_address == 0 && r.bytes[0] == 0x50);
+    CHECK(cpu.esp == 4 && cpu.eip == 0 && cpu.eflags == 0x246);
+    r = r86_run(&cpu, store, sizeof store, RETURN_ADDRESS, 1);
+    CHECK(r.status == R86_MEMORY_FAULT && r.access_address == 0 && r.bytes[0] == 0xa3);
+    CHECK(cpu.eax == 0xdeadbeef && cpu.eip == 0);
+}
+
 static void check_call_boundary(void)
 {
     uint8_t memory[MEMORY_SIZE] = {RIFT86_ADD_BYTES};
@@ -166,10 +180,11 @@ int main(void)
     check_immediate_move();
     check_bad_stack();
     check_step_limit();
+    check_const_memory();
     check_call_boundary();
     check_call_arity();
     check_frame_rejection();
     check_internal_return();
-    printf("PASS: %zu addition cases, 6 instruction/return scenarios and 3 host call scenarios\n", count);
+    printf("PASS: %zu addition cases, 7 instruction/return scenarios and 3 host call scenarios\n", count);
     return 0;
 }
