@@ -16,9 +16,10 @@ runner_sources := src/run_pe.c $(pe_sources) src/file_bridge.c src/file_host.c
 runner_headers := $(pe_headers) src/file_bridge.h src/file_host.h $(adapter_headers)
 
 .PHONY: test test-native adapter adapter-arm runner runner-arm device-file-test windows-file-reference
-test: build/test_engine build/test_win86_adapter build/rift86-run build/test_pe_mapping
+test: build/test_engine build/test_win86_adapter build/test_callbacks build/rift86-run build/test_pe_mapping
 	./build/test_engine
 	./build/test_win86_adapter
+	./build/test_callbacks
 	$(PYTHON) tests/test_pe_cli.py build/rift86-run build/test_pe_mapping
 	$(PYTHON) -B tests/test_file_cli.py build/rift86-run
 
@@ -58,8 +59,8 @@ $(adapter_library): src/win86_adapter.c $(engine) $(adapter_headers) | build
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -fPIC -shared -Isrc \
 	  src/win86_adapter.c $(engine) $(LDFLAGS) -Wl,-z,defs -o $@
 
-build/test_win86_adapter: tests/test_win86_adapter.c $(adapter_library) $(adapter_headers) | build
-	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -Isrc tests/test_win86_adapter.c \
+build/test_win86_adapter build/test_callbacks: build/%: tests/%.c $(adapter_library) $(adapter_headers) | build
+	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -Isrc $< \
 	  -Lbuild -lx86_emu -pthread -Wl,-rpath,'$$ORIGIN' $(LDFLAGS) -o $@
 
 build/test_engine: tests/test_engine.c $(engine) $(test_headers) | build
