@@ -17,7 +17,9 @@ typedef enum {
     R86_PE_NO_MEMORY,
     R86_PE_IMPORT,
     R86_PE_UNRESOLVED,
-    R86_PE_RESOURCE
+    R86_PE_RESOURCE,
+    R86_PE_RELOCATION,
+    R86_PE_RELOCATION_TYPE
 } R86PeStatus;
 
 typedef struct {

@@ -10,8 +10,8 @@ test_headers := src/rift86.h src/rift86_internal.h tests/add_fixture.h
 
 adapter_headers := src/win86_adapter.h src/x86emul.h src/rift86.h src/rift86_internal.h
 adapter_library := build/libx86_emu.so
-pe_sources := src/pe32.c src/pe_imports.c
-pe_headers := src/pe32.h src/pe_imports.h src/file_imports.h src/window_imports.h
+pe_sources := src/pe32.c src/pe_imports.c src/pe_reloc.c
+pe_headers := src/pe32.h src/pe_bytes.h src/pe_imports.h src/pe_reloc.h src/file_imports.h src/window_imports.h
 runner_sources := src/run_pe.c $(pe_sources) src/file_bridge.c src/file_host.c \
                   src/window_bridge.c src/window_host.c
 runner_headers := $(pe_headers) src/file_bridge.h src/file_host.h src/window_bridge.h \

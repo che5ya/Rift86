@@ -19,6 +19,8 @@ TEXT_RAW, DATA_RAW = 0x200, 0x400
 ENTRY_OFFSET = 16
 RESOURCE_DIR = OPTIONAL + 96 + 2 * 8
 RESOURCE_OFFSET = 0x20
+RELOC_DIR = OPTIONAL + 96 + 5 * 8
+RELOC_RVA, RELOC_RAW = 0x3000, 0x600
 
 
 def return_value(value):
@@ -79,6 +81,31 @@ def resource_fixture(marker=42):
     struct.pack_into("<IIII", image, root_raw + leaf_offset, root_rva + payload_offset, 4, 0, 0)
     struct.pack_into("<I", image, root_raw + payload_offset, marker)
     return image
+
+
+def _add_relocations(image, blocks):
+    # Append an ordinary third section and its base relocation directory.
+    assert len(image) == RELOC_RAW and len(blocks) <= 0x200
+    struct.pack_into("<H", image, PE + 6, 3)
+    struct.pack_into("<H", image, PE + 22, 0x102)  # Clear IMAGE_FILE_RELOCS_STRIPPED.
+    struct.pack_into("<I", image, OPTIONAL + 8, 0x400)
+    struct.pack_into("<I", image, OPTIONAL + 56, 0x4000)
+    struct.pack_into("<II", image, RELOC_DIR, RELOC_RVA, len(blocks))
+    struct.pack_into("<8sIIIIIIHHI", image, SECTIONS + 80, b".reloc", len(blocks),
+                     RELOC_RVA, 0x200, RELOC_RAW, 0, 0, 0, 0, 0x42000040)
+    image.extend(blocks.ljust(0x200, b"\0"))
+    return image
+
+
+def relocation_fixture():
+    """A preferred-base PE32 whose MOV loads 43 through a relocatable absolute VA."""
+    marker = 0x80
+    code = b"\xa1" + struct.pack("<I", 0x400000 + DATA_RVA + marker) + b"\xc3"
+    image = fixture(code)
+    struct.pack_into("<I", image, DATA_RAW + marker, 43)
+    # HIGHLOW covers the absolute operand of MOV; ABSOLUTE pads the block.
+    text = struct.pack("<IIHH", TEXT_RVA, 12, 0x3000 | (ENTRY_OFFSET + 1), 0)
+    return _add_relocations(image, text)
 
 
 class PeCliTests(unittest.TestCase):
@@ -155,16 +182,82 @@ class PeCliTests(unittest.TestCase):
         struct.pack_into("<I", image, SECTIONS + 40 + 8, RESOURCE_OFFSET + 91)
         self.assert_rejected(image, "PE32 load: invalid PE resource directory")
 
-    def test_resource_checked_before_unsupported_relocations(self):
-        data = resource_fixture()
-        # One HIGHLOW fixup on the absolute operand of the guest MOV; followed
-        # by an ABSOLUTE padding entry. The current loader defers relocations.
-        struct.pack_into("<H", data, PE + 22, 0x102)  # Relocations present.
-        struct.pack_into("<II", data, OPTIONAL + 96 + 5 * 8, DATA_RVA + 0x120, 12)
-        struct.pack_into("<IIHH", data, DATA_RAW + 0x120, TEXT_RVA, 12, 0x3000 | (ENTRY_OFFSET + 1), 0)
-        self.assert_rejected(data, "PE32 load: unsupported nonempty PE data directory #5")
+    def test_preferred_base_relocations(self):
+        data = relocation_fixture()
+        for block_count in (1, 2):
+            with self.subTest(block_count=block_count):
+                if block_count == 2:
+                    # The second HIGHLOW straddles a page boundary, as several
+                    # entries in 7za.exe do. All four bytes are in .data.
+                    struct.pack_into("<I", data, SECTIONS + 40 + 8, 0x1003)
+                    struct.pack_into("<I", data, SECTIONS + 80 + 12, 0x4000)
+                    struct.pack_into("<I", data, OPTIONAL + 56, 0x5000)
+                    struct.pack_into("<I", data, RELOC_DIR, 0x4000)
+                    struct.pack_into("<IIHH", data, RELOC_RAW + 12, DATA_RVA, 12, 0x3fff, 0)
+                    struct.pack_into("<I", data, RELOC_DIR + 4, 24)
+                    struct.pack_into("<I", data, SECTIONS + 80 + 8, 24)
+                run = self.run_file(data)
+                self.assertEqual(run.returncode, 0, run.stderr)
+                self.assertEqual(run.stdout, "43\n")
 
-        # Both 16-bit counts contribute to the number of 8-byte entries.
+    def test_relocation_word_at_adjacent_sections(self):
+        data = relocation_fixture()
+        # The four bytes at RVA 0x1ffd include the last three bytes of .text
+        # and the first byte of .data. Both endpoints remain mapped below.
+        struct.pack_into("<I", data, SECTIONS + 8, 0x1000)
+        struct.pack_into("<H", data, RELOC_RAW + 8, 0x3ffd)
+        run = self.run_file(data)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(run.stdout, "43\n")
+
+        # Shrink .text by one byte. The word now crosses an internal gap.
+        struct.pack_into("<I", data, SECTIONS + 8, 0x0fff)
+        self.assert_rejected(data, "PE32 load: invalid PE base relocation directory")
+
+    def test_final_relocation_block_without_padding(self):
+        data = relocation_fixture()
+        # Final block has a header and one HIGHLOW; no following block to align.
+        struct.pack_into("<I", data, RELOC_RAW + 4, 10)
+        struct.pack_into("<I", data, RELOC_DIR + 4, 10)
+        struct.pack_into("<I", data, SECTIONS + 80 + 8, 10)
+        run = self.run_file(data)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(run.stdout, "43\n")
+
+    def test_bad_relocation_layout(self):
+        malformed = [
+            ("<II", RELOC_DIR, (RELOC_RVA, 0)),     # Only RVA set.
+            ("<II", RELOC_DIR, (0, 12)),            # Only size set.
+            ("<I", RELOC_DIR + 4, (7,)),            # Incomplete block header.
+            ("<I", RELOC_DIR + 4, (13,)),           # Past initialized section bytes.
+            ("<I", RELOC_RAW + 4, (0,)),            # Empty SizeOfBlock.
+            ("<I", RELOC_RAW + 4, (9,)),            # Partial entry.
+            ("<I", RELOC_RAW + 4, (16,)),           # Block runs past directory.
+            ("<I", RELOC_RAW, (TEXT_RVA + 1,)),     # Page RVA must be aligned.
+            ("<H", RELOC_RAW + 8, (0x3014,)),       # Four-byte target crosses .text end.
+            ("<H", PE + 22, (0x103,)),              # Image declares relocations stripped.
+        ]
+        for fmt, offset, values in malformed:
+            with self.subTest(offset=offset, values=values):
+                data = relocation_fixture()
+                struct.pack_into(fmt, data, offset, *values)
+                self.assert_rejected(data, "PE32 load: invalid PE base relocation directory")
+
+    def test_unsupported_relocation_type(self):
+        data = relocation_fixture()
+        struct.pack_into("<H", data, RELOC_RAW + 8, (1 << 12) | (ENTRY_OFFSET + 1))
+        self.assert_rejected(data, "PE32 load: unsupported i386 base relocation type")
+
+    def test_resource_checked_before_relocations(self):
+        # The HIGHLOW entry applies to the absolute MOV operand in both fixtures.
+        relocations = relocation_fixture()[RELOC_RAW:RELOC_RAW + 12]
+        data = _add_relocations(resource_fixture(), relocations)
+        run = self.run_file(data)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(run.stdout, "42\n")
+
+        # Truncate the relocation block too: the earlier resource error wins.
+        struct.pack_into("<I", data, RELOC_DIR + 4, 7)
         for named, numbered in [(5, 5), (0xffff, 1)]:
             with self.subTest(named=named, numbered=numbered):
                 struct.pack_into("<HH", data, DATA_RAW + RESOURCE_OFFSET + 12, named, numbered)
