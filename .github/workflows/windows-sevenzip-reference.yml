@@ -46,22 +46,34 @@ jobs:
         shell: cmd
         run: call tests\build_windows_x64.cmd
 
-      - name: Run the native resource control and the device test batch on Windows x64
+      - name: Run both i386 controls and the device test batch on Windows x64
         shell: pwsh
         run: |
           $trial = Join-Path $env:RUNNER_TEMP ('rift86-sevenzip-' + [guid]::NewGuid())
           $guestDir = [IO.Directory]::CreateDirectory((Join-Path $trial '7zip'))
           Copy-Item -LiteralPath $env:SEVENZIP_GUEST -Destination $guestDir.FullName
           Copy-Item -LiteralPath 'build/rift86-run.exe','build/x86_emu.dll' -Destination $trial
-          $control = Join-Path $trial 'resource-control.exe'
-          python -B -c "import sys; from pathlib import Path; sys.path.insert(0, 'tests'); from test_pe_cli import resource_fixture; Path(sys.argv[1]).write_bytes(resource_fixture())" $control
-          if ($LASTEXITCODE -ne 0) { throw 'Generating the i386 resource control failed.' }
-
           $PSNativeCommandUseErrorActionPreference = $false
-          $output = @(& $control 2>&1)
-          $nativeExit = $LASTEXITCODE
-          Write-Output "::notice title=Native x86 resource control::Process exit $nativeExit, output lines $($output.Count)"
-          if ($nativeExit -ne 42 -or $output.Count -ne 0) { throw "Unexpected native resource control result: $output" }
+          @'
+          from pathlib import Path
+          import subprocess
+          import sys
+
+          sys.path.insert(0, "tests")
+          from test_pe_cli import relocation_fixture, resource_fixture
+
+          trial = Path(sys.argv[1])
+          for name, fixture, expected in (("resource", resource_fixture, 42),
+                                          ("relocation", relocation_fixture, 43)):
+              guest = trial / f"{name}-control.exe"
+              guest.write_bytes(fixture())
+              run = subprocess.run([str(guest)], cwd=trial, capture_output=True, timeout=10)
+              print(f"::notice title=Native x86 {name} control::Process exit {run.returncode}, "
+                    f"stdout {len(run.stdout)} bytes, stderr {len(run.stderr)} bytes")
+              if run.returncode != expected or run.stdout or run.stderr:
+                  sys.exit(f"{guest.name}: expected exit {expected} and empty output")
+          '@ | python -B - $trial
+          if ($LASTEXITCODE -ne 0) { throw 'Native i386 control comparison failed.' }
 
           $release = Get-Content -LiteralPath tests/sevenzip_release.json -Raw | ConvertFrom-Json
           @("Rift86 $env:GITHUB_SHA", "Windows x64 runner: clang-cl on $env:ImageOS $env:ImageVersion",
@@ -77,7 +89,8 @@ jobs:
           $report = ($lines -join "`n").Replace('%', '%25').Replace("`n", '%0A')
           Write-Output "::notice title=Rift86 Windows x64 startup (batch exit $rc)::$report"
           if ($rc -ne 0 -or $lines -cnotcontains 'PASS: resource control returned 42.' -or
-              $lines -cnotcontains 'BLOCKED: expected PE data directory #5 (base relocations) before guest entry.') {
+              $lines -cnotcontains 'PASS: relocation control returned 43.' -or
+              $lines -cnotcontains 'BLOCKED: unresolved import OLEAUT32.dll!#10 before guest entry.') {
             throw 'The Windows x64 runner or the test batch diverged from the expected startup result.'
           }
           exit 0

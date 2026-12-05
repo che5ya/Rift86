@@ -3,7 +3,9 @@
  * relative to the image base. This implementation uses a bounded byte array.
  * Format reference: Microsoft PE/COFF, Optional Header and Section Table. */
 #include "pe32.h"
+#include "pe_bytes.h"
 #include "pe_imports.h"
+#include "pe_reloc.h"
 #include "file_imports.h"
 
 #include <stdlib.h>
@@ -22,21 +24,14 @@ typedef struct {
     uint32_t directory_count;
     uint32_t headers, file_align, section_align, base, image_size, entry_rva;
     R86PeDirectories dirs;
+    uint16_t flags;
+    R86PeRange mapped[MAX_SECTIONS + 1];
+    unsigned mapped_count;
 } Layout;
 
 typedef struct {
     uint32_t rva, virtual_size, file_offset, raw_size, copy_size, flags;
 } Section;
-
-static uint16_t get16(const uint8_t *p)
-{
-    return (uint16_t)(p[0] | ((uint16_t)p[1] << 8));
-}
-
-static uint32_t get32(const uint8_t *p)
-{
-    return get16(p) | ((uint32_t)get16(p + 2) << 16);
-}
 
 static int fits(size_t limit, size_t start, size_t count)
 {
@@ -74,45 +69,45 @@ static R86PeStatus check_layout(const Layout *layout, size_t length, size_t tabl
 
 static R86PeStatus read_headers(const uint8_t *file, size_t length, Layout *layout)
 {
-    if (length < 64 || get16(file) != 0x5a4d)
+    if (length < 64 || pe_u16(file) != 0x5a4d)
         return R86_PE_HEADER;
-    size_t pe = get32(file + 60);
-    if (pe < 64 || !fits(length, pe, 24) || get32(file + pe) != 0x4550)
+    size_t pe = pe_u32(file + 60);
+    if (pe < 64 || !fits(length, pe, 24) || pe_u32(file + pe) != 0x4550)
         return R86_PE_HEADER;
     const uint8_t *coff = file + pe + 4;
-    uint16_t flags = get16(coff + 18);
-    if (get16(coff) != 0x014c || !(flags & 0x0002) || (flags & 0x3000))
+    uint16_t flags = pe_u16(coff + 18);
+    if (pe_u16(coff) != 0x014c || !(flags & 0x0002) || (flags & 0x3000))
         return R86_PE_TARGET;
 
-    size_t opt_size = get16(coff + 16);
+    size_t opt_size = pe_u16(coff + 16);
     if (opt_size < 96 || !fits(length, pe + 24, opt_size))
         return R86_PE_HEADER;
     const uint8_t *opt = coff + 20;
-    uint16_t subsystem = get16(opt + 68);
-    if (get16(opt) != 0x010b || (subsystem != 2 && subsystem != 3))
+    uint16_t subsystem = pe_u16(opt + 68);
+    if (pe_u16(opt) != 0x010b || (subsystem != 2 && subsystem != 3))
         return R86_PE_TARGET;
     size_t table_offset = pe + 24 + opt_size;
-    unsigned count = get16(coff + 2);
+    unsigned count = pe_u16(coff + 2);
     size_t table_size = count * SECTION_HEADER_SIZE;
     if (!count || count > MAX_SECTIONS || !fits(length, table_offset, table_size))
         return R86_PE_HEADER;
-    uint32_t dir_count = get32(opt + 92);
+    uint32_t dir_count = pe_u32(opt + 92);
     if (dir_count > (opt_size - 96) / 8)
         return R86_PE_HEADER;
-    *layout = (Layout){.table = file + table_offset, .sections = count,
+    *layout = (Layout){.table = file + table_offset, .sections = count, .flags = flags,
                        .directory_table = opt + 96, .directory_count = dir_count,
-                       .entry_rva = get32(opt + 16), .base = get32(opt + 28),
-                       .section_align = get32(opt + 32), .file_align = get32(opt + 36),
-                       .image_size = get32(opt + 56), .headers = get32(opt + 60)};
+                       .entry_rva = pe_u32(opt + 16), .base = pe_u32(opt + 28),
+                       .section_align = pe_u32(opt + 32), .file_align = pe_u32(opt + 36),
+                       .image_size = pe_u32(opt + 56), .headers = pe_u32(opt + 60)};
     return check_layout(layout, length, table_offset + table_size);
 }
 
 static Section section_at(const Layout *layout, unsigned index)
 {
     const uint8_t *p = layout->table + index * SECTION_HEADER_SIZE;
-    Section s = {.virtual_size = get32(p + 8), .rva = get32(p + 12),
-                 .raw_size = get32(p + 16), .file_offset = get32(p + 20),
-                 .flags = get32(p + 36)};
+    Section s = {.virtual_size = pe_u32(p + 8), .rva = pe_u32(p + 12),
+                 .raw_size = pe_u32(p + 16), .file_offset = pe_u32(p + 20),
+                 .flags = pe_u32(p + 36)};
     if (!s.virtual_size)
         s.virtual_size = s.raw_size;
     s.copy_size = s.raw_size < s.virtual_size ? s.raw_size : s.virtual_size;
@@ -140,12 +135,15 @@ static int overlap(uint32_t a, uint32_t a_size, uint32_t b, uint32_t b_size)
     return a <= b ? b - a < a_size : a - b < b_size;
 }
 
-static R86PeStatus inspect_sections(const Layout *layout, size_t length, R86PeImage *image)
+static R86PeStatus inspect_sections(Layout *layout, size_t length, R86PeImage *image)
 {
+    layout->mapped[layout->mapped_count++] = (R86PeRange){0, layout->headers};
     for (unsigned i = 0; i < layout->sections; ++i) {
         Section s = section_at(layout, i);
         if (!valid_section(layout, &s, length))
             return R86_PE_SECTION;
+        if (s.virtual_size)
+            layout->mapped[layout->mapped_count++] = (R86PeRange){s.rva, s.virtual_size};
         for (unsigned j = 0; j < i; ++j) {
             Section prev = section_at(layout, j);
             if (overlap(s.rva, s.virtual_size, prev.rva, prev.virtual_size) ||
@@ -161,40 +159,53 @@ static R86PeStatus inspect_sections(const Layout *layout, size_t length, R86PeIm
     return image->code_size ? R86_PE_OK : R86_PE_ENTRY;
 }
 
-/* Microsoft PE Format, ".rsrc Section": a 16-byte directory table header
- * precedes an array of 8-byte entries. Preserve the resource bytes in the
- * mapped section; no lookup of names, subdirectories or leaves is needed.
- * inspect_sections has already checked every section against file and image.
- */
-static int valid_resource(const uint8_t *file, const Layout *layout, R86PeRange dir)
+/* inspect_sections has already checked every section against file and image.
+ * A directory needs original bytes; zero-fill and raw padding do not count. */
+static const uint8_t *directory_bytes(const uint8_t *file, const Layout *layout, R86PeRange dir)
 {
-    if (!dir.rva || dir.size < 16)
-        return 0;
+    if (!dir.rva || !dir.size)
+        return NULL;
     for (unsigned i = 0; i < layout->sections; ++i) {
         Section s = section_at(layout, i);
-        if (dir.rva < s.rva || !fits(s.copy_size, dir.rva - s.rva, dir.size))
-            continue;
-        const uint8_t *root = file + s.file_offset + (dir.rva - s.rva);
-        uint32_t entries = (uint32_t)get16(root + 12) + get16(root + 14);
-        return entries <= (dir.size - 16) / 8;
+        if (dir.rva >= s.rva && fits(s.copy_size, dir.rva - s.rva, dir.size))
+            return file + s.file_offset + (dir.rva - s.rva);
     }
-    return 0;
+    return NULL;
+}
+
+/* Microsoft PE Format, ".rsrc Section": root header and 8-byte entries. */
+static int valid_resource(const uint8_t *root, size_t size)
+{
+    if (!root || size < 16)
+        return 0;
+    uint32_t entries = (uint32_t)pe_u16(root + 12) + pe_u16(root + 14);
+    return entries <= (size - 16) / 8;
 }
 
 static R86PeStatus read_directories(const uint8_t *file, Layout *layout, R86PeImportError *error)
 {
     for (uint32_t i = 0; i < layout->directory_count; ++i) {
         const uint8_t *dir = layout->directory_table + 8 * i;
-        R86PeRange range = {get32(dir), get32(dir + 4)};
+        R86PeRange range = {pe_u32(dir), pe_u32(dir + 4)};
         if (!range.rva && !range.size)
             continue;
         switch (i) {
         case 1:  layout->dirs.descriptors = range; break;
         case 12: layout->dirs.iat = range; break;
         case 2:
-            if (!valid_resource(file, layout, range))
+            if (!valid_resource(directory_bytes(file, layout, range), range.size))
                 return R86_PE_RESOURCE;
             continue;
+        case 5: {
+            const uint8_t *bytes = directory_bytes(file, layout, range);
+            if (!bytes || range.rva % 4 || (layout->flags & 1)) /* RELOCS_STRIPPED */
+                return R86_PE_RELOCATION;
+            R86PeStatus status = r86_pe_check_relocations(bytes, range.size, layout->image_size,
+                                                         layout->mapped, layout->mapped_count);
+            if (status != R86_PE_OK)
+                return status;
+            continue;
+        }
         default:
             if (error)
                 error->directory_index = i;
@@ -273,6 +284,8 @@ const char *r86_pe_message(R86PeStatus status)
     case R86_PE_TARGET:    return "expected a Windows i386 PE32 executable";
     case R86_PE_DIRECTORY: return "unsupported nonempty PE data directory";
     case R86_PE_RESOURCE:  return "invalid PE resource directory";
+    case R86_PE_RELOCATION: return "invalid PE base relocation directory";
+    case R86_PE_RELOCATION_TYPE: return "unsupported i386 base relocation type";
     case R86_PE_LAYOUT:    return "invalid or oversized PE image layout";
     case R86_PE_SECTION:   return "invalid PE section range or alignment";
     case R86_PE_OVERLAP:   return "overlapping PE sections";

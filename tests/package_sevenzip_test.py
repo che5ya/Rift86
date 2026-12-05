@@ -1,4 +1,4 @@
-"""Bundle the ARM32 runner, a PE resource control and the pinned 7-Zip x86 guest."""
+"""Bundle the ARM32 runner, PE loader controls and the pinned 7-Zip x86 guest."""
 import argparse
 import hashlib
 import io
@@ -8,7 +8,7 @@ import subprocess
 import tarfile
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from test_pe_cli import resource_fixture
+from test_pe_cli import relocation_fixture, resource_fixture
 
 
 def verified_bytes(path, expected):
@@ -52,18 +52,24 @@ def main():
         ["git", "describe", "--always", "--abbrev=40", "--dirty"], cwd=root, text=True
     ).strip()
     compiler = subprocess.check_output([*args.device, "--version"], text=True).splitlines()[0]
-    control = bytes(resource_fixture())
+    files = {name: (build / name).read_bytes() for name in ("rift86-run.exe", "x86_emu.dll")}
+    resource = bytes(resource_fixture())
+    relocation = bytes(relocation_fixture())
     info = [
         f"Rift86 {revision}",
         f"ARM32 compiler: {compiler}",
-        "Control: Rift86 resource-control.exe (i386, RT_RCDATA marker 42)",
-        f"Control SHA-256: {hashlib.sha256(control).hexdigest()}",
+        f"rift86-run.exe SHA-256: {hashlib.sha256(files['rift86-run.exe']).hexdigest()}",
+        f"x86_emu.dll SHA-256: {hashlib.sha256(files['x86_emu.dll']).hexdigest()}",
+        "Resource control: resource-control.exe (i386, RT_RCDATA marker 42)",
+        f"Resource control SHA-256: {hashlib.sha256(resource).hexdigest()}",
+        "Relocation control: relocation-control.exe (i386, HIGHLOW target, marker 43)",
+        f"Relocation control SHA-256: {hashlib.sha256(relocation).hexdigest()}",
         f"Guest: 7-Zip Extra {pins['version']} 7za.exe (i386)",
         f"Guest SHA-256: {pins['guest_sha256']}",
     ]
-    files = {name: (build / name).read_bytes() for name in ("rift86-run.exe", "x86_emu.dll")}
     files.update({
-        "resource-control.exe": control,
+        "resource-control.exe": resource,
+        "relocation-control.exe": relocation,
         "7zip/7za.exe": guest,
         "7zip/License.txt": notice,
         "7zip/COPYING.txt": lgpl,
