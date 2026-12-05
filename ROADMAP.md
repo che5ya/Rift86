@@ -1,0 +1,28 @@
+# Rift86 roadmap
+
+**English (reference edition)** · [한국어](ROADMAP.ko.md) · [README](README.md)
+
+The first target is the original Surface RT (Tegra 3, ARM32) running Windows RT 8.1 and already configured to run desktop software. The goal is broad compatibility with 32-bit x86 Windows desktop applications. The initial package contains project documents. Every milestone below is planned. Surface 2, Windows RT 8.0 and Windows 10 ARM32 build 15035 are candidates for later testing once the same workflows can be repeated on those configurations.
+
+## Milestones and completion criteria
+
+| Milestone | Implementation | What demonstrates completion |
+| --- | --- | --- |
+| 1. Run an x86 function | Write a user-mode interpreter from published instruction specifications. Start with integer arithmetic, flags, memory access, branches, calls and returns. Keep CPU state explicit so each invocation can be tested separately. | Run the same small, project-authored x86 functions natively and in the interpreter. For each input, compare the defined flags, registers, stack and affected memory. An unsupported instruction reports its address and bytes. |
+| 2. Run a console executable on Surface RT | Build the ARM32 runtime and a 32-bit x86 PE test program separately. Load sections, apply relocations, resolve the imports used by the program and bridge its file operations to Windows RT. | On the device, the program writes a known byte sequence to a file and exits with the expected code. Check the bytes and exit code against native x86 Windows. Record the runtime commit, OS build and toolchain. |
+| 3. Return from Windows into x86 code | Implement the guest calling conventions and per-thread state needed for a Win32 window procedure. Support a nested callback while an earlier guest call is active. | On the device, a small GUI test opens a window, receives a message, enters and returns from a nested callback, then closes. Verify the callback order, arguments, return values and stack balance. A two-thread test verifies that thread-local values stay separate. |
+| 4. Expand application coverage | Run versioned desktop app workflows. Reduce each failure to a small test and identify whether the first failure occurs in the CPU, PE loader or Win32 bridge. Add features such as x87, exception handling, Unicode API calls or drawing as actual workflows require them. | Record at least one complete console workflow and one GUI workflow on Surface RT. Each compatibility fix has a reproducer and a rerun of the affected workflow. |
+| 5. Measure and release | Profile the passing workloads on Tegra 3. Consider dynamic translation if CPU interpretation dominates measured runtime. Check which files enter the source and binary packages, including nested archives and configuration. | Publish the device results, installation and removal steps, package contents, checksums and known failures. Support performance claims with repeatable before-and-after measurements on the same hardware. Verify that the packages contain no Win86emu, DOSBox or Bochs implementation, binaries or settings. |
+
+## First application workflows
+
+Select versions that run on the x86 Windows reference system. These are proposed tests.
+
+| Candidate | Task on both systems | Pass condition |
+| --- | --- | --- |
+| 7-Zip command line (x86) | Archive a directory containing a Korean filename and a nested file, then extract to an empty directory. | Relative paths and file hashes match the input. Both operations return the expected exit code. |
+| Notepad2 (x86) | Open a UTF-8 file containing Korean text, edit one line, save and reopen it. | Text displays correctly after reopening. The saved bytes match the reference result with the same encoding and line endings. |
+| PuTTY (x86) | Connect to a tester-controlled SSH server with a test account, run a command with known output, then disconnect. | The terminal shows the expected output and closes the connection cleanly. Record client and server versions. |
+| SumatraPDF (x86) | Open a shareable multipage PDF, navigate to a specified page, zoom and reopen the document. | Page count and reference text match. The zoomed page displays correctly and navigation still works after reopening. |
+
+For each report, record the app version and hash, Rift86 commit, test input, expected and observed results, device model and OS build. Label host-only tests separately. Mark a device workflow **untested**, **blocked**, **partial** or **passed**. A pass covers the recorded workflow and configuration. Prioritize reproducible data corruption and failures shared by several applications.
