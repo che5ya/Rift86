@@ -65,7 +65,9 @@ To repeat the test, use `make device-window-test` with the ARM toolchain below t
 
 ## 7-Zip 25.01 startup test
 
-The test guest is the root-level i386 `7za.exe` in the official `7z2501-extra.7z` archive (858,112 bytes). On Linux at `eb100c4` (runtime unchanged since `3e7dba2`), `./build/rift86-run /path/to/7za.exe` exited with code `1` before the guest entry point. The diagnostic was `PE32 load: unsupported nonempty PE data directory`. In this file the first unsupported directory is #2, resources, at RVA `0xd8000` with size `0x7d0`. The runner accepts only the executable path. Archive creation and extraction on Surface RT remain untested. [Pinned release files](tests/sevenzip_release.json)
+The test guest is the root-level i386 `7za.exe` in the official `7z2501-extra.7z` archive (858,112 bytes). On Linux at `eb100c4` (runtime unchanged since `3e7dba2`), `./build/rift86-run /path/to/7za.exe` exited with code `1` before the guest entry point. The diagnostic was `PE32 load: unsupported nonempty PE data directory`. In this file the first unsupported directory is #2, resources, at RVA `0xd8000` with size `0x7d0`. The runner accepts only the executable path. [Pinned release files](tests/sevenzip_release.json)
+
+On Surface RT running Windows RT 8.1 (ARM, build 6.3.9600), the `053eb00` runner built with clang 23.1.3 exited with code `1` and empty standard output. Its error matched the Linux diagnostic above. The device report recorded `BLOCKED` before guest entry. Archive creation and extraction remain untested on Surface RT.
 
 On Windows Server 2022 (build 20348), the native i386 7-Zip 25.01 executable returned `0` for both archive creation (`a`) and extraction (`x`). The restored paths `한글.txt` and `nested/payload.bin` and their SHA-256 hashes matched the inputs. [Native Windows reference](https://github.com/che5ya/Rift86/actions/runs/47542610556)
 

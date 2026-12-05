@@ -65,7 +65,9 @@ Windows RT 8.1(6.3.9600)을 설치한 Surface RT에서 커밋 `3e7dba2`를 clang
 
 ## 7-Zip 25.01 기동 시험
 
-시험 게스트는 공식 `7z2501-extra.7z` 최상위의 i386용 `7za.exe`(858,112바이트)입니다. 커밋 `eb100c4`에서 Linux 실행기(런타임 소스는 `3e7dba2`와 동일)에 `./build/rift86-run /path/to/7za.exe`로 파일을 전달하면 게스트 진입점에 도달하기 전에 종료 코드 `1`로 끝납니다. 진단 메시지는 `PE32 load: unsupported nonempty PE data directory`입니다. 이 파일에서 처음 만나는 미지원 디렉터리는 2번 리소스 디렉터리로, RVA는 `0xd8000`, 크기는 `0x7d0`입니다. 현재 실행기는 실행 파일 경로만 인수로 받습니다. Surface RT에서 압축 파일을 만들고 푸는 작업은 미시험입니다. [시험에 사용한 릴리스 파일](tests/sevenzip_release.json)
+시험 게스트는 공식 `7z2501-extra.7z` 최상위의 i386용 `7za.exe`(858,112바이트)입니다. 커밋 `eb100c4`에서 Linux 실행기(런타임 소스는 `3e7dba2`와 동일)에 `./build/rift86-run /path/to/7za.exe`로 파일을 전달하면 게스트 진입점에 도달하기 전에 종료 코드 `1`로 끝납니다. 진단 메시지는 `PE32 load: unsupported nonempty PE data directory`입니다. 이 파일에서 처음 만나는 미지원 디렉터리는 2번 리소스 디렉터리로, RVA는 `0xd8000`, 크기는 `0x7d0`입니다. 현재 실행기는 실행 파일 경로만 인수로 받습니다. [시험에 사용한 릴리스 파일](tests/sevenzip_release.json)
+
+Windows RT 8.1(ARM, 빌드 6.3.9600)을 실행하는 Surface RT에서 clang 23.1.3으로 빌드한 `053eb00` 실행기는 표준 출력 없이 코드 `1`로 종료했습니다. 오류 메시지는 위 Linux 결과와 일치했고, 실기 기록은 게스트 진입 전 `BLOCKED`였습니다. Surface RT에서 압축과 해제는 아직 실행하지 못했습니다.
 
 Windows Server 2022(빌드 20348)에서 네이티브 i386용 7-Zip 25.01로 압축(`a`)과 해제(`x`)를 실행했고, 두 명령 모두 종료 코드 `0`을 반환했습니다. 복원한 두 파일 `한글.txt`와 `nested/payload.bin`의 상대 경로와 SHA-256 해시가 원본과 일치했습니다. [네이티브 Windows 대조 결과](https://github.com/che5ya/Rift86/actions/runs/47542610556)
 
