@@ -1,4 +1,4 @@
-"""Bundle the ARM32 runner and the pinned 7-Zip Extra x86 guest for a startup probe."""
+"""Bundle the ARM32 runner, a PE resource control and the pinned 7-Zip x86 guest."""
 import argparse
 import hashlib
 import io
@@ -7,6 +7,8 @@ from pathlib import Path
 import subprocess
 import tarfile
 from zipfile import ZIP_DEFLATED, ZipFile
+
+from test_pe_cli import resource_fixture
 
 
 def verified_bytes(path, expected):
@@ -50,14 +52,18 @@ def main():
         ["git", "describe", "--always", "--abbrev=40", "--dirty"], cwd=root, text=True
     ).strip()
     compiler = subprocess.check_output([*args.device, "--version"], text=True).splitlines()[0]
+    control = bytes(resource_fixture())
     info = [
         f"Rift86 {revision}",
         f"ARM32 compiler: {compiler}",
+        "Control: Rift86 resource-control.exe (i386, RT_RCDATA marker 42)",
+        f"Control SHA-256: {hashlib.sha256(control).hexdigest()}",
         f"Guest: 7-Zip Extra {pins['version']} 7za.exe (i386)",
         f"Guest SHA-256: {pins['guest_sha256']}",
     ]
     files = {name: (build / name).read_bytes() for name in ("rift86-run.exe", "x86_emu.dll")}
     files.update({
+        "resource-control.exe": control,
         "7zip/7za.exe": guest,
         "7zip/License.txt": notice,
         "7zip/COPYING.txt": lgpl,

@@ -1,0 +1,20 @@
+@echo off
+setlocal EnableExtensions DisableDelayedExpansion
+for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSROOT=%%i"
+call "%VSROOT%\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64 || exit /b 1
+set "CC=%ProgramFiles%\LLVM\bin\clang-cl.exe"
+if not exist "%~dp0..\build\" mkdir "%~dp0..\build" || exit /b 1
+pushd "%~dp0..\build" || exit /b 1
+call :compile
+set "rc=%ERRORLEVEL%"
+popd
+exit /b %rc%
+
+:compile
+"%CC%" --target=x86_64-pc-windows-msvc /nologo /std:c11 /O2 /MT /LD /DRIFT86_BUILD_DLL ..\src\win86_adapter.c ..\src\rift86.c ..\src\rift86_decode.c /link /OUT:x86_emu.dll /IMPLIB:x86_emu.lib || exit /b 1
+"%CC%" --target=x86_64-pc-windows-msvc /nologo /std:c11 /O2 /MT ..\src\run_pe.c ..\src\pe32.c ..\src\pe_imports.c ..\src\file_bridge.c ..\src\file_host.c ..\src\window_bridge.c ..\src\window_host.c x86_emu.lib user32.lib /link /OUT:rift86-run.exe || exit /b 1
+for %%f in (rift86-run.exe x86_emu.dll) do (
+  dumpbin /headers %%f | findstr /c:"machine (x64)" || exit /b 1
+  dumpbin /dependents %%f || exit /b 1
+)
+exit /b 0
