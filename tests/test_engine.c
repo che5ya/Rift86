@@ -1,0 +1,156 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "add_fixture.h"
+
+#define CHECK(expr) do { \
+    if (!(expr)) { \
+        fprintf(stderr, "%s:%d: %s failed\n", __func__, __LINE__, #expr); \
+        exit(EXIT_FAILURE); \
+    } \
+} while (0)
+
+static void check_return(const AddCase *input)
+{
+    uint8_t memory[MEMORY_SIZE] = {0}, original[MEMORY_SIZE];
+    R86Cpu cpu = prepare_add(memory, input);
+    memcpy(original, memory, sizeof original);
+    R86Result r = r86_run(&cpu, memory, sizeof memory, RETURN_ADDRESS, 3);
+    CHECK(r.status == R86_RETURNED);
+    CHECK(cpu.eax == input->expected_sum);
+    CHECK(cpu.eip == RETURN_ADDRESS);
+    CHECK(cpu.esp == STACK + 4);
+    CHECK(cpu.eflags == (0x202 | input->expected_flags));
+    CHECK(memcmp(memory, original, sizeof original) == 0);
+}
+
+static void check_bad_instruction(void)
+{
+    uint8_t memory[MEMORY_SIZE] = {0};
+    R86Cpu cpu = prepare_add(memory, &add_cases[0]);
+    memory[4] = 0x90; /* Valid x86, outside this interpreter's subset. */
+    R86Result r = r86_run(&cpu, memory, sizeof memory, RETURN_ADDRESS, 3);
+    CHECK(r.status == R86_UNSUPPORTED);
+    CHECK(r.instruction_address == 4 && r.byte_count == 1 && r.bytes[0] == 0x90);
+    CHECK(cpu.eip == 4 && cpu.eax == 7 && cpu.esp == STACK);
+    CHECK(cpu.eflags == (0x202 | ADD_FLAGS));
+}
+
+static void check_short_instruction(void)
+{
+    const uint8_t memory[] = {0x8b, 0x44, 0x24};
+    R86Cpu cpu = {.eax = 99};
+    R86Result r = r86_run(&cpu, memory, sizeof memory, RETURN_ADDRESS, 1);
+    CHECK(r.status == R86_TRUNCATED && r.instruction_address == 0);
+    CHECK(r.byte_count == sizeof memory && memcmp(r.bytes, memory, sizeof memory) == 0);
+    CHECK(cpu.eip == 0 && cpu.eax == 99);
+}
+
+static void check_bad_stack(void)
+{
+    uint8_t memory[MEMORY_SIZE] = {0};
+    R86Cpu cpu = prepare_add(memory, &add_cases[0]);
+    /* MOV reads the last valid dword. ADD reads just outside RAM. */
+    cpu.esp = MEMORY_SIZE - 8;
+    store32(memory + MEMORY_SIZE - 4, 17);
+    R86Result r = r86_run(&cpu, memory, sizeof memory, RETURN_ADDRESS, 3);
+    CHECK(r.status == R86_MEMORY_FAULT && r.access_address == MEMORY_SIZE);
+    CHECK(r.instruction_address == 4 && r.byte_count == 4);
+    CHECK(cpu.eip == 4 && cpu.eax == 17 && cpu.esp == MEMORY_SIZE - 8);
+
+    cpu.eip = 8; /* RET needs all four bytes of the return address. */
+    cpu.esp = MEMORY_SIZE - 3;
+    r = r86_run(&cpu, memory, sizeof memory, RETURN_ADDRESS, 1);
+    CHECK(r.status == R86_MEMORY_FAULT && r.access_address == MEMORY_SIZE - 3);
+    CHECK(cpu.eip == 8 && cpu.esp == MEMORY_SIZE - 3);
+}
+
+static void check_step_limit(void)
+{
+    uint8_t memory[MEMORY_SIZE] = {0};
+    R86Cpu cpu = prepare_add(memory, &add_cases[0]);
+    R86Result r = r86_run(&cpu, memory, sizeof memory, RETURN_ADDRESS, 2);
+    CHECK(r.status == R86_STEP_LIMIT && r.instruction_address == 8);
+    CHECK(cpu.eip == 8 && cpu.esp == STACK && cpu.eax == 42);
+}
+
+static void check_call_boundary(void)
+{
+    uint8_t memory[MEMORY_SIZE] = {RIFT86_ADD_BYTES};
+    const uint32_t arguments[] = {7, 35};
+    const R86Call call = {.args = arguments, .arg_count = 2,
+                          .return_address = RETURN_ADDRESS, .step_limit = 3};
+    R86Cpu cpu = {.esp = MEMORY_SIZE};
+    R86Result r = r86_call(&cpu, memory, sizeof memory, &call);
+    CHECK(r.status == R86_RETURNED && cpu.eax == 42);
+    CHECK(cpu.eip == RETURN_ADDRESS && cpu.esp == MEMORY_SIZE);
+    const uint8_t frame[] = {0, 1, 0, 0, 7, 0, 0, 0, 35, 0, 0, 0};
+    CHECK(memcmp(memory + MEMORY_SIZE - sizeof frame, frame, sizeof frame) == 0);
+}
+
+static void check_call_arity(void)
+{
+    uint8_t memory[MEMORY_SIZE] = {0xc3};
+    R86Cpu cpu = {.esp = MEMORY_SIZE, .eax = 17};
+    R86Call call = {.return_address = RETURN_ADDRESS, .step_limit = 2};
+    R86Result r = r86_call(&cpu, memory, sizeof memory, &call);
+    CHECK(r.status == R86_RETURNED && cpu.eax == 17);
+    CHECK(cpu.eip == RETURN_ADDRESS && cpu.esp == MEMORY_SIZE);
+
+    /* Select the eighth stack argument, then return through the same wrapper. */
+    const uint8_t eighth[] = {0x8b, 0x44, 0x24, 32, 0xc3};
+    const uint32_t args[] = {1, 2, 3, 4, 5, 6, 7, 0xbabe9876};
+    memcpy(memory, eighth, sizeof eighth);
+    call.args = args;
+    call.arg_count = 8;
+    cpu.eip = 0;
+    r = r86_call(&cpu, memory, sizeof memory, &call);
+    CHECK(r.status == R86_RETURNED && cpu.eax == args[7]);
+    CHECK(cpu.eip == RETURN_ADDRESS && cpu.esp == MEMORY_SIZE);
+}
+
+static void check_internal_return(void)
+{
+    uint8_t memory[MEMORY_SIZE] = {0xc3, 0x90};
+    R86Cpu cpu = {.esp = STACK};
+    store32(memory + STACK, 1);
+    R86Result r = r86_run(&cpu, memory, sizeof memory, RETURN_ADDRESS, 2);
+    CHECK(r.status == R86_UNSUPPORTED && r.instruction_address == 1);
+    CHECK(cpu.eip == 1 && cpu.esp == STACK + 4);
+}
+
+static void check_frame_rejection(void)
+{
+    uint8_t memory[MEMORY_SIZE] = {RIFT86_ADD_BYTES}, original[MEMORY_SIZE];
+    memcpy(original, memory, sizeof original);
+    R86Cpu cpu = {.esp = MEMORY_SIZE};
+    uint32_t args[] = {7, 35};
+    R86Call call = {.args = args, .arg_count = 9, .step_limit = 3};
+    R86Result r = r86_call(&cpu, memory, sizeof memory, &call);
+    CHECK(r.status == R86_INVALID_ARGUMENT);
+    CHECK(cpu.esp == MEMORY_SIZE && cpu.eip == 0);
+    CHECK(memcmp(memory, original, sizeof original) == 0);
+    call.arg_count = 2;
+    cpu.esp = 11; /* Three words need at least 12 bytes below the stack top. */
+    r = r86_call(&cpu, memory, sizeof memory, &call);
+    CHECK(r.status == R86_MEMORY_FAULT);
+    CHECK(cpu.esp == 11 && cpu.eip == 0);
+    CHECK(memcmp(memory, original, sizeof original) == 0);
+}
+
+int main(void)
+{
+    size_t count = sizeof add_cases / sizeof add_cases[0];
+    for (size_t i = 0; i < count; i++)
+        check_return(&add_cases[i]);
+    check_bad_instruction();
+    check_short_instruction();
+    check_bad_stack();
+    check_step_limit();
+    check_call_boundary();
+    check_call_arity();
+    check_frame_rejection();
+    check_internal_return();
+    printf("PASS: %zu addition cases, 5 instruction/return scenarios and 3 host call scenarios\n", count);
+    return 0;
+}
