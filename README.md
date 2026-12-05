@@ -8,7 +8,7 @@ Rift86 is a user-mode x86 emulator and Win32 compatibility runtime in developmen
 
 The first target is the original Surface RT (Tegra 3) running Windows RT 8.1, already configured to run third-party desktop software. The plan is to load a 32-bit x86 Windows executable, interpret its instructions, and pass supported Win32 calls to Windows RT. A guest Windows installation is unnecessary.
 
-Surface RT has run the `return42.exe` guest and a second guest that creates, writes and closes a file. The next device test delivers two nested messages to a guest window procedure. Later candidates include extracting an archive with 7-Zip and editing Korean text in Notepad2. [Roadmap](ROADMAP.md)
+Surface RT has run three x86 test programs. One returns `42`, one creates, writes and closes a file, and one handles two nested messages in a hidden window. Later candidates include extracting an archive with 7-Zip and editing Korean text in Notepad2. [Roadmap](ROADMAP.md)
 
 ## Starting code and engine replacement
 
@@ -59,7 +59,9 @@ On Windows the runner uses USER32's `RegisterClassW`, `CreateWindowExW`, `SendMe
 
 At `51ba9f0`, Windows Server 2022 x64 (10.0.20348.5870) ran the same guest twice (SHA-256 `7cd116474d3dd7df5a16e19f35af1fd3b8b56c66a9c3de815caec755e23ad704`). The native i386 process exited with code `42` and empty standard output. The x64 Rift86 runner built with the Windows SDK dispatched both messages through USER32, printed `42` and exited with code `0`. Separately, the Linux adapter test verified that two concurrent threads kept their own guest state during nested callbacks. [Windows CI results](https://github.com/che5ya/Rift86/actions/runs/47538878354)
 
-The ARM32 package built from `3e7dba2` awaits its Surface RT run. Use `make device-window-test` with the ARM toolchain below to build `build/Rift86-SurfaceRT-window-test.zip`. On Surface RT, extract the package, run `run-test.cmd` and return the top-level `result.txt`. The expected runner output is `42` with exit code `0`. For native x86 Windows comparison, extract the `build/Rift86-Windows-window-reference.zip` built by `make windows-window-reference`, run `run-reference.cmd` and collect its `result.txt`. The native guest should exit with code `42` and empty standard output.
+On Surface RT running Windows RT 8.1 (6.3.9600), the ARM32 runner built from `3e7dba2` with clang 23.1.3 printed exactly `42\r\n` and exited with code `0`. The device's `fc /b` comparison matched all four output bytes, and `result.txt` ended in `PASS`. All eight files from the distributed ZIP, including the x86 guest and ARM32 binaries, were byte-for-byte identical in the returned archive.
+
+To repeat the test, use `make device-window-test` with the ARM toolchain below to build `build/Rift86-SurfaceRT-window-test.zip`. On Surface RT, extract the package, run `run-test.cmd` and return the top-level `result.txt`. The expected runner output is `42` with exit code `0`. For native x86 Windows comparison, extract the `build/Rift86-Windows-window-reference.zip` built by `make windows-window-reference`, run `run-reference.cmd` and collect its `result.txt`. The native guest should exit with code `42` and empty standard output.
 
 ## Building and testing the host adapter
 
