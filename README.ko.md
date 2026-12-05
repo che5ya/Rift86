@@ -38,12 +38,14 @@ Surface RT에서 시험하려면 아래 설명에 따라 ARM 컴파일러를 준
 52 69 66 74 38 36 00 77 72 69 74 65 0D 0A FF
 ```
 
-**Surface RT 실기에서 통과했습니다.** 커밋 `d6399e0`을 clang 23.1.3으로 교차 빌드한 ARM32 실행기를 Windows RT 8.1(6.3.9600)에서 시험했습니다. 첫 번째 실행은 `1`(게스트의 `CloseHandle` 성공 값), 두 번째는 `0`을 출력했고, 실행기 종료 코드는 두 번 모두 `0`이었습니다. 두 실행 직후 각각 `fc /b`로 대조한 15바이트가 모두 일치했고 `result.txt`의 마지막 줄은 `PASS`였습니다. 네이티브 x86 Windows와의 대조는 아직 수행하지 않았습니다.
+**Surface RT 실기에서 통과했습니다.** 커밋 `d6399e0`을 clang 23.1.3으로 교차 빌드한 ARM32 실행기를 Windows RT 8.1(6.3.9600)에서 시험했습니다. 첫 번째 실행은 `1`(게스트의 `CloseHandle` 성공 값), 두 번째는 `0`을 출력했고, 실행기 종료 코드는 두 번 모두 `0`이었습니다. 두 실행 직후 각각 `fc /b`로 대조한 15바이트가 모두 일치했고 `result.txt`의 마지막 줄은 `PASS`였습니다.
 
 | 실기 시험 파일 | SHA-256 |
 | --- | --- |
 | `write-file.exe` (게스트) | `772028ec3b2d0df061f0624e6ee6b41b8c666ce1f5c7e04ad2de48832c76746b` |
 | `rift86-output.bin` (출력) | `22c13b2bdb22ad71a89b9acc94f85d8ccf5fa3a230828abc51fdd0e807b5bd90` |
+
+**네이티브 Windows 대조는 아직 미실행입니다.** GNU Make와 Python 3이 있는 환경에서 저장소 루트의 `make windows-file-reference`를 실행합니다. Intel x86 또는 x64 프로세서를 탑재한 Windows 10 PC(예: Surface Pro 1)에서 `build/Rift86-Windows-file-reference.zip`을 압축 해제하고 `run-reference.cmd`를 실행합니다. 스크립트는 같은 `write-file.exe`를 Windows에서 직접 두 번 실행합니다. 기대하는 프로세스 종료 코드는 첫 실행이 `1`, 두 번째가 `0`입니다. 두 번 모두 표준 출력은 비어 있어야 하며 파일의 15바이트가 일치해야 합니다. 실행 후 압축을 푼 폴더 최상위의 `native-result.txt`를 업로드해 주세요.
 
 ## 호스트 어댑터 빌드와 테스트
 

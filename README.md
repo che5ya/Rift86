@@ -38,12 +38,14 @@ For a Surface RT test, run `make device-file-test` with the ARM compiler describ
 52 69 66 74 38 36 00 77 72 69 74 65 0D 0A FF
 ```
 
-**Passed on Surface RT.** On Windows RT 8.1 (6.3.9600), the ARM32 runner built from `d6399e0` with clang 23.1.3 printed `1` on the first run (successful `CloseHandle`) and `0` on the second. The runner exited with status `0` both times. `fc /b` matched all 15 bytes after each run, and `result.txt` ended in `PASS`. Comparison on native x86 Windows is still pending.
+**Passed on Surface RT.** On Windows RT 8.1 (6.3.9600), the ARM32 runner built from `d6399e0` with clang 23.1.3 printed `1` on the first run (successful `CloseHandle`) and `0` on the second. The runner exited with status `0` both times. `fc /b` matched all 15 bytes after each run, and `result.txt` ended in `PASS`.
 
 | File from the device test | SHA-256 |
 | --- | --- |
 | `write-file.exe` (guest) | `772028ec3b2d0df061f0624e6ee6b41b8c666ce1f5c7e04ad2de48832c76746b` |
 | `rift86-output.bin` (output) | `22c13b2bdb22ad71a89b9acc94f85d8ccf5fa3a230828abc51fdd0e807b5bd90` |
+
+**Native Windows comparison (pending).** From the repository root, run `make windows-file-reference` with GNU Make and Python 3. Extract `build/Rift86-Windows-file-reference.zip` on a Windows 10 PC with an Intel x86 or x64 processor, such as a Surface Pro 1, and run `run-reference.cmd`. The script runs the same `write-file.exe` directly under Windows twice. Expected process exit codes are `1` for the first run and `0` for the second, with empty standard output and the same 15 file bytes after each. Upload `native-result.txt` from the top level of the extracted package to report the result.
 
 ## Building and testing the host adapter
 
