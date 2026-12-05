@@ -19,7 +19,7 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
         with:
           persist-credentials: false
 
@@ -36,13 +36,10 @@ jobs:
             $PSNativeCommandUseErrorActionPreference = $false
             & .\run-reference.cmd
             $rc = $LASTEXITCODE
-            Write-Output '::group::Native reference results'
-            try {
-              Write-Output "Image: $env:ImageOS $env:ImageVersion"
-              Get-Content -LiteralPath native-result.txt -ErrorAction Stop
-            } finally {
-              Write-Output '::endgroup::'
-            }
+            $report = Get-Content -LiteralPath native-result.txt -Raw -ErrorAction Stop
+            Write-Output $report
+            $annotation = $report.Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A')
+            Write-Output "::notice title=Native file reference ($env:ImageOS $env:ImageVersion)::$annotation"
             exit $rc
           } finally {
             Pop-Location
