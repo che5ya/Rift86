@@ -71,7 +71,7 @@ Windows RT 8.1(ARM, 빌드 6.3.9600)을 실행하는 Surface RT에서 clang 23.1
 
 Windows Server 2022(빌드 20348)에서 네이티브 i386용 7-Zip 25.01로 압축(`a`)과 해제(`x`)를 실행했고, 두 명령 모두 종료 코드 `0`을 반환했습니다. 복원한 두 파일 `한글.txt`와 `nested/payload.bin`의 상대 경로와 SHA-256 해시가 원본과 일치했습니다. [네이티브 Windows 대조 결과](https://github.com/che5ya/Rift86/actions/runs/47542610556)
 
-새 로더는 2번 리소스 디렉터리 전체가 한 섹션의 초기화된 바이트 범위에 있고 루트 헤더와 항목 표가 디렉터리 안에 들어가는지 확인한 뒤 리소스를 데이터로 매핑합니다. Linux에서 `resource-control.exe`가 리소스 데이터의 4바이트 값을 직접 읽었고, 실행기는 `42`를 출력한 뒤 종료 코드 `0`으로 끝났습니다. 같은 `7za.exe`는 표준 출력 없이 게스트 진입 전에 코드 `1`로 종료했습니다. 진단은 `PE32 load: unsupported nonempty PE data directory #5`로, 5번은 기준 주소 재배치 디렉터리입니다. 리소스 트리의 하위 항목 탐색과 Win32 리소스 API는 아직 미구현입니다.
+새 로더는 2번 리소스 디렉터리 전체가 한 섹션의 초기화된 바이트 범위에 있고 루트 헤더와 항목 표가 디렉터리 안에 들어가는지 확인한 뒤 리소스를 데이터로 매핑합니다. 커밋 `5dc9423`의 Linux 실행기와 Windows Server 2022 x64(10.0.20348.5870) 실행기에서 `resource-control.exe`가 리소스 데이터의 4바이트 값을 직접 읽었고, 실행기는 `42`를 출력한 뒤 종료 코드 `0`으로 끝났습니다. 같은 `7za.exe`는 표준 출력 없이 게스트 진입 전에 코드 `1`로 종료했습니다. 진단은 `PE32 load: unsupported nonempty PE data directory #5`로, 5번은 기준 주소 재배치 디렉터리입니다. 리소스 트리의 하위 항목 탐색과 Win32 리소스 API는 아직 미구현입니다. Windows에서 대조 프로그램을 직접 실행하면 출력 없이 종료 코드 `42`를 반환했습니다. [Windows 배치 및 네이티브 실행 결과](https://github.com/che5ya/Rift86/actions/runs/47543610087)
 
 기동 시험을 재현하려면 아카이브 최상위의 `7za.exe`와 `License.txt`를 `SEVENZIP_DIR`에 풀고 같은 버전의 소스 아카이브를 받습니다. 패키지에는 게스트와 해당 소스 아카이브, 라이선스 고지가 포함됩니다. [7-Zip 공식 릴리스](https://github.com/ip7z/7zip/releases/tag/25.01)
 
