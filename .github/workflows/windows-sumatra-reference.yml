@@ -33,19 +33,26 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Could not stage the viewer test.' }
           $batch = Join-Path $kit 'run-test.cmd'
           $report = Join-Path $kit 'result.txt'
+          function Report-ViewerTrial($route, $code) {
+            if (!(Test-Path -LiteralPath $report)) { throw "$route did not produce result.txt." }
+            $lines = Get-Content -LiteralPath $report
+            Write-Output "::group::$route report (exit $code)"
+            $lines
+            Write-Output '::endgroup::'
+            $key = @($lines | Where-Object { $_ -cmatch '^\[|^Download:|Guest (setup|archive|executable)|^stage=(load|entry)|^PE32 load:|^Guest execution:|^Canvas pixels|^Timed out|^Viewer exit:|^Driver exit:|^SumatraPDF viewer:' })
+            $note = ($key -join "`n").Replace('%','%25').Replace("`r",'%0D').Replace("`n",'%0A')
+            $label = if ($code) { 'error' } else { 'notice' }
+            Write-Output "::${label} title=$route SumatraPDF (exit $code)::$note"
+          }
           & $batch --native-reference
           $native = $LASTEXITCODE
-          Write-Output '::group::Native x86 report'
-          Get-Content -LiteralPath $report
-          Write-Output '::endgroup::'
-          if ($native -ne 0) { throw "Native x86 viewer trial exited with $native." }
+          Report-ViewerTrial 'Native x86' $native
           $runs = @(Get-ChildItem -LiteralPath $kit -Directory -Filter 'sumatra-*')
           if ($runs.Count -eq 1) {
-            Copy-Item -LiteralPath (Join-Path $runs[0].FullName 'SumatraPDF-3.1.2.zip') -Destination $kit
+            $zip = Join-Path $runs[0].FullName 'SumatraPDF-3.1.2.zip'
+            if (Test-Path -LiteralPath $zip) { Copy-Item -LiteralPath $zip -Destination $kit }
           }
           & $batch
           $rift86 = $LASTEXITCODE
-          Write-Output '::group::Rift86 report'
-          Get-Content -LiteralPath $report
-          Write-Output '::endgroup::'
-          if ($rift86 -ne 0) { throw "Rift86 viewer trial exited with $rift86." }
+          Report-ViewerTrial 'Rift86' $rift86
+          if ($native -or $rift86) { throw "Native x86: $native; Rift86: $rift86." }
