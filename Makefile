@@ -14,9 +14,9 @@ pe_sources := src/pe32.c src/pe_imports.c src/pe_reloc.c
 pe_headers := src/pe32.h src/pe_bytes.h src/pe_imports.h src/pe_reloc.h \
               src/file_imports.h src/window_imports.h src/oleaut_imports.h
 runner_sources := src/run_pe.c $(pe_sources) src/file_bridge.c src/file_host.c \
-                  src/window_bridge.c src/window_host.c src/variant_bridge.c
+                  src/window_bridge.c src/window_host.c src/variant_bridge.c src/bstr_bridge.c
 runner_headers := $(pe_headers) src/file_bridge.h src/file_host.h src/window_bridge.h \
-                  src/window_host.h src/variant_bridge.h $(adapter_headers)
+                  src/window_host.h src/variant_bridge.h src/bstr_bridge.h $(adapter_headers)
 
 .PHONY: test test-native adapter adapter-arm runner runner-arm device-file-test windows-file-reference
 .PHONY: device-window-test windows-window-reference device-sevenzip-test
@@ -28,6 +28,7 @@ test: build/test_engine build/test_win86_adapter build/test_callbacks build/rift
 	$(PYTHON) -B tests/test_file_cli.py build/rift86-run
 	$(PYTHON) -B tests/test_window_cli.py build/rift86-run
 	$(PYTHON) -B tests/test_variant_cli.py build/rift86-run
+	$(PYTHON) -B tests/test_bstr_cli.py build/rift86-run
 
 adapter: $(adapter_library)
 

@@ -15,7 +15,8 @@ enum {
     MAX_SECTIONS = 96,
     SECTION_HEADER_SIZE = 40,
     MAX_IMAGE_SIZE = 64 * 1024 * 1024,
-    STACK_BYTES = 64 * 1024
+    STACK_BYTES = 64 * 1024,
+    MAX_HEAP_BYTES = 64 * 1024
 };
 
 typedef struct {
@@ -249,8 +250,12 @@ R86PeStatus r86_pe_load_ex(const uint8_t *file, size_t length, R86PeImage *out,
     if (status != R86_PE_OK)
         return status;
 
-    R86PeImage image = {.size = (size_t)layout.image_size + STACK_BYTES,
-                        .image_size = layout.image_size, .base = layout.base};
+    /* check_layout reserves the full stack below the guest API identifiers.
+     * A high preferred base can leave less room for the optional heap. */
+    uint32_t spare = R86_API_CREATE_FILE_W - layout.base - layout.image_size - STACK_BYTES;
+    uint32_t heap_size = spare < MAX_HEAP_BYTES ? spare & ~UINT32_C(3) : MAX_HEAP_BYTES;
+    R86PeImage image = {.size = (size_t)layout.image_size + heap_size + STACK_BYTES,
+                        .image_size = layout.image_size, .heap_size = heap_size, .base = layout.base};
     status = inspect_sections(&layout, length, &image);
     if (status != R86_PE_OK)
         return status;

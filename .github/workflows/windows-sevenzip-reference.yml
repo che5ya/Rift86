@@ -13,6 +13,7 @@ on:
       - 'tests/sevenzip_reference.ps1'
       - 'tests/sevenzip_test.cmd'
       - 'tests/test_pe_cli.py'
+      - 'tests/test_bstr_cli.py'
       - 'tests/test_variant_cli.py'
       - 'tests/test_file_cli.py'
       - 'tests/test_window_cli.py'
@@ -65,13 +66,15 @@ jobs:
           import sys
 
           sys.path.insert(0, "tests")
+          from test_bstr_cli import bstr_fixture
           from test_pe_cli import relocation_fixture, resource_fixture
           from test_variant_cli import variant_fixture
 
           trial = Path(sys.argv[1])
           for name, fixture, expected in (("resource", resource_fixture, 42),
                                           ("relocation", relocation_fixture, 43),
-                                          ("variant", variant_fixture, 44)):
+                                          ("variant", variant_fixture, 44),
+                                          ("bstr", bstr_fixture, 45)):
               guest = trial / f"{name}-control.exe"
               image = fixture()
               guest.write_bytes(image)
@@ -100,7 +103,8 @@ jobs:
           if ($rc -ne 0 -or $lines -cnotcontains 'PASS: resource control returned 42.' -or
               $lines -cnotcontains 'PASS: relocation control returned 43.' -or
               $lines -cnotcontains 'PASS: variant control returned 44.' -or
-              $lines -cnotcontains 'BLOCKED: unresolved import OLEAUT32.dll!#4 before guest entry.') {
+              $lines -cnotcontains 'PASS: bstr control returned 45.' -or
+              $lines -cnotcontains 'BLOCKED: unresolved import OLEAUT32.dll!#2 before guest entry.') {
             throw 'The Windows x64 runner or the test batch diverged from the expected startup result.'
           }
           exit 0

@@ -12,7 +12,7 @@ exit /b %rc%
 
 :compile
 "%CC%" --target=x86_64-pc-windows-msvc /nologo /std:c11 /O2 /MT /LD /DRIFT86_BUILD_DLL ..\src\win86_adapter.c ..\src\rift86.c ..\src\rift86_decode.c /link /OUT:x86_emu.dll /IMPLIB:x86_emu.lib || exit /b 1
-"%CC%" --target=x86_64-pc-windows-msvc /nologo /std:c11 /O2 /MT ..\src\run_pe.c ..\src\pe32.c ..\src\pe_imports.c ..\src\pe_reloc.c ..\src\file_bridge.c ..\src\file_host.c ..\src\window_bridge.c ..\src\window_host.c ..\src\variant_bridge.c x86_emu.lib user32.lib /link /OUT:rift86-run.exe || exit /b 1
+"%CC%" --target=x86_64-pc-windows-msvc /nologo /std:c11 /O2 /MT ..\src\run_pe.c ..\src\pe32.c ..\src\pe_imports.c ..\src\pe_reloc.c ..\src\file_bridge.c ..\src\file_host.c ..\src\window_bridge.c ..\src\window_host.c ..\src\variant_bridge.c ..\src\bstr_bridge.c x86_emu.lib user32.lib /link /OUT:rift86-run.exe || exit /b 1
 for %%f in (rift86-run.exe x86_emu.dll) do (
   dumpbin /headers %%f | findstr /c:"machine (x64)" || exit /b 1
   dumpbin /dependents %%f || exit /b 1

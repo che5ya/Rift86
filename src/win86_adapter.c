@@ -36,21 +36,21 @@ BOOL R86_CDECL EmuInitialize(void)
 }
 
 int r86_win86_bind_section(uint32_t base, uint8_t *bytes, size_t size,
-                           size_t image_size, R86CodeRange code)
+                           size_t stack_rva, R86CodeRange code)
 {
-    if (thread.running || !bytes || !image_size || image_size > size || size > UINT32_MAX - base)
+    if (thread.running || !bytes || !stack_rva || stack_rva > size || size > UINT32_MAX - base)
         return 0;
-    if (code.size == 0 || code.rva >= image_size || code.size > image_size - code.rva)
+    if (code.size == 0 || code.rva >= stack_rva || code.size > stack_rva - code.rva)
         return 0;
 
     uint32_t top = (base + (uint32_t)size) & ~UINT32_C(3);
-    uint32_t image_end = base + (uint32_t)image_size;
-    if (top < image_end || top - image_end < (1 + R86_MAX_ARGS) * sizeof(DWORD))
+    uint32_t stack_min = base + (uint32_t)stack_rva;
+    if (top < stack_min || top - stack_min < (1 + R86_MAX_ARGS) * sizeof(DWORD))
         return 0;
 
     thread = (Win86Thread){
         .ram = {.bytes = bytes, .size = size, .base = base, .code_size = code.rva + code.size},
-        .binding = {.code_rva = code.rva, .stack_min = image_end, .protect_code = true},
+        .binding = {.code_rva = code.rva, .stack_min = stack_min, .protect_code = true},
         .stack_top = top,
         .last.result.status = R86_INVALID_ARGUMENT
     };

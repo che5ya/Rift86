@@ -24,8 +24,9 @@ typedef enum {
 
 typedef struct {
     uint8_t *bytes;
-    size_t size;          /* Mapped image and private interpreter stack. */
+    size_t size;          /* Image, guest heap and private interpreter stack. */
     uint32_t image_size;
+    uint32_t heap_size;   /* Bytes starting at image_size; stack follows. */
     uint32_t base;        /* Preferred guest image base. */
     uint32_t entry;       /* Absolute guest entry address. */
     uint32_t code_rva;    /* Executable section containing entry. */
