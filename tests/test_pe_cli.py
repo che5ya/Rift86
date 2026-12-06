@@ -19,6 +19,7 @@ TEXT_RAW, DATA_RAW = 0x200, 0x400
 ENTRY_OFFSET = 16
 RESOURCE_DIR = OPTIONAL + 96 + 2 * 8
 RESOURCE_OFFSET = 0x20
+CERTIFICATE_DIR = OPTIONAL + 96 + 4 * 8
 RELOC_DIR = OPTIONAL + 96 + 5 * 8
 RELOC_RVA, RELOC_RAW = 0x3000, 0x600
 
@@ -164,6 +165,27 @@ class PeCliTests(unittest.TestCase):
                 data = fixture()
                 struct.pack_into(fmt, data, offset, *values)
                 self.assert_rejected(data, "PE32 load:")
+
+    def test_certificate_table_is_file_backed_metadata(self):
+        data = fixture()
+        start = len(data)
+        record = struct.pack("<IHH", 11, 0x200, 2) + b"abc" + bytes(5)
+        data.extend(record + record)
+        struct.pack_into("<II", data, CERTIFICATE_DIR, start, len(record) * 2)
+        run = self.run_file(data)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(run.stdout, "42\n")
+        for offset, value in [
+            (CERTIFICATE_DIR, DATA_RAW),
+            (CERTIFICATE_DIR, start + 1),
+            (CERTIFICATE_DIR + 4, 40),
+            (start, 4),
+            (start + len(record), 0xffffffff),
+        ]:
+            with self.subTest(offset=offset, value=value):
+                invalid = bytearray(data)
+                struct.pack_into("<I", invalid, offset, value)
+                self.assert_rejected(invalid, "PE32 load: invalid PE certificate table")
 
     def test_reads_mapped_resource(self):
         for marker in (42, 0x40506070):

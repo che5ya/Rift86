@@ -21,7 +21,8 @@ typedef enum {
     R86_PE_RELOCATION,
     R86_PE_RELOCATION_TYPE,
     R86_PE_LOAD_CONFIG,
-    R86_PE_COOKIE_FAILURE
+    R86_PE_COOKIE_FAILURE,
+    R86_PE_CERTIFICATE
 } R86PeStatus;
 
 typedef struct {

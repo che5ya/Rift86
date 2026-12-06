@@ -185,7 +185,35 @@ static int valid_resource(const uint8_t *root, size_t size)
     return entries <= (size - 16) / 8;
 }
 
-static R86PeStatus read_directories(const uint8_t *file, Layout *layout, R86PeImportError *error)
+/* PE/COFF Certificate Table offsets are absolute file positions. These
+ * records are metadata outside the mapped sections. Check their layout. */
+static int valid_certificates(const uint8_t *file, size_t length, const Layout *layout,
+                              R86PeRange file_range)
+{
+    uint32_t offset = file_range.rva;
+    uint32_t remaining = file_range.size;
+    if (offset < layout->headers || offset % 8 || remaining < 8 || remaining % 8 ||
+        !fits(length, offset, remaining))
+        return 0;
+
+    for (unsigned i = 0; i < layout->sections; ++i) {
+        Section s = section_at(layout, i);
+        if (overlap(offset, remaining, s.file_offset, s.raw_size)) return 0;
+    }
+    const uint8_t *record = file + offset;
+    while (remaining) {
+        uint32_t size = pe_u32(record);
+        if (size < 8 || size > remaining) return 0;
+        /* remaining is eight-byte aligned, so the rounded size still fits. */
+        uint32_t padded = ((size - 1) | UINT32_C(7)) + 1;
+        record += padded;
+        remaining -= padded;
+    }
+    return 1;
+}
+
+static R86PeStatus read_directories(const uint8_t *file, size_t length, Layout *layout,
+                                    R86PeImportError *error)
 {
     for (uint32_t i = 0; i < layout->directory_count; ++i) {
         const uint8_t *dir = layout->directory_table + 8 * i;
@@ -203,6 +231,9 @@ static R86PeStatus read_directories(const uint8_t *file, Layout *layout, R86PeIm
             if (!valid_resource(directory_bytes(file, layout, range), range.size))
                 return R86_PE_RESOURCE;
             layout->dirs.resources = range;
+            continue;
+        case 4:
+            if (!valid_certificates(file, length, layout, range)) return R86_PE_CERTIFICATE;
             continue;
         case 5: {
             const uint8_t *bytes = directory_bytes(file, layout, range);
@@ -279,7 +310,7 @@ static R86PeStatus load(const uint8_t *file, size_t length, R86PeImage *out,
     status = inspect_sections(&layout, length, &image);
     if (status != R86_PE_OK)
         return status;
-    status = read_directories(file, &layout, error);
+    status = read_directories(file, length, &layout, error);
     if (status != R86_PE_OK)
         return status;
     image.entry = layout.base + layout.entry_rva;
@@ -321,6 +352,7 @@ const char *r86_pe_message(R86PeStatus status)
     case R86_PE_TARGET:    return "expected a Windows i386 PE32 executable";
     case R86_PE_DIRECTORY: return "unsupported nonempty PE data directory";
     case R86_PE_RESOURCE:  return "invalid PE resource directory";
+    case R86_PE_CERTIFICATE: return "invalid PE certificate table";
     case R86_PE_RELOCATION: return "invalid PE base relocation directory";
     case R86_PE_RELOCATION_TYPE: return "unsupported i386 base relocation type";
     case R86_PE_LOAD_CONFIG: return "invalid or unsupported PE load configuration";
