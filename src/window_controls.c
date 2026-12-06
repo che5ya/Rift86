@@ -107,7 +107,9 @@ static int insert_band(R86Window *w, const uint32_t *a, uint32_t *value)
         return 1;
 #ifdef _WIN32
     REBARBANDINFOW info = {0};
-    info.cbSize = sizeof info;
+    /* This bridge sends the original band fields. The v3 size is also
+     * accepted by the system COMCTL32 version used without a v6 manifest. */
+    info.cbSize = offsetof(REBARBANDINFOW, wID) + sizeof info.wID;
     info.fMask = mask;
     info.fStyle = pe_u32(data + 8);
     info.hwndChild = child ? child->host.window : NULL;
