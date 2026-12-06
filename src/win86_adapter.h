@@ -26,12 +26,12 @@ typedef struct {
     uint32_t size;
 } R86CodeRange;
 
-/* As above, with all guest instruction fetches confined to the nonempty
- * image interval [code.rva, code.rva + code.size). Stack bounds still use
- * the full image size. r86_win86_bind permits the entire image as code.
+/* Fetch instructions only in [code.rva, code.rva + code.size). The stack
+ * starts at stack_rva; the preceding bytes may include a nonexecutable heap
+ * after the PE image. r86_win86_bind permits the entire image as code.
  */
 EMU_EXPORT int r86_win86_bind_section(uint32_t base, uint8_t *bytes, size_t size,
-                                      size_t image_size, R86CodeRange code);
+                                      size_t stack_rva, R86CodeRange code);
 /* Install the import dispatcher on this thread after binding. A successful
  * rebind or an unbind clears it. A NULL handler disables imports. */
 EMU_EXPORT void r86_win86_set_imports(R86ImportHandler handler, void *context);

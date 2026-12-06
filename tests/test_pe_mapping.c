@@ -33,7 +33,9 @@ int main(int argc, char **argv)
     CHECK(r86_pe_load(file, sizeof file, &image) == R86_PE_OK);
     CHECK(image.base == 0x400000 && image.entry == 0x401010);
     CHECK(image.code_rva == 0x1000 && image.code_size == 22);
-    CHECK(image.image_size == 0x3000 && image.size > image.image_size);
+    CHECK(image.image_size == 0x3000 && image.heap_size == 64 * 1024);
+    CHECK(image.size - image.image_size - image.heap_size == 64 * 1024);
+    CHECK(zero_range(image.bytes, image.image_size, image.size));
     CHECK(memcmp(image.bytes, file, 0x200) == 0);                  /* Headers */
     CHECK(zero_range(image.bytes, 0x200, 0x1000));                 /* Gap */
     CHECK(memcmp(image.bytes + 0x1000, file + 0x200, 22) == 0);    /* .text */

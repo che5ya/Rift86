@@ -82,6 +82,9 @@ static bool data_step(const Machine *m, R86Cpu *cpu, const Instruction *ins,
     case LOAD_ABSOLUTE:
         *address = little_u32(ins->bytes + 1);
         return read_dword(m->ram, *address, &cpu->eax);
+    case LOAD_INDIRECT:
+        *address = ins->length == 2 ? cpu->eax : add_disp8(cpu->eax, ins->bytes[2]);
+        return read_dword(m->ram, *address, &cpu->eax);
     case MOV_STACK:
     case ADD_STACK:
         *address = add_disp8(cpu->esp, ins->bytes[3]);

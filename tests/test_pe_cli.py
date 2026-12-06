@@ -120,6 +120,19 @@ class PeCliTests(unittest.TestCase):
         run = self.run_file(fixture(), program=mapping_helper)
         self.assertEqual(run.returncode, 0, run.stderr)
 
+    def test_high_preferred_base_preserves_stack_when_no_heap_fits(self):
+        data = fixture()
+        # With low alignment, section virtual and file offsets must agree.
+        struct.pack_into("<III", data, OPTIONAL + 28, 0xfffe0000, 16, 16)
+        struct.pack_into("<I", data, OPTIONAL + 16, TEXT_RAW + ENTRY_OFFSET)
+        struct.pack_into("<I", data, SECTIONS + 12, TEXT_RAW)
+        struct.pack_into("<I", data, SECTIONS + 40 + 12, DATA_RAW)
+        # Image and the original 64 KiB stack end at the first import token.
+        struct.pack_into("<I", data, OPTIONAL + 56, 0xfff0)
+        run = self.run_file(data)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(run.stdout, "42\n")
+
     def test_entry_at_its_declared_rva(self):
         for value in (42, 0, 0xffffffff):
             with self.subTest(value=value):

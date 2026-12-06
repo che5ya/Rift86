@@ -1,3 +1,4 @@
+#include "bstr_bridge.h"
 #include "file_bridge.h"
 #include "oleaut_imports.h"
 #include "pe32.h"
@@ -64,6 +65,7 @@ static const char *execution_error(R86Status status)
 }
 
 typedef struct {
+    R86BstrBridge bstr;
     R86FileBridge files;
     R86WindowBridge window;
     R86VariantBridge variant;
@@ -73,6 +75,8 @@ static int dispatch(void *context, uint32_t target, uint32_t args_va,
                     uint32_t *argc, uint32_t *value)
 {
     RunnerImports *imports = context;
+    if (target == R86_API_SYS_ALLOC_STRING_LEN)
+        return r86_sys_alloc_string_len(&imports->bstr, args_va, argc, value);
     if (target == R86_API_VARIANT_COPY)
         return r86_variant_copy(&imports->variant, args_va, argc, value);
     int handled = r86_file_dispatch(&imports->files, target, args_va, argc, value);
@@ -107,12 +111,13 @@ static int report_result(R86Result result, uint32_t value, const R86VariantBridg
 static int run_entry(const R86PeImage *image)
 {
     R86CodeRange code = {.rva = image->code_rva, .size = image->code_size};
+    size_t stack_rva = image->image_size + image->heap_size;
     if (!EmuInitialize() ||
-        !r86_win86_bind_section(image->base, image->bytes, image->size, image->image_size, code)) {
-        fputs("Cannot bind PE32 guest image and stack\n", stderr);
+        !r86_win86_bind_section(image->base, image->bytes, image->size, stack_rva, code)) {
+        fputs("Cannot bind PE32 guest image, heap and stack\n", stderr);
         return EXIT_FAILURE;
     }
-    RunnerImports imports = {.variant = {.image = image}};
+    RunnerImports imports = {.bstr = {.image = image}, .variant = {.image = image}};
     r86_file_bridge_init(&imports.files, image->bytes, image->size, image->base);
     imports.files.code_rva = image->code_rva;
     imports.files.code_size = image->code_size;

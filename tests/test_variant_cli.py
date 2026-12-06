@@ -21,7 +21,8 @@ def scalar(tag, value=0):
     return struct.pack("<4HI4x", tag, 0, 0, 0, value)
 
 
-def _image(code, source, dest, *, dll="OLEAUT32.dll", symbol=10):
+def oleaut_fixture(code, source, dest, *, dll="OLEAUT32.dll", symbol=10):
+    """Build an i386 guest with one OLEAUT import and two 16-byte data slots."""
     image = fixture(code)
     section = bytearray(0x200)
     struct.pack_into("<IIIII", section, 0, DATA_RVA + LOOKUP_TABLE, 0, 0,
@@ -60,7 +61,7 @@ def variant_fixture():
     code = _call() + guard(S_OK, 1)
     code += _check_dword(DEST, VT_I4, 2) + _check_dword(DEST + 8, VALUE, 3)
     code += _check_dword(SOURCE, VT_I4, 4) + _check_dword(SOURCE + 8, VALUE, 5)
-    return _image(code + return_value(SUCCESS), scalar(VT_I4, VALUE), scalar(VT_EMPTY))
+    return oleaut_fixture(code + return_value(SUCCESS), scalar(VT_I4, VALUE), scalar(VT_EMPTY))
 
 
 class VariantTests(unittest.TestCase):
@@ -86,27 +87,27 @@ class VariantTests(unittest.TestCase):
                 code = _call() + guard(S_OK, 1) + _check_dword(DEST, tag, 2)
                 if tag == VT_I4:
                     code += _check_dword(DEST + 8, value, 3)
-                image = _image(code + return_value(SUCCESS), scalar(tag, value),
+                image = oleaut_fixture(code + return_value(SUCCESS), scalar(tag, value),
                                scalar(VT_I4, VALUE), symbol="VariantCopy")
                 self.assert_pass(image)
 
     def test_self_copy(self):
         code = _call(src=va(DEST)) + guard(S_OK, 1)
         code += _check_dword(DEST, VT_I4, 2) + _check_dword(DEST + 8, VALUE, 3)
-        self.assert_pass(_image(code + return_value(SUCCESS), scalar(VT_EMPTY), scalar(VT_I4, VALUE)))
+        self.assert_pass(oleaut_fixture(code + return_value(SUCCESS), scalar(VT_EMPTY), scalar(VT_I4, VALUE)))
 
     def test_illegal_vartype(self):
         for src, dst in [(VT_ILLEGAL, VT_I4), (VT_I4, VT_ILLEGAL)]:
             with self.subTest(src=src, dst=dst):
                 code = _call() + guard(DISP_E_BADVARTYPE, 1)
                 code += _check_dword(DEST, dst, 2) + _check_dword(DEST + 8, 17, 3)
-                self.assert_pass(_image(code + return_value(SUCCESS), scalar(src, 9), scalar(dst, 17)))
+                self.assert_pass(oleaut_fixture(code + return_value(SUCCESS), scalar(src, 9), scalar(dst, 17)))
 
     def test_unsupported_variant(self):
         # VT_I2 is valid Automation, outside the scalar pair Rift86 supports.
         for src, dst, operand in [(2, VT_I4, "source"), (VT_I4, 2, "destination")]:
             with self.subTest(operand=operand):
-                run = self.invoke(_image(_call() + b"\xc3", scalar(src, 9), scalar(dst, 17)))
+                run = self.invoke(oleaut_fixture(_call() + b"\xc3", scalar(src, 9), scalar(dst, 17)))
                 self.assertGreater(run.returncode, 0)
                 self.assertIn("variantcopy", run.stderr.lower())
                 self.assertIn(operand, run.stderr.lower())
@@ -119,7 +120,7 @@ class VariantTests(unittest.TestCase):
             ("OLEAUT32.dll", "#10", "OLEAUT32.dll!#10"),  # Literal name, not an ordinal thunk.
         ]:
             with self.subTest(dll=dll, symbol=symbol):
-                image = _image(_call() + b"\xc3", scalar(VT_I4, VALUE), scalar(VT_EMPTY),
+                image = oleaut_fixture(_call() + b"\xc3", scalar(VT_I4, VALUE), scalar(VT_EMPTY),
                                dll=dll, symbol=symbol)
                 run = self.invoke(image)
                 self.assertGreater(run.returncode, 0)
@@ -128,7 +129,7 @@ class VariantTests(unittest.TestCase):
 
     def test_code_cannot_be_destination(self):
         address = 0x400000 + TEXT_RVA + 8
-        run = self.invoke(_image(_call(dst=address) + b"\xc3", scalar(VT_I4, VALUE), scalar(VT_EMPTY)))
+        run = self.invoke(oleaut_fixture(_call(dst=address) + b"\xc3", scalar(VT_I4, VALUE), scalar(VT_EMPTY)))
         self.assertGreater(run.returncode, 0)
         self.assertIn("guest memory fault", run.stderr.lower())
         self.assertIn(f"0x{address:08x}", run.stderr.lower())
@@ -137,7 +138,7 @@ class VariantTests(unittest.TestCase):
         outside = 0x500000
         for src, dst in [(outside, va(DEST)), (va(SOURCE), outside)]:
             with self.subTest(src=src, dst=dst):
-                run = self.invoke(_image(_call(src, dst) + b"\xc3", scalar(VT_I4, VALUE), scalar(VT_EMPTY)))
+                run = self.invoke(oleaut_fixture(_call(src, dst) + b"\xc3", scalar(VT_I4, VALUE), scalar(VT_EMPTY)))
                 self.assertGreater(run.returncode, 0)
                 self.assertIn("guest memory fault", run.stderr.lower())
                 self.assertIn("0x00500000", run.stderr.lower())

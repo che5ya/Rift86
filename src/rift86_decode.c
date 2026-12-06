@@ -32,9 +32,27 @@ static Operation finish(GuestMemory code, Instruction *instruction,
     return operation;
 }
 
-/* Intel SDM Vol. 2, Ch. 2, ModR/M and SIB tables. 44 24 selects
- * EAX and [ESP + signed disp8]. FF /2 with ModR/M 15 uses [disp32].
- */
+/* Intel SDM Vol. 2, Ch. 2, ModR/M and SIB tables. The MOV forms 00 and
+ * 40 use [EAX] and [EAX + signed disp8]. For MOV and ADD, 44 24 uses ESP. */
+static Operation decode_memory_operand(GuestMemory code, Instruction *ins)
+{
+    if (!fetch_byte(code, ins))
+        return INVALID;
+    bool mov = ins->bytes[0] == 0x8b;
+    uint8_t modrm = ins->bytes[1];
+    if (mov && modrm == 0x00)
+        return LOAD_INDIRECT;
+    if (mov && modrm == 0x40)
+        return finish(code, ins, 3, LOAD_INDIRECT);
+    if (modrm != 0x44) {
+        ins->status = R86_UNSUPPORTED;
+        return INVALID;
+    }
+    if (!match_byte(code, ins, 0x24))
+        return INVALID;
+    return finish(code, ins, 4, mov ? MOV_STACK : ADD_STACK);
+}
+
 Operation r86_decode(GuestMemory code, Instruction *instruction)
 {
     if (!fetch_byte(code, instruction))
@@ -57,9 +75,7 @@ Operation r86_decode(GuestMemory code, Instruction *instruction)
         return finish(code, instruction, 6, IMPORT_CALL);
     case 0x8b:
     case 0x03:
-        if (!match_byte(code, instruction, 0x44) || !match_byte(code, instruction, 0x24))
-            return INVALID;
-        return finish(code, instruction, 4, instruction->bytes[0] == 0x8b ? MOV_STACK : ADD_STACK);
+        return decode_memory_operand(code, instruction);
     default:
         instruction->status = R86_UNSUPPORTED;
         return INVALID;

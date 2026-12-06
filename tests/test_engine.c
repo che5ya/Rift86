@@ -83,6 +83,26 @@ static void check_bad_stack(void)
     CHECK(cpu.eip == 8 && cpu.esp == MEMORY_SIZE - 3);
 }
 
+static void check_indirect_move(void)
+{
+    /* MOV EAX,[EAX-4]; MOV EAX,[EAX]; MOV EAX,[EAX+1]. */
+    uint8_t memory[24] = {0x8b,0x40,0xfc, 0x8b,0x00, 0x8b,0x40,0x01};
+    store32(memory + 8, 13);
+    store32(memory + 13, 23);
+    R86Cpu cpu = {.eax = 12, .esp = STACK, .eflags = 0x8d7};
+    R86Result r = r86_run(&cpu, memory, sizeof memory, RETURN_ADDRESS, 2);
+    CHECK(r.status == R86_STEP_LIMIT && cpu.eip == 5 && cpu.eax == 23);
+    CHECK(cpu.eflags == 0x8d7 && cpu.esp == STACK);
+
+    r = r86_run(&cpu, memory, sizeof memory, RETURN_ADDRESS, 1);
+    CHECK(r.status == R86_MEMORY_FAULT && r.access_address == 24);
+    CHECK(cpu.eip == 5 && cpu.eax == 23 && cpu.eflags == 0x8d7);
+
+    cpu.eip = 0;
+    r = r86_run(&cpu, memory, 2, RETURN_ADDRESS, 1);
+    CHECK(r.status == R86_TRUNCATED && r.byte_count == 2 && cpu.eax == 23);
+}
+
 static void check_step_limit(void)
 {
     uint8_t memory[MEMORY_SIZE] = {0};
@@ -214,6 +234,7 @@ int main(void)
     check_bad_instruction();
     check_short_instruction();
     check_immediate_move();
+    check_indirect_move();
     check_bad_stack();
     check_step_limit();
     check_comparison_and_branch();
@@ -222,6 +243,6 @@ int main(void)
     check_call_arity();
     check_frame_rejection();
     check_internal_return();
-    printf("PASS: %zu addition cases, 8 instruction/return scenarios and 3 host call scenarios\n", count);
+    printf("PASS: %zu addition cases, 9 instruction/return scenarios and 3 host call scenarios\n", count);
     return 0;
 }
