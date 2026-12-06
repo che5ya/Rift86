@@ -58,6 +58,10 @@ static void check_path(const char *path)
 
 static void folder_tests(void)
 {
+    r86_put_u32(bytes + DEST - BASE, 152); /* NOTIFYICONDATAW version 1 size. */
+    assert(!call("Shell_NotifyIconW", 2, (uint32_t[]){2,DEST}, 1));
+    assert(call("Shell_NotifyIconW", 2, (uint32_t[]){2,BASE+sizeof bytes-4}, -1) ==
+           BASE+sizeof bytes-4);
     /* Changing the guest cwd does not change the guest user's profile root. */
     bridge.current_dir[0] = 'x';
     assert(folder(0x28) == 0); check_path("R:\\");

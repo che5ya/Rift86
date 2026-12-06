@@ -84,7 +84,7 @@ static int display_name(R86PlatformBridge *b, const uint8_t *args, uint32_t *val
 int r86_folder_supported(const char *name)
 {
     return !strcmp(name, "SHGetFolderPathW") || !strcmp(name, "SHGetSpecialFolderPathW") ||
-           !strcmp(name, "SHGetFileInfoW");
+           !strcmp(name, "SHGetFileInfoW") || !strcmp(name, "Shell_NotifyIconW");
 }
 
 static int finish(R86PlatformBridge *b, int special, uint32_t err, uint32_t *value)
@@ -94,15 +94,32 @@ static int finish(R86PlatformBridge *b, int special, uint32_t err, uint32_t *val
     return 1;
 }
 
+static int remove_notification(R86Process *p, const uint8_t *args, uint32_t *value)
+{
+    if (pe_u32(args) != 2) return 0; /* NIM_DELETE */
+    uint32_t address = pe_u32(args + 4);
+    const uint8_t *data = r86_process_span(p, address, 12, 0);
+    if (!data) { *value = address; return -1; }
+    uint32_t size = pe_u32(data);
+    if (size >= 12 && size <= 1024 && !r86_process_span(p, address, size, 0)) {
+        *value = address;
+        return -1;
+    }
+    *value = 0; /* No icon is registered on the host on the guest's behalf. */
+    return 1;
+}
+
 int r86_folder_dispatch(R86PlatformBridge *b, const char *name, uint32_t args_va,
                         uint32_t *argc, uint32_t *value)
 {
     if (!r86_folder_supported(name)) return 0;
     int special = !strcmp(name, "SHGetSpecialFolderPathW");
-    unsigned words = special ? 4 : 5;
+    int notify = !strcmp(name, "Shell_NotifyIconW");
+    unsigned words = notify ? 2u : special ? 4u : 5u;
     const uint8_t *args = r86_process_span(b->process, args_va, 4 * words, 0);
     if (*argc < words || !args) { *value = args_va; return -1; }
     *argc = words;
+    if (notify) return remove_notification(b->process, args, value);
     if (!strcmp(name, "SHGetFileInfoW")) return display_name(b, args, value);
     uint32_t out_va = pe_u32(args + (special ? 4 : 16));
     uint32_t csidl = pe_u32(args + (special ? 8 : 4));
