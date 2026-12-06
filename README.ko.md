@@ -85,13 +85,15 @@ Surface RT(Windows RT 8.1 ARM, 빌드 6.3.9600)에서 clang 23.1.3으로 빌드�
 
 브리지는 `OLEAUT32.dll!#4`를 `SysAllocStringLen`으로 연결하며 이름으로도 찾습니다. 요청한 개수만큼 UTF-16 코드 단위를 게스트 메모리에 복사하므로 중간의 NUL도 보존합니다. BSTR은 4바이트 길이 필드 바로 다음 주소를 가리킵니다. 길이는 바이트 단위이며 끝에 NUL이 붙습니다. 로더는 이미지와 스택 사이에 문자열용으로 최대 64 KiB를 확보하고 이미지를 해제할 때 함께 반환합니다. 커밋 `ab32de8`의 Linux 및 Windows Server 2022 x64(10.0.20348.5870) 실행기는 네 대조 프로그램에서 차례로 `42`, `43`, `44`, `45`를 출력했고 모두 표준 오류 없이 코드 `0`으로 종료했습니다. Windows에서 i386 대조 프로그램을 직접 실행하면 출력 없이 각각 종료 코드 `42`, `43`, `44`, `45`를 반환했습니다. 두 실행기에서 같은 7-Zip은 게스트 진입 전 `PE32 load: unresolved PE import: OLEAUT32.dll!#2`(`SysAllocString`)에서 멈췄습니다. 종료 코드는 `1`이었고 표준 출력은 비어 있었습니다. [BSTR 대조 프로그램](tests/test_bstr_cli.py) · [Windows 대조 결과](https://github.com/che5ya/Rift86/actions/runs/47612619943)
 
+Surface RT(Windows RT 8.1 ARM, 빌드 6.3.9600)에서 `ab32de8` 실행기는 같은 네 대조 프로그램에서 차례로 `42`, `43`, `44`, `45`를 출력했고 모두 표준 오류 없이 코드 `0`으로 종료했습니다. BSTR 대조 프로그램은 `한`, U+0000, `글`을 복사한 뒤 원본을 바꿔도 복사본의 길이(6바이트), 내용, 끝의 NUL이 유지되는지 확인했습니다. 7-Zip 25.01을 불러올 때 실행기는 게스트 진입 전 `OLEAUT32.dll!#2`(`SysAllocString`)에서 멈췄고 표준 출력 없이 코드 `1`로 종료했습니다. 실기에서 압축과 해제는 미시험입니다.
+
 기동 시험을 재현하려면 아카이브 최상위의 `7za.exe`와 `License.txt`를 `SEVENZIP_DIR`에 풀고 같은 버전의 소스 아카이브를 받습니다. 패키지에는 게스트와 해당 소스 아카이브, 라이선스 고지가 포함됩니다. [7-Zip 공식 릴리스](https://github.com/ip7z/7zip/releases/tag/25.01)
 
 ```sh
 make device-sevenzip-test SEVENZIP_DIR=/path/to/extra SEVENZIP_SOURCE=/path/to/7z2501-src.tar.xz ARM_CC=/path/to/armv7-w64-mingw32-clang
 ```
 
-Surface RT에서 `build/Rift86-SurfaceRT-7zip-startup.zip`을 풀고 `run-test.cmd`를 실행한 뒤 최상위의 `result.txt`를 회수합니다. 스크립트는 리소스, 재배치, VariantCopy, BSTR 대조 프로그램에서 각각 `42`, `43`, `44`, `45`가 출력되는지 확인합니다. 네 시험이 모두 통과하면 7-Zip의 기동 진단을 확인합니다. 새 패키지의 Surface RT 실기 시험은 아직 남아 있습니다. 네이티브 x86 Windows에서 압축과 해제 결과를 대조하려면 Rift86 저장소에서 PowerShell을 열고 같은 게스트의 경로를 지정해 실행합니다.
+Surface RT에서 `build/Rift86-SurfaceRT-7zip-startup.zip`을 풀고 `run-test.cmd`를 실행한 뒤 최상위의 `result.txt`를 회수합니다. 스크립트는 리소스, 재배치, VariantCopy, BSTR 대조 프로그램에서 각각 `42`, `43`, `44`, `45`가 출력되는지 확인합니다. 네 시험이 모두 통과하면 7-Zip의 기동 진단을 확인합니다. 네이티브 x86 Windows에서 압축과 해제 결과를 대조하려면 Rift86 저장소에서 PowerShell을 열고 같은 게스트의 경로를 지정해 실행합니다.
 
 ```powershell
 ./tests/sevenzip_reference.ps1 -SevenZipPath ./7za.exe -ExpectedSha256 26817725650583d99ca3e617a618dd75c0f71bd316b5761780b7361f5f824cad
