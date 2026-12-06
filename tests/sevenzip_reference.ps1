@@ -40,8 +40,7 @@ $inputs[$nested] = [byte[]](0..255)
 
 $temp = Join-Path ([IO.Path]::GetTempPath()) ("rift86-7za-" + [guid]::NewGuid())
 $source = Join-Path $temp 'input'
-$output = Join-Path $temp 'restored'
-$archive = Join-Path $temp 'corpus.7z'
+$output = Join-Path $source 'restored'
 $null = New-Item -ItemType Directory -Path $temp
 try {
     $null = [IO.Directory]::CreateDirectory((Join-Path $source 'nested'))
@@ -55,16 +54,23 @@ try {
 
     Push-Location -LiteralPath $source
     try {
-        & $exe a -t7z -y -bd $archive '*'
+        $info = @(& $exe i)
+        if ($LASTEXITCODE -ne 0 -or -not ($info -match '25\.01') -or $info -notcontains 'Formats:') {
+            throw '7za i did not report the expected format information.'
+        }
+        & $exe a -t7z -y -bd -mmt=1 -mx=1 corpus.7z $korean nested
         $addExit = $LASTEXITCODE
+        Write-Host "Archive exit=$addExit"
+        if ($addExit -ne 0) { throw "7za a failed with exit $addExit" }
+        & $exe l -slt -sccUTF-8 corpus.7z
+        if ($LASTEXITCODE -ne 0) { throw "7za l failed with exit $LASTEXITCODE" }
+        & $exe t -bd corpus.7z
+        if ($LASTEXITCODE -ne 0) { throw "7za t failed with exit $LASTEXITCODE" }
+        & $exe x -y -bd -orestored corpus.7z
+        $extractExit = $LASTEXITCODE
     } finally {
         Pop-Location
     }
-    Write-Host "Archive exit=$addExit"
-    if ($addExit -ne 0) { throw "7za a failed with exit $addExit" }
-
-    & $exe x -y -bd "-o$output" $archive
-    $extractExit = $LASTEXITCODE
     Write-Host "Extract exit=$extractExit"
     if ($extractExit -ne 0) { throw "7za x failed with exit $extractExit" }
 

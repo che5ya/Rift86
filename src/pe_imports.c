@@ -4,6 +4,7 @@
  * never process addresses. See Microsoft PE Format, "Import Section". */
 #include "pe_imports.h"
 #include "file_imports.h"
+#include "import_catalog.h"
 #include "oleaut_imports.h"
 #include "window_imports.h"
 
@@ -25,6 +26,7 @@ typedef struct {
     uint8_t *image;
     R86PeImportError *error;
     unsigned thunks;
+    uint32_t crt_base;
     R86PeRange written[MAX_DESCRIPTORS];
     unsigned tables;
 } Imports;
@@ -93,26 +95,16 @@ static const ApiExport oleaut32[] = {
     {"SysAllocString", R86_API_SYS_ALLOC_STRING, 2},
     {"SysAllocStringLen", R86_API_SYS_ALLOC_STRING_LEN, 4},
     {"SysFreeString", R86_API_SYS_FREE_STRING, 6},
+    {"SysStringLen", R86_API_SYS_STRING_LEN, 7},
+    {"VariantClear", R86_API_VARIANT_CLEAR, 9},
     {"VariantCopy", R86_API_VARIANT_COPY, 10}, {NULL, 0, 0}
 };
 
-static int same_dll(const char *dll, const char *lowercase)
-{
-    while (*lowercase) {
-        int c = (unsigned char)*dll++;
-        if (c >= 'A' && c <= 'Z')
-            c += 'a' - 'A';
-        if (c != *lowercase++)
-            return 0;
-    }
-    return *dll == '\0';
-}
-
 static const ApiExport *dll_exports(const char *dll)
 {
-    if (same_dll(dll, "kernel32.dll")) return kernel32;
-    if (same_dll(dll, "user32.dll")) return user32;
-    if (same_dll(dll, "oleaut32.dll")) return oleaut32;
+    if (r86_same_dll(dll, "kernel32.dll")) return kernel32;
+    if (r86_same_dll(dll, "user32.dll")) return user32;
+    if (r86_same_dll(dll, "oleaut32.dll")) return oleaut32;
     return NULL;
 }
 
@@ -137,6 +129,10 @@ static R86PeStatus resolve(const Imports *imports, const char *dll, uint32_t loo
         name = import_name(at(imports, lookup), 2); /* Two-byte hint, then ASCII. */
         if (!name)
             return R86_PE_IMPORT;
+    }
+    if (imports->crt_base && name) {
+        *id = r86_process_import(dll, name, imports->crt_base);
+        if (*id) return R86_PE_OK;
     }
     const ApiExport *api = dll_exports(dll);
     for (; api && api->name; ++api) {
@@ -192,7 +188,8 @@ static R86PeStatus bind_thunks(Imports *imports, const uint8_t *desc)
         if (!thunk) {
             if (dword(iat.p + off) || !record_iat(imports, iat_rva, off + 4))
                 return R86_PE_IMPORT;
-            return dll_exports(dll) ? R86_PE_OK : unresolved(imports, dll, "");
+            if (dll_exports(dll) || (imports->crt_base && off)) return R86_PE_OK;
+            return unresolved(imports, dll, "");
         }
         if (++imports->thunks > MAX_THUNKS)
             return R86_PE_IMPORT;
@@ -206,11 +203,12 @@ static R86PeStatus bind_thunks(Imports *imports, const uint8_t *desc)
 }
 
 R86PeStatus r86_pe_bind_imports(const R86PeDirectories *dirs, const R86PeRegion *regions,
-                                unsigned count, uint8_t *image, R86PeImportError *error)
+                                unsigned count, R86PeImage *image, R86PeImportError *error)
 {
     if (!dirs->descriptors.size)
         return dirs->iat.size ? R86_PE_IMPORT : R86_PE_OK;
-    Imports imports = {.dirs = dirs, .regions = regions, .count = count, .image = image,
+    Imports imports = {.dirs = dirs, .regions = regions, .count = count, .image = image->bytes,
+                       .crt_base = image->process_size ? image->base + image->process_rva : 0,
                        .error = error};
     View desc = at(&imports, dirs->descriptors.rva);
     if (dirs->descriptors.size > desc.size || dirs->iat.size > at(&imports, dirs->iat.rva).size)
@@ -218,8 +216,10 @@ R86PeStatus r86_pe_bind_imports(const R86PeDirectories *dirs, const R86PeRegion 
     const uint8_t end[DESCRIPTOR_SIZE] = {0};
     for (uint32_t off = 0; dirs->descriptors.size - off >= DESCRIPTOR_SIZE; off += DESCRIPTOR_SIZE) {
         const uint8_t *entry = desc.p + off;
-        if (memcmp(entry, end, sizeof end) == 0)
+        if (memcmp(entry, end, sizeof end) == 0) {
+            image->import_count = imports.thunks;
             return R86_PE_OK;
+        }
         if (imports.tables == MAX_DESCRIPTORS)
             return R86_PE_IMPORT;
         R86PeStatus status = bind_thunks(&imports, entry);

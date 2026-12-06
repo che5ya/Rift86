@@ -45,7 +45,7 @@ int r86_host_close(uintptr_t handle)
 
 /* The bridge has already checked UTF-16 surrogate pairing. Each code unit
  * needs at most three UTF-8 bytes, or four bytes per surrogate pair. */
-static void encode_path(const uint16_t *name, char *out)
+void r86_host_encode_path(const uint16_t *name, char *out)
 {
     while (*name) {
         uint32_t c = *name++;
@@ -72,7 +72,7 @@ static void encode_path(const uint16_t *name, char *out)
 int r86_host_create(const uint16_t *name, uintptr_t *out)
 {
     char path[3 * R86_LEAF_UNITS + 1];
-    encode_path(name, path);
+    r86_host_encode_path(name, path);
     int fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
     if (fd < 0)
         return 0;

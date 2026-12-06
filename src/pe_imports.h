@@ -20,6 +20,6 @@ typedef struct {
 } R86PeRegion;
 
 R86PeStatus r86_pe_bind_imports(const R86PeDirectories *dirs, const R86PeRegion *regions,
-                                unsigned count, uint8_t *image, R86PeImportError *error);
+                                unsigned count, R86PeImage *image, R86PeImportError *error);
 
 #endif

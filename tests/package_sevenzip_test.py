@@ -8,10 +8,24 @@ import subprocess
 import tarfile
 from zipfile import ZIP_DEFLATED, ZipFile
 
+from test_automation_cli import automation_fixture
 from test_bstr_cli import bstr_fixture, sysalloc_fixture
 from test_pe_cli import relocation_fixture, resource_fixture
+from test_sevenzip_workflow import INPUTS
 from test_sysfree_cli import sysfree_fixture
 from test_variant_cli import variant_fixture
+
+
+# The same fixture generators feed the native Windows reference and the RT package.
+CONTROLS = (
+    ("resource", resource_fixture, 42, "RT_RCDATA"),
+    ("relocation", relocation_fixture, 43, "HIGHLOW"),
+    ("variant", variant_fixture, 44, "VariantCopy"),
+    ("bstr", bstr_fixture, 45, "SysAllocStringLen"),
+    ("sysalloc", sysalloc_fixture, 46, "SysAllocString"),
+    ("sysfree", sysfree_fixture, 47, "SysFreeString"),
+    ("automation", automation_fixture, 48, "SysStringLen, VariantCopy and VariantClear"),
+)
 
 
 def verified_bytes(path, expected):
@@ -56,39 +70,26 @@ def main():
     ).strip()
     compiler = subprocess.check_output([*args.device, "--version"], text=True).splitlines()[0]
     files = {name: (build / name).read_bytes() for name in ("rift86-run.exe", "x86_emu.dll")}
-    resource = bytes(resource_fixture())
-    relocation = bytes(relocation_fixture())
-    variant = bytes(variant_fixture())
-    bstr = bytes(bstr_fixture())
-    sysalloc = bytes(sysalloc_fixture())
-    sysfree = bytes(sysfree_fixture())
     info = [
         f"Rift86 {revision}",
         f"ARM32 compiler: {compiler}",
-        f"rift86-run.exe SHA-256: {hashlib.sha256(files['rift86-run.exe']).hexdigest()}",
-        f"x86_emu.dll SHA-256: {hashlib.sha256(files['x86_emu.dll']).hexdigest()}",
-        "Resource control: resource-control.exe (i386, RT_RCDATA marker 42)",
-        f"Resource control SHA-256: {hashlib.sha256(resource).hexdigest()}",
-        "Relocation control: relocation-control.exe (i386, HIGHLOW target, marker 43)",
-        f"Relocation control SHA-256: {hashlib.sha256(relocation).hexdigest()}",
-        "Variant control: variant-control.exe (i386, OLEAUT32.dll!#10 VariantCopy, marker 44)",
-        f"Variant control SHA-256: {hashlib.sha256(variant).hexdigest()}",
-        "BSTR control: bstr-control.exe (i386, OLEAUT32.dll!#4 SysAllocStringLen, marker 45)",
-        f"BSTR control SHA-256: {hashlib.sha256(bstr).hexdigest()}",
-        "SysAllocString control: sysalloc-control.exe (i386, OLEAUT32.dll!#2 SysAllocString, marker 46)",
-        f"SysAllocString control SHA-256: {hashlib.sha256(sysalloc).hexdigest()}",
-        "SysFreeString control: sysfree-control.exe (i386, OLEAUT32.dll!#6 SysFreeString, marker 47)",
-        f"SysFreeString control SHA-256: {hashlib.sha256(sysfree).hexdigest()}",
         f"Guest: 7-Zip Extra {pins['version']} 7za.exe (i386)",
         f"Guest SHA-256: {pins['guest_sha256']}",
     ]
+    files["reference.7z"] = verified_bytes(tests / "fixtures" / "sevenzip-2501-reference.7z",
+                                           pins["reference_archive_sha256"])
+    info.append(f"Reference SHA-256: {pins['reference_archive_sha256']}")
+    for name, data in files.items():
+        info.append(f"{name} SHA-256: {hashlib.sha256(data).hexdigest()}")
+    for name, generator, expected, description in CONTROLS:
+        filename = f"{name}-control.exe"
+        data = bytes(generator())
+        files[filename] = data
+        info.append(f"Control: {filename} (i386, {description}, marker {expected})")
+        info.append(f"{filename} SHA-256: {hashlib.sha256(data).hexdigest()}")
+    for name, data in INPUTS.items():
+        files[f"corpus/{name}"] = data
     files.update({
-        "resource-control.exe": resource,
-        "relocation-control.exe": relocation,
-        "variant-control.exe": variant,
-        "bstr-control.exe": bstr,
-        "sysalloc-control.exe": sysalloc,
-        "sysfree-control.exe": sysfree,
         "7zip/7za.exe": guest,
         "7zip/License.txt": notice,
         "7zip/COPYING.txt": lgpl,
@@ -101,8 +102,8 @@ def main():
     })
     files["SHA256.txt"] = "".join(
         f"{hashlib.sha256(data).hexdigest()}  {name}\r\n" for name, data in files.items()
-    ).encode("ascii")
-    dest = build / "Rift86-SurfaceRT-7zip-startup.zip"
+    ).encode("utf-8")
+    dest = build / "Rift86-SurfaceRT-7zip-workflow.zip"
     with ZipFile(dest, "w", ZIP_DEFLATED) as archive:
         for name, data in files.items():
             archive.writestr(name, data)

@@ -1,0 +1,121 @@
+#include "process_kernel.h"
+#include "platform_internal.h"
+#include "pe_bytes.h"
+
+#include <string.h>
+
+enum { INITIALIZE, ENTER, LEAVE, DELETE_SECTION, INCREMENT, ALLOCATE, RELEASE };
+static const struct { const char *name; unsigned words; } exports[] = {
+    [INITIALIZE] = {"InitializeCriticalSection", 1},
+    [ENTER] = {"EnterCriticalSection", 1},
+    [LEAVE] = {"LeaveCriticalSection", 1},
+    [DELETE_SECTION] = {"DeleteCriticalSection", 1},
+    [INCREMENT] = {"InterlockedIncrement", 1},
+    [ALLOCATE] = {"VirtualAlloc", 4},
+    [RELEASE] = {"VirtualFree", 3}
+};
+
+static int fault(uint32_t *value, uint32_t va)
+{
+    *value = va;
+    return -1;
+}
+
+static void virtual_memory(R86PlatformBridge *b, unsigned op, const uint8_t *args,
+                           uint32_t *value)
+{
+    uint32_t address = pe_u32(args), size = pe_u32(args + 4), flags = pe_u32(args + 8);
+    *value = 0;
+    if (op == RELEASE) {
+        if (flags != 0x8000 || size) /* MEM_RELEASE takes the base and size zero. */
+            b->last_error = 87;
+        else if (r86_process_free_pages(b->process, address))
+            *value = 1;
+        else
+            b->last_error = 487; /* ERROR_INVALID_ADDRESS */
+        return;
+    }
+    if (address) {
+        b->last_error = 487; /* Fixed-address reservations are not provided. */
+    } else if (!size || (flags != 0x1000 && flags != 0x3000) || pe_u32(args + 12) != 4) {
+        b->last_error = 87;
+    } else {
+        *value = r86_process_alloc_pages(b->process, size);
+        if (!*value)
+            b->last_error = 8; /* ERROR_NOT_ENOUGH_MEMORY */
+    }
+}
+
+/* The guest executes on one thread. No other guest can contend on its section.
+ * RTL_CRITICAL_SECTION on i386 has six DWORDs; the publicly visible ownership
+ * and recursion fields track nested entry on the executing guest thread. */
+static int critical_section(unsigned op, uint8_t *section)
+{
+    uint32_t depth = pe_u32(section + 8);
+    if (op != INITIALIZE && pe_u32(section + 4) != depth - 1)
+        return 0;
+    if (op == INITIALIZE || op == DELETE_SECTION) {
+        if (op == DELETE_SECTION && depth)
+            return 0;
+        memset(section, 0, 24);
+        if (op == INITIALIZE)
+            r86_put_u32(section + 4, UINT32_MAX); /* Unlocked LockCount. */
+        return 1;
+    }
+    uint32_t owner = pe_u32(section + 12);
+    uint32_t current = r86_platform_current_id(true);
+    if (op == ENTER) {
+        if (depth == UINT32_MAX || (depth && owner != current))
+            return 0;
+        ++depth;
+    } else {
+        if (!depth || owner != current)
+            return 0;
+        --depth;
+    }
+    r86_put_u32(section + 4, depth - 1);
+    r86_put_u32(section + 8, depth);
+    r86_put_u32(section + 12, depth ? current : 0);
+    return 1;
+}
+
+static size_t find_export(const char *name)
+{
+    size_t i = 0;
+    while (i < sizeof exports / sizeof exports[0] && strcmp(name, exports[i].name))
+        ++i;
+    return i;
+}
+
+int r86_kernel_supported(const char *name)
+{
+    return find_export(name) < sizeof exports / sizeof exports[0];
+}
+
+int r86_kernel_dispatch(R86PlatformBridge *bridge, const char *name, uint32_t args_va,
+                        uint32_t *argc, uint32_t *value)
+{
+    size_t op = find_export(name);
+    if (op == sizeof exports / sizeof exports[0])
+        return 0;
+    unsigned words = exports[op].words;
+    const uint8_t *args = r86_process_span(bridge->process, args_va, 4 * words, 0);
+    if (!args || *argc < words)
+        return fault(value, args_va);
+    *argc = words;
+    *value = 0;
+    if (op == ALLOCATE || op == RELEASE) {
+        virtual_memory(bridge, op, args, value);
+        return 1;
+    }
+    uint32_t address = pe_u32(args);
+    uint8_t *data = r86_process_span(bridge->process, address, op == INCREMENT ? 4 : 24, 1);
+    if (!data)
+        return fault(value, address);
+    if (op == INCREMENT) {
+        *value = pe_u32(data) + UINT32_C(1);
+        r86_put_u32(data, *value);
+        return 1;
+    }
+    return critical_section(op, data) ? 1 : fault(value, address);
+}

@@ -32,6 +32,8 @@ typedef struct {
  */
 EMU_EXPORT int r86_win86_bind_section(uint32_t base, uint8_t *bytes, size_t size,
                                       size_t stack_rva, R86CodeRange code);
+/* The entry and nested callbacks share this instruction budget (default 65536). */
+EMU_EXPORT void r86_win86_set_step_limit(uint32_t limit);
 /* Install the import dispatcher on this thread after binding. A successful
  * rebind or an unbind clears it. A NULL handler disables imports. */
 EMU_EXPORT void r86_win86_set_imports(R86ImportHandler handler, void *context);
@@ -44,6 +46,12 @@ EMU_EXPORT void r86_win86_unbind(void);
  * budget and guest RAM, with at most eight callbacks nested on one thread.
  */
 EMU_EXPORT R86Win86Outcome r86_win86_callback(uint32_t proc, const uint32_t args[4]);
+
+/* CRT initializer callback and process termination from a guest import. */
+EMU_EXPORT R86Win86Outcome r86_win86_cdecl_callback(uint32_t proc);
+/* One-argument stdcall callback, including console control handlers. */
+EMU_EXPORT R86Win86Outcome r86_win86_stdcall_callback(uint32_t proc, uint32_t arg);
+EMU_EXPORT void r86_win86_exit(uint32_t value);
 
 /* EmuExecute returns EAX on success and zero on failure. Read the result
  * after the call on the same thread to distinguish an error from EAX == 0.

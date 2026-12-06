@@ -28,10 +28,10 @@ static void check_bad_instruction(void)
 {
     uint8_t memory[MEMORY_SIZE] = {0};
     R86Cpu cpu = prepare_add(memory, &add_cases[0]);
-    memory[4] = 0x90; /* Valid x86, outside this interpreter's subset. */
+    memory[4] = 0xcc; /* INT3 has no guest exception dispatcher. */
     R86Result r = r86_run(&cpu, memory, sizeof memory, RETURN_ADDRESS, 3);
     CHECK(r.status == R86_UNSUPPORTED);
-    CHECK(r.instruction_address == 4 && r.byte_count == 1 && r.bytes[0] == 0x90);
+    CHECK(r.instruction_address == 4 && r.byte_count == 1 && r.bytes[0] == 0xcc);
     CHECK(cpu.eip == 4 && cpu.eax == 7 && cpu.esp == STACK);
     CHECK(cpu.eflags == (0x202 | ADD_FLAGS));
 }
@@ -199,7 +199,7 @@ static void check_call_arity(void)
 
 static void check_internal_return(void)
 {
-    uint8_t memory[MEMORY_SIZE] = {0xc3, 0x90};
+    uint8_t memory[MEMORY_SIZE] = {0xc3, 0xcc};
     R86Cpu cpu = {.esp = STACK};
     store32(memory + STACK, 1);
     R86Result r = r86_run(&cpu, memory, sizeof memory, RETURN_ADDRESS, 2);
@@ -226,11 +226,64 @@ static void check_frame_rejection(void)
     CHECK(memcmp(memory, original, sizeof original) == 0);
 }
 
+/* The first step loads EBP, the next takes the address EBP + EDX*4 - 3,
+ * and the last reads the resulting unaligned DWORD. Splitting the run also
+ * checks that all registers survive a step-limit stop. */
+static void check_register_addressing(void)
+{
+    uint8_t ram[48] = {0xbd, 16,0,0,0, 0x8d,0x4c,0x95,0xfd, 0x8b,0x39};
+    store32(ram + 25, 0xdeadbeef);
+    R86Context cpu = {.reg = {[R86_EDX] = 3}, .eflags = 0x246};
+    CHECK(r86_run_context(&cpu, ram, sizeof ram, 99, 2).status == R86_STEP_LIMIT);
+    CHECK(cpu.eip == 9 && cpu.reg[R86_ECX] == 25 && cpu.reg[R86_EBP] == 16);
+    CHECK(r86_run_context(&cpu, ram, sizeof ram, 99, 1).status == R86_STEP_LIMIT);
+    CHECK(cpu.reg[R86_EDI] == 0xdeadbeef && cpu.eflags == 0x246);
+    cpu.eip = 9; cpu.reg[R86_ECX] = 46;
+    R86Result r = r86_run_context(&cpu, ram, sizeof ram, 99, 1);
+    CHECK(r.status == R86_MEMORY_FAULT && r.access_address == 46 && cpu.eip == 9);
+    CHECK(cpu.reg[R86_EDI] == 0xdeadbeef);
+}
+
+static void check_shift_and_partial_registers(void)
+{
+    const uint8_t guest[] = {0x0f,0xac,0xd0,1, 0xb4,0x55, 0x66,0x83,0xc0,1};
+    uint32_t x = 0x80000001u, y = 1, flags = 0x202;
+    R86Context cpu = {.reg = {[R86_EAX]=x, [R86_EDX]=y}, .eflags=flags};
+    CHECK(r86_run_context(&cpu, guest, sizeof guest, 99, 1).status == R86_STEP_LIMIT);
+    CHECK(cpu.reg[R86_EAX] == 0xc0000000 && (cpu.eflags & (SIGN|CARRY|PARITY)) == (SIGN|CARRY|PARITY));
+#if defined(__x86_64__) && defined(__GNUC__)
+    unsigned long native_flags;
+    __asm__ volatile ("shrdl $1,%2,%0; pushfq; popq %1" : "+r"(x), "=r"(native_flags) : "r"(y) : "cc");
+    CHECK(cpu.reg[R86_EAX] == x && ((cpu.eflags ^ native_flags) & (ADD_FLAGS & ~AUX_CARRY)) == 0);
+#endif
+    CHECK(r86_run_context(&cpu, guest, sizeof guest, 99, 2).status == R86_STEP_LIMIT);
+    CHECK(cpu.reg[R86_EAX] == 0xc0005501 && cpu.reg[R86_EDX] == 1);
+}
+
+static void check_string_repeat(void)
+{
+    uint8_t ram[96] = {0xbf,0x20,0,0,0, 0xb9,3,0,0,0, 0xb8,0x34,0x12,0xfe,0xff,
+                       0xf3,0xab, 0xa1,0x28,0,0,0, 0xc3};
+    R86Cpu cpu = {.esp=sizeof ram, .eflags=0x246};
+    R86Call call = {.return_address=0xffffffff, .step_limit=9};
+    R86Result r = r86_call(&cpu, ram, sizeof ram, &call);
+    CHECK(r.status == R86_RETURNED && cpu.eax == 0xfffe1234 && cpu.eflags == 0x246);
+    CHECK(memcmp(ram + 32, ram + 36, 8) == 0 && ram[44] == 0);
+    /* The first STOSD fits; the next faults without advancing EIP. */
+    ram[1] = 88; cpu.eip = 0; cpu.esp = 80;
+    r = r86_call(&cpu, ram, sizeof ram - 4, &call);
+    CHECK(r.status == R86_MEMORY_FAULT && r.access_address == 92 && r.instruction_address == 15);
+    CHECK(ram[88] == 0x34 && ram[91] == 0xff);
+}
+
 int main(void)
 {
     size_t count = sizeof add_cases / sizeof add_cases[0];
     for (size_t i = 0; i < count; i++)
         check_return(&add_cases[i]);
+    check_register_addressing();
+    check_shift_and_partial_registers();
+    check_string_repeat();
     check_bad_instruction();
     check_short_instruction();
     check_immediate_move();
@@ -243,6 +296,6 @@ int main(void)
     check_call_arity();
     check_frame_rejection();
     check_internal_return();
-    printf("PASS: %zu addition cases, 9 instruction/return scenarios and 3 host call scenarios\n", count);
+    printf("PASS: %zu addition cases, 12 instruction/return scenarios and 3 host call scenarios\n", count);
     return 0;
 }

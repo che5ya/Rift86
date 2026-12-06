@@ -19,6 +19,7 @@ typedef struct {
     R86FileHandle handles[R86_FILE_HANDLES];
 } R86FileBridge;
 
+int r86_file_valid_leaf(const uint16_t *name, size_t length);
 void r86_file_bridge_init(R86FileBridge *bridge, uint8_t *bytes, size_t size, uint32_t base);
 void r86_file_bridge_close(R86FileBridge *bridge);
 

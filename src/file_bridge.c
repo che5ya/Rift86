@@ -76,7 +76,7 @@ static bool reserved_device(const uint16_t *name, size_t length)
     return false;
 }
 
-static bool valid_leaf(const uint16_t *name, size_t length)
+int r86_file_valid_leaf(const uint16_t *name, size_t length)
 {
     if (!length || name[length - 1] == ' ' || name[length - 1] == '.')
         return false;
@@ -104,7 +104,7 @@ static int read_leaf(R86FileBridge *bridge, uint32_t address, uint16_t *name, ui
             return fault(value, at);
         name[i] = (uint16_t)(p[0] | (uint16_t)p[1] << 8);
         if (!name[i])
-            return valid_leaf(name, i);
+            return r86_file_valid_leaf(name, i);
     }
     return 0;
 }

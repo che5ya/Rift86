@@ -27,6 +27,8 @@ typedef struct {
     size_t size;          /* Image, guest heap and private interpreter stack. */
     uint32_t image_size;
     uint32_t heap_size;   /* Bytes starting at image_size; stack follows. */
+    uint32_t process_rva, process_size; /* Optional process memory between BSTRs and stack. */
+    unsigned import_count;
     uint32_t base;        /* Preferred guest image base. */
     uint32_t entry;       /* Absolute guest entry address. */
     uint32_t code_rva;    /* Executable section containing entry. */
@@ -46,6 +48,8 @@ R86PeStatus r86_pe_load(const uint8_t *file, size_t length, R86PeImage *out);
  * or the optional-header data directory index for R86_PE_DIRECTORY. */
 R86PeStatus r86_pe_load_ex(const uint8_t *file, size_t length, R86PeImage *out,
                            R86PeImportError *error);
+R86PeStatus r86_pe_load_process(const uint8_t *file, size_t length, R86PeImage *out,
+                                R86PeImportError *error);
 const char *r86_pe_message(R86PeStatus status);
 
 #endif

@@ -1,0 +1,108 @@
+#include "crt_bridge.h"
+#include "pe_bytes.h"
+#include "win86_adapter.h"
+
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+
+#define BASE UINT32_C(0x400000)
+enum { CODE = 0x100, TABLE = 0x200, IAT = 0x220, OUT = 0x240, ARGS = 0x300 };
+static uint8_t ram[0x20000];
+static R86CrtBridge bridge;
+static uint32_t value;
+
+static int call(const char *name, const uint32_t *args, unsigned n)
+{
+    for (unsigned i = 0; i < n; ++i)
+        r86_put_u32(ram + ARGS + 4*i, args[i]);
+    uint32_t argc = n;
+    int handled = r86_crt_dispatch(&bridge, name, BASE + ARGS, &argc, &value);
+    assert(argc == 0);
+    return handled;
+}
+
+static int dispatch(void *context, uint32_t target, uint32_t sp, uint32_t *argc, uint32_t *result)
+{
+    const char *name = target == UINT32_C(0xfff01000) ? "_initterm" : "exit";
+    return r86_crt_dispatch(context, name, sp, argc, result);
+}
+
+static size_t imm(uint8_t *dest, unsigned opcode, uint32_t operand)
+{
+    dest[0] = (uint8_t)opcode;
+    r86_put_u32(dest + 1, operand);
+    return 5;
+}
+
+static void constructors_and_exit(const R86PeImage *image)
+{
+    /* cdecl _initterm over two guest functions and one skipped null slot. */
+    uint8_t *p = ram + CODE;
+    p += imm(p, 0x68, BASE + TABLE + 12);
+    p += imm(p, 0x68, BASE + TABLE);
+    *p++ = 0xff; p += imm(p, 0x15, BASE + IAT);
+    *p++ = 0x83; *p++ = 0xc4; *p++ = 8; /* caller reclaims both args */
+    p += imm(p, 0xa1, BASE + OUT); *p = 0xc3;
+    p = ram + CODE + 0x40;
+    p += imm(p, 0xb8, 37); p += imm(p, 0xa3, BASE + OUT); *p = 0xc3;
+    p = ram + CODE + 0x60;
+    p += imm(p, 0xa1, BASE + OUT); p += imm(p, 0x05, 5);
+    p += imm(p, 0xa3, BASE + OUT); *p = 0xc3;
+    r86_put_u32(ram + TABLE, BASE + CODE + 0x40);
+    r86_put_u32(ram + TABLE + 8, BASE + CODE + 0x60);
+    r86_put_u32(ram + IAT, UINT32_C(0xfff01000));
+    R86CodeRange code = {.rva = CODE, .size = 0x100};
+    assert(EmuInitialize());
+    assert(r86_win86_bind_section(BASE, ram, image->size, 0x18000, code));
+    r86_win86_set_imports(dispatch, &bridge);
+    assert(EmuExecute(BASE + CODE, 0) == 42);
+    assert(r86_win86_last().result.status == R86_RETURNED);
+
+    /* Registered in reverse order; exit must store 37 then add 5. */
+    assert(call("_onexit", (uint32_t[]){BASE + CODE + 0x60}, 1) == 1);
+    assert(call("_onexit", (uint32_t[]){BASE + CODE + 0x40}, 1) == 1);
+    r86_put_u32(ram + OUT, 1000);
+    p = ram + CODE + 0x80;
+    p += imm(p, 0x68, 19); *p++ = 0xff; p += imm(p, 0x15, BASE + IAT + 4);
+    *p = 0xcc; /* A returning exit would execute INT3. */
+    r86_put_u32(ram + IAT + 4, UINT32_C(0xfff01001));
+    assert(EmuExecute(BASE + CODE + 0x80, 0) == 19);
+    assert(r86_win86_last().result.status == R86_PROCESS_EXIT && pe_u32(ram + OUT) == 42);
+    assert(bridge.process->exit_code == 19 && bridge.process->exited);
+    r86_win86_unbind();
+}
+
+int main(void)
+{
+    R86PeImage image = {.bytes = ram, .size = sizeof ram, .base = BASE, .image_size = 0x1000,
+                        .process_rva = 0x2000, .process_size = 0x15000,
+                        .code_rva = CODE, .code_size = 0x100};
+    R86Process process;
+    char *argv[] = {"7za.exe", "a", "한글.7z"};
+    assert(r86_process_init(&process, &image, 3, argv));
+    assert(r86_crt_init(&bridge, &process));
+    assert(!pe_u32(ram + 0x2000 + R86_CRT_ADJUST_FDIV));
+    assert(pe_u32(ram + 0x2000 + R86_CRT_IOB + 32 + 16) == 1);
+    assert(call("__getmainargs", (uint32_t[]){BASE+OUT, BASE+OUT+4, BASE+OUT+8, 0, BASE+OUT+12}, 5) == 1);
+    assert(pe_u32(ram + OUT) == 3 && pe_u32(ram + OUT + 4) == process.argv);
+    assert(pe_u32(ram + OUT + 8) == process.envp);
+    assert(!strcmp((char *)ram + (pe_u32(ram + (process.argv - BASE) + 8) - BASE), argv[2]));
+    assert(call("__p___initenv", NULL, 0) == 1 && pe_u32(ram + (value - BASE)) == process.envp);
+    assert(call("__getmainargs", (uint32_t[]){BASE+OUT, BASE+CODE, BASE+OUT+8, 0, BASE+OUT+12}, 5) == -1 && value == BASE+CODE);
+    assert(call("malloc", (uint32_t[]){16}, 1) == 1 && value);
+    uint32_t buf = value;
+    assert(call("memset", (uint32_t[]){buf, 'w', 3}, 3) == 1 && value == buf);
+    assert(call("memmove", (uint32_t[]){buf+1, buf, 3}, 3) == 1 && value == buf+1);
+    assert(call("strlen", (uint32_t[]){buf}, 1) == 1 && value == 4);
+    assert(call("memset", (uint32_t[]){BASE+CODE, 1, 1}, 3) == -1 && value == BASE+CODE);
+    assert(call("free", &buf, 1) == 1);
+    assert(call("free", &buf, 1) == -1 && value == buf);
+    memcpy(ram + OUT + 32, "a\0b\0a\0b\0a\0c\0\0\0", 14);
+    assert(call("wcsstr", (uint32_t[]){BASE+OUT+32,BASE+OUT+38}, 2) == 1 && value == BASE+OUT+38);
+    constructors_and_exit(&image);
+    r86_crt_close(&bridge);
+    r86_process_close(&process);
+    puts("PASS: i386 MSVCRT startup, guest memory, cdecl constructors and exit");
+    return 0;
+}

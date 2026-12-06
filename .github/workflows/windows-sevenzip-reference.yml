@@ -1,4 +1,4 @@
-name: Windows 7-Zip reference and Rift86 startup
+name: Windows 7-Zip archive workflows
 
 on:
   workflow_dispatch:
@@ -10,10 +10,13 @@ on:
       - 'tests/build_windows_x64.cmd'
       - 'tests/package_sevenzip_test.py'
       - 'tests/sevenzip_release.json'
+      - 'tests/fixtures/sevenzip-2501-reference.7z'
       - 'tests/sevenzip_reference.ps1'
       - 'tests/sevenzip_test.cmd'
       - 'tests/test_pe_cli.py'
       - 'tests/test_bstr_cli.py'
+      - 'tests/test_automation_cli.py'
+      - 'tests/test_sevenzip_workflow.py'
       - 'tests/test_sysfree_cli.py'
       - 'tests/test_variant_cli.py'
       - 'tests/test_file_cli.py'
@@ -24,8 +27,9 @@ permissions:
 
 jobs:
   reference:
+    name: Native round trip and Rift86 stage report
     runs-on: windows-2022
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
         with:
@@ -67,18 +71,14 @@ jobs:
           import sys
 
           sys.path.insert(0, "tests")
-          from test_bstr_cli import bstr_fixture, sysalloc_fixture
-          from test_pe_cli import relocation_fixture, resource_fixture
-          from test_sysfree_cli import sysfree_fixture
-          from test_variant_cli import variant_fixture
+          from package_sevenzip_test import CONTROLS, INPUTS
 
           trial = Path(sys.argv[1])
-          for name, fixture, expected in (("resource", resource_fixture, 42),
-                                          ("relocation", relocation_fixture, 43),
-                                          ("variant", variant_fixture, 44),
-                                          ("bstr", bstr_fixture, 45),
-                                          ("sysalloc", sysalloc_fixture, 46),
-                                          ("sysfree", sysfree_fixture, 47)):
+          for path, content in INPUTS.items():
+              dest = trial / "corpus" / path
+              dest.parent.mkdir(parents=True, exist_ok=True)
+              dest.write_bytes(content)
+          for name, fixture, expected, _ in CONTROLS:
               guest = trial / f"{name}-control.exe"
               image = fixture()
               guest.write_bytes(image)
@@ -92,25 +92,69 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Native i386 control comparison failed.' }
 
           $release = Get-Content -LiteralPath tests/sevenzip_release.json -Raw | ConvertFrom-Json
+          $seed = 'tests/fixtures/sevenzip-2501-reference.7z'
+          if ((Get-FileHash -Algorithm SHA256 -LiteralPath $seed).Hash -ne $release.reference_archive_sha256) {
+            throw 'Reference archive differs from the pinned 25.01 corpus.'
+          }
+          Copy-Item -LiteralPath $seed -Destination (Join-Path $trial 'reference.7z')
           @("Rift86 $env:GITHUB_SHA", "Windows x64 runner: clang-cl on $env:ImageOS $env:ImageVersion",
-            "Guest: 7-Zip Extra $($release.version) 7za.exe (i386)", "Guest SHA-256: $($release.guest_sha256)") |
+            "Guest: 7-Zip Extra $($release.version) 7za.exe (i386)", "Guest SHA-256: $($release.guest_sha256)",
+            "Reference SHA-256: $($release.reference_archive_sha256)") |
             Set-Content -LiteralPath (Join-Path $trial 'build-info.txt') -Encoding ascii
           $batch = (Get-Content -LiteralPath tests/sevenzip_test.cmd -Raw).Replace("`r`n", "`n").Replace("`n", "`r`n")
           $cmd = Join-Path $trial 'run-test.cmd'
           [IO.File]::WriteAllText($cmd, $batch, [Text.Encoding]::ASCII)
+          & $cmd --native-reference
+          $nativeExit = $LASTEXITCODE
+          $native = Get-Content -LiteralPath (Join-Path $trial 'native-result.txt')
+          $native
+          if ($nativeExit -ne 0 -or $native -cnotcontains 'Native archive workflow: PASS' -or
+              $native -cnotcontains 'Native created archive chain: PASS' -or
+              $native -cnotcontains 'Native reference archive readback: PASS') {
+            throw 'The same batch did not validate the complete native archive workflow.'
+          }
+
           & $cmd
           $rc = $LASTEXITCODE
           $lines = Get-Content -LiteralPath (Join-Path $trial 'result.txt') -ErrorAction Stop
           $lines
-          $report = ($lines -join "`n").Replace('%', '%25').Replace("`n", '%0A')
-          Write-Output "::notice title=Rift86 Windows x64 startup (batch exit $rc)::$report"
-          if ($rc -ne 0 -or $lines -cnotcontains 'PASS: resource control returned 42.' -or
-              $lines -cnotcontains 'PASS: relocation control returned 43.' -or
-              $lines -cnotcontains 'PASS: variant control returned 44.' -or
-              $lines -cnotcontains 'PASS: bstr control returned 45.' -or
-              $lines -cnotcontains 'PASS: sysalloc control returned 46.' -or
-              $lines -cnotcontains 'PASS: sysfree control returned 47.' -or
-              $lines -cnotcontains 'BLOCKED: unresolved import OLEAUT32.dll!#7 before guest entry.') {
-            throw 'The Windows x64 runner or the test batch diverged from the expected startup result.'
+          $summary = $lines | Where-Object { $_ -cmatch '^stage=|^Rift86 (archive workflow|created archive chain|reference archive readback):|^PE32 load:|^Guest execution:|^\[[\w-]+\] (PASS|BLOCKED|SKIPPED|exit=)' }
+          $report = ($summary -join "`n").Replace('%', '%25').Replace("`n", '%0A')
+          Write-Output "::notice title=Rift86 Windows archive stages (batch exit $rc)::$report"
+          @('## Archive workflow', '', 'Native i386 archive round trip passed.', '',
+            '~~~text', ($lines | Where-Object { $_ -cmatch '^Rift86 (archive workflow|created archive chain|reference archive readback):|^\[[\w-]+\] (PASS|BLOCKED|SKIPPED)' }),
+            '~~~') | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+          foreach ($marker in 'resource control returned 42', 'relocation control returned 43',
+                      'variant control returned 44', 'bstr control returned 45', 'sysalloc control returned 46',
+                      'sysfree control returned 47', 'automation control returned 48') {
+            if ($lines -cnotcontains "PASS: $marker.") { throw "Smoke control failed: $marker" }
+          }
+          foreach ($stage in 'i','a','l','t','x','compare','seed-l','seed-t','seed-x','seed-compare') {
+            $prefix = [Regex]::Escape("[$stage]")
+            if (-not ($lines -cmatch "^${prefix} (PASS$|BLOCKED:|SKIPPED:)")) {
+              throw "Missing stage outcome for $stage"
+            }
+          }
+          $runDir = (($lines | Where-Object { $_ -clike 'Test directory: archive-*' }) -replace '^Test directory: ', '')
+          foreach ($stage in 'i','a','seed-l','seed-t','seed-x') {
+            $trace = Get-Content -LiteralPath (Join-Path $trial "$runDir/$stage.stderr") -ErrorAction Stop
+            if (-not ($trace -cmatch '^stage=load status=begin( |$)')) { throw "No loader trace for $stage" }
+          }
+          foreach ($chain in 'created archive chain','reference archive readback') {
+            if (-not ($lines -cmatch "^Rift86 ${chain}: (PASS|PARTIAL)$")) { throw "Missing $chain status" }
+          }
+          if ($lines -ccontains '[a] PASS') {
+            $created = Join-Path $trial "$runDir/guest/corpus.7z"
+            $cross = Join-Path $trial "$runDir/native-restored"
+            & $env:SEVENZIP_GUEST x -y -bd "-o$cross" $created
+            if ($LASTEXITCODE -ne 0) { throw 'Native 7-Zip could not extract the Rift86-created archive.' }
+            python -B -c "import sys; from pathlib import Path; sys.path.insert(0,'tests'); from test_sevenzip_workflow import check_tree; sys.exit(check_tree(Path(sys.argv[1]), print))" $cross
+            if ($LASTEXITCODE -ne 0) { throw 'Native extraction of the Rift86-created archive differs from the corpus.' }
+            Write-Output '::notice title=Rift86-created archive::Native 7-Zip extracted the expected paths and bytes.'
+          }
+          if ($rc -ne 0 -or $lines -cnotcontains 'Rift86 archive workflow: PASS' -or
+              $lines -cnotcontains 'Rift86 created archive chain: PASS' -or
+              $lines -cnotcontains 'Rift86 reference archive readback: PASS') {
+            throw 'Rift86 did not complete both archive workflows. See the stage outcomes above.'
           }
           exit 0

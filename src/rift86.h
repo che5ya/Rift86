@@ -20,7 +20,9 @@ typedef enum {
     R86_INVALID_ARGUMENT,
     R86_STACK_IMBALANCE,
     R86_IMPORT_FAULT,
-    R86_CALLBACK_LIMIT
+    R86_CALLBACK_LIMIT,
+    R86_PROCESS_EXIT,
+    R86_DIVIDE_ERROR
 } R86Status;
 
 typedef struct {
@@ -48,6 +50,15 @@ typedef int (*R86ImportHandler)(void *context, uint32_t target, uint32_t args_va
  */
 R86Result r86_run(R86Cpu *cpu, const uint8_t *memory, size_t memory_size,
                   uint32_t return_address, uint32_t step_limit);
+
+/* Full general-register context for resumable, read-only IA-32 execution.
+ * Register array order follows the Intel ModR/M register encoding. */
+enum { R86_EAX, R86_ECX, R86_EDX, R86_EBX, R86_ESP, R86_EBP, R86_ESI, R86_EDI };
+typedef struct {
+    uint32_t reg[8], eip, eflags;
+} R86Context;
+R86Result r86_run_context(R86Context *cpu, const uint8_t *memory, size_t memory_size,
+                          uint32_t return_address, uint32_t step_limit);
 
 enum { R86_MAX_ARGS = 8, R86_MAX_IMPORT_ARGS = 12 };
 
