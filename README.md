@@ -122,6 +122,8 @@ Build the Surface RT ZIP with `make device-sumatra-test` using the ARM32 toolcha
 
 The trial opens a generated PDF, checks that the last page is the third by its rendered marker, navigates to pages 2 and 3, checks that 200% zoom increases the rendered area of a colored marker, closes the viewer, and verifies page 1 again in a fresh process. See `result.txt` for each stage, the captured Rift86 trace and any skipped checks. Surface RT compatibility is pending the device run. [Test driver](tests/sumatra_driver.c) · [Windows reference workflow](.github/workflows/windows-sumatra-reference.yml)
 
+On Windows at `c9819f0`, native x86 SumatraPDF passed all seven viewer stages. The x64 Rift86 runner passed the two controls and accepted the file-backed PE certificate table. It stopped before guest entry at PE data directory #6 (debug metadata). The same executable also declares a PE TLS directory. [Windows trial](https://github.com/che5ya/Rift86/actions/runs/47669474175/job/146144978539)
+
 ## 7-Zip 25.01 startup test history
 
 The test guest is the root-level i386 `7za.exe` in the official `7z2501-extra.7z` archive (858,112 bytes). On Linux at `eb100c4` (runtime unchanged since `3e7dba2`), `./build/rift86-run /path/to/7za.exe` exited with code `1` before the guest entry point. The diagnostic was `PE32 load: unsupported nonempty PE data directory`. The first directory unsupported by that runner was #2, resources, at RVA `0xd8000` with size `0x7d0`. That runner accepted only the executable path. [Pinned release files](tests/sevenzip_release.json)
