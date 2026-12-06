@@ -8,15 +8,17 @@ try {
         [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
         foreach ($url in @(
             'https://www.sumatrapdfreader.org/dl/rel/3.1.2/SumatraPDF-3.1.2.zip',
-            'https://www.sumatrapdfreader.org/dl/SumatraPDF-3.1.2.zip'
+            'https://www.sumatrapdfreader.org/dl/SumatraPDF-3.1.2.zip',
+            'https://kjkpub.s3.amazonaws.com/sumatrapdf/rel/SumatraPDF-3.1.2.zip'
         )) {
             try {
                 Write-Output "Download: $url"
                 Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $zip -TimeoutSec 25
-                if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -eq $expected) { break }
-                Write-Output 'Download did not match the pinned SHA-256.'
+                $actual = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash
+                if ($actual -eq $expected) { break }
+                Write-Output "Download SHA-256 mismatch: $actual"
             } catch {
-                Write-Output $_.Exception.Message
+                Write-Output "Download failed: $($_.Exception.Message)"
             }
             if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip }
         }
