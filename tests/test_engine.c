@@ -260,6 +260,23 @@ static void check_shift_and_partial_registers(void)
     CHECK(cpu.reg[R86_EAX] == 0xc0005501 && cpu.reg[R86_EDX] == 1);
 }
 
+static void check_full_width_divide(void)
+{
+    /* EDX:EAX / ECX; quotient/remainder in EAX/EDX, as used by compiler
+     * helpers for 64-bit unsigned arithmetic on an i386 target. */
+    const uint8_t code[] = {0xf7,0xf1};
+    R86Context cpu = {.reg={[R86_EDX]=1,[R86_EAX]=1,[R86_ECX]=3}, .eflags=0x202};
+    CHECK(r86_run_context(&cpu, code, sizeof code, 99, 1).status == R86_STEP_LIMIT);
+    CHECK(cpu.reg[R86_EAX] == 0x55555555 && cpu.reg[R86_EDX] == 2);
+    for (unsigned divisor = 0; divisor < 2; ++divisor) {
+        cpu.eip = 0; cpu.reg[R86_EDX] = 1; cpu.reg[R86_ECX] = divisor;
+        R86Context original = cpu;
+        R86Result r = r86_run_context(&cpu, code, sizeof code, 99, 1);
+        CHECK(r.status == R86_DIVIDE_ERROR && r.instruction_address == 0);
+        CHECK(memcmp(&cpu, &original, sizeof cpu) == 0);
+    }
+}
+
 static void check_string_repeat(void)
 {
     uint8_t ram[96] = {0xbf,0x20,0,0,0, 0xb9,3,0,0,0, 0xb8,0x34,0x12,0xfe,0xff,
@@ -284,6 +301,7 @@ int main(void)
     check_register_addressing();
     check_shift_and_partial_registers();
     check_string_repeat();
+    check_full_width_divide();
     check_bad_instruction();
     check_short_instruction();
     check_immediate_move();
@@ -296,6 +314,6 @@ int main(void)
     check_call_arity();
     check_frame_rejection();
     check_internal_return();
-    printf("PASS: %zu addition cases, 12 instruction/return scenarios and 3 host call scenarios\n", count);
+    printf("PASS: %zu addition cases, 13 instruction/return scenarios and 3 host call scenarios\n", count);
     return 0;
 }
