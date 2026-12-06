@@ -14,6 +14,7 @@ on:
       - 'tests/sevenzip_test.cmd'
       - 'tests/test_pe_cli.py'
       - 'tests/test_bstr_cli.py'
+      - 'tests/test_sysfree_cli.py'
       - 'tests/test_variant_cli.py'
       - 'tests/test_file_cli.py'
       - 'tests/test_window_cli.py'
@@ -68,6 +69,7 @@ jobs:
           sys.path.insert(0, "tests")
           from test_bstr_cli import bstr_fixture, sysalloc_fixture
           from test_pe_cli import relocation_fixture, resource_fixture
+          from test_sysfree_cli import sysfree_fixture
           from test_variant_cli import variant_fixture
 
           trial = Path(sys.argv[1])
@@ -75,7 +77,8 @@ jobs:
                                           ("relocation", relocation_fixture, 43),
                                           ("variant", variant_fixture, 44),
                                           ("bstr", bstr_fixture, 45),
-                                          ("sysalloc", sysalloc_fixture, 46)):
+                                          ("sysalloc", sysalloc_fixture, 46),
+                                          ("sysfree", sysfree_fixture, 47)):
               guest = trial / f"{name}-control.exe"
               image = fixture()
               guest.write_bytes(image)
@@ -106,7 +109,8 @@ jobs:
               $lines -cnotcontains 'PASS: variant control returned 44.' -or
               $lines -cnotcontains 'PASS: bstr control returned 45.' -or
               $lines -cnotcontains 'PASS: sysalloc control returned 46.' -or
-              $lines -cnotcontains 'BLOCKED: unresolved import OLEAUT32.dll!#6 before guest entry.') {
+              $lines -cnotcontains 'PASS: sysfree control returned 47.' -or
+              $lines -cnotcontains 'BLOCKED: unresolved import OLEAUT32.dll!#7 before guest entry.') {
             throw 'The Windows x64 runner or the test batch diverged from the expected startup result.'
           }
           exit 0

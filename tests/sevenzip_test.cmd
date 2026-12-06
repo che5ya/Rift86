@@ -15,6 +15,7 @@ call :control relocation 43 || set "control_failed=1"
 call :control variant 44 || set "control_failed=1"
 call :control bstr 45 || set "control_failed=1"
 call :control sysalloc 46 || set "control_failed=1"
+call :control sysfree 47 || set "control_failed=1"
 if defined control_failed goto :skip_startup
 
 >>..\result.txt echo Test: load 7za.exe with Rift86
@@ -28,9 +29,9 @@ type stderr.txt >>..\result.txt
 if "%rc%"=="0" goto :returned
 if not "%rc%"=="1" goto :different
 for %%F in (stdout.txt) do if not "%%~zF"=="0" goto :different
->expected.txt echo PE32 load: unresolved PE import: OLEAUT32.dll!#6
+>expected.txt echo PE32 load: unresolved PE import: OLEAUT32.dll!#7
 "%SystemRoot%\System32\fc.exe" /b expected.txt stderr.txt >nul 2>&1 || goto :different
->>..\result.txt echo BLOCKED: unresolved import OLEAUT32.dll!#6 before guest entry.
+>>..\result.txt echo BLOCKED: unresolved import OLEAUT32.dll!#7 before guest entry.
 popd
 popd
 exit /b 0

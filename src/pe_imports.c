@@ -92,6 +92,7 @@ static const ApiExport user32[] = {
 static const ApiExport oleaut32[] = {
     {"SysAllocString", R86_API_SYS_ALLOC_STRING, 2},
     {"SysAllocStringLen", R86_API_SYS_ALLOC_STRING_LEN, 4},
+    {"SysFreeString", R86_API_SYS_FREE_STRING, 6},
     {"VariantCopy", R86_API_VARIANT_COPY, 10}, {NULL, 0, 0}
 };
 

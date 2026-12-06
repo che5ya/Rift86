@@ -10,6 +10,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 from test_bstr_cli import bstr_fixture, sysalloc_fixture
 from test_pe_cli import relocation_fixture, resource_fixture
+from test_sysfree_cli import sysfree_fixture
 from test_variant_cli import variant_fixture
 
 
@@ -60,6 +61,7 @@ def main():
     variant = bytes(variant_fixture())
     bstr = bytes(bstr_fixture())
     sysalloc = bytes(sysalloc_fixture())
+    sysfree = bytes(sysfree_fixture())
     info = [
         f"Rift86 {revision}",
         f"ARM32 compiler: {compiler}",
@@ -75,6 +77,8 @@ def main():
         f"BSTR control SHA-256: {hashlib.sha256(bstr).hexdigest()}",
         "SysAllocString control: sysalloc-control.exe (i386, OLEAUT32.dll!#2 SysAllocString, marker 46)",
         f"SysAllocString control SHA-256: {hashlib.sha256(sysalloc).hexdigest()}",
+        "SysFreeString control: sysfree-control.exe (i386, OLEAUT32.dll!#6 SysFreeString, marker 47)",
+        f"SysFreeString control SHA-256: {hashlib.sha256(sysfree).hexdigest()}",
         f"Guest: 7-Zip Extra {pins['version']} 7za.exe (i386)",
         f"Guest SHA-256: {pins['guest_sha256']}",
     ]
@@ -84,6 +88,7 @@ def main():
         "variant-control.exe": variant,
         "bstr-control.exe": bstr,
         "sysalloc-control.exe": sysalloc,
+        "sysfree-control.exe": sysfree,
         "7zip/7za.exe": guest,
         "7zip/License.txt": notice,
         "7zip/COPYING.txt": lgpl,

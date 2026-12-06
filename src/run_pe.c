@@ -79,6 +79,8 @@ static int dispatch(void *context, uint32_t target, uint32_t args_va,
         return r86_sys_alloc_string(&imports->bstr, args_va, argc, value);
     if (target == R86_API_SYS_ALLOC_STRING_LEN)
         return r86_sys_alloc_string_len(&imports->bstr, args_va, argc, value);
+    if (target == R86_API_SYS_FREE_STRING)
+        return r86_sys_free_string(&imports->bstr, args_va, argc, value);
     if (target == R86_API_VARIANT_COPY)
         return r86_variant_copy(&imports->variant, args_va, argc, value);
     int handled = r86_file_dispatch(&imports->files, target, args_va, argc, value);
@@ -132,6 +134,7 @@ static int run_entry(const R86PeImage *image)
     r86_window_bridge_close(&imports.window);
     r86_win86_unbind();
     r86_file_bridge_close(&imports.files);
+    r86_bstr_bridge_close(&imports.bstr);
     return report_result(result, value, &imports.variant);
 }
 
