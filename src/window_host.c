@@ -26,6 +26,7 @@ static void detach(R86WindowHost *host)
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <commctrl.h>
+#include <stdio.h>
 
 typedef struct {
     R86WindowHost *host;
@@ -39,6 +40,43 @@ typedef struct {
 static _Thread_local NativeSend *active_send;
 static _Thread_local R86WindowHost *attached_windows;
 
+typedef struct {
+    BOOL (WINAPI *set)(HWND, SUBCLASSPROC, UINT_PTR, DWORD_PTR);
+    BOOL (WINAPI *get)(HWND, SUBCLASSPROC, UINT_PTR, DWORD_PTR *);
+    BOOL (WINAPI *remove)(HWND, SUBCLASSPROC, UINT_PTR);
+    LRESULT (WINAPI *next)(HWND, UINT, WPARAM, LPARAM);
+} NativeSubclass;
+
+static _Thread_local NativeSubclass subclass;
+
+static FARPROC subclass_export(HMODULE comctl, const char *name, WORD ordinal)
+{
+    FARPROC entry = GetProcAddress(comctl, name);
+    return entry ? entry : GetProcAddress(comctl, MAKEINTRESOURCEA(ordinal));
+}
+
+static bool load_subclass(void)
+{
+    if (subclass.set) return true;
+    HMODULE comctl = GetModuleHandleW(L"comctl32.dll");
+    if (!comctl) return false;
+    /* Legacy COMCTL32 exposes the helpers at ordinals 410 through 413.
+     * Resolve the complete interface before installing a window callback. */
+    NativeSubclass api = {
+        (BOOL (WINAPI *)(HWND, SUBCLASSPROC, UINT_PTR, DWORD_PTR))
+            subclass_export(comctl, "SetWindowSubclass", 410),
+        (BOOL (WINAPI *)(HWND, SUBCLASSPROC, UINT_PTR, DWORD_PTR *))
+            subclass_export(comctl, "GetWindowSubclass", 411),
+        (BOOL (WINAPI *)(HWND, SUBCLASSPROC, UINT_PTR))
+            subclass_export(comctl, "RemoveWindowSubclass", 412),
+        (LRESULT (WINAPI *)(HWND, UINT, WPARAM, LPARAM))
+            subclass_export(comctl, "DefSubclassProc", 413)
+    };
+    if (!api.set || !api.get || !api.remove || !api.next) return false;
+    subclass = api;
+    return true;
+}
+
 static uintptr_t current_thread(void) { return GetCurrentThreadId(); }
 
 static LRESULT CALLBACK control_proc(HWND window, UINT message, WPARAM wp, LPARAM lp,
@@ -50,7 +88,7 @@ static bool owns_window(const R86WindowHost *host)
     if (GetWindowThreadProcessId(window, NULL) != (DWORD)host->cls->owner_thread) return false;
     if (host->control) {
         DWORD_PTR data;
-        return GetWindowSubclass(window, control_proc, (UINT_PTR)host, &data) != 0;
+        return subclass.get(window, control_proc, (UINT_PTR)host, &data) != 0;
     }
     return GetClassLongW(window, GCW_ATOM) == host->cls->atom &&
            GetWindowLongPtrW(window, 0) == (LONG_PTR)host;
@@ -67,7 +105,7 @@ static void detach_native(R86WindowHost **link)
 {
     R86WindowHost *host = *link;
     *link = host->next_attached;
-    if (host->control) RemoveWindowSubclass(host->window, control_proc, (UINT_PTR)host);
+    if (host->control) subclass.remove(host->window, control_proc, (UINT_PTR)host);
     else if (GetWindowLongPtrW(host->window, 0) == (LONG_PTR)host)
         SetWindowLongPtrW(host->window, 0, 0);
     detach(host);
@@ -81,7 +119,7 @@ static LRESULT CALLBACK control_proc(HWND window, UINT message, WPARAM wp, LPARA
         R86WindowHost **link = attached(window);
         if (*link == (R86WindowHost *)id) detach_native(link);
     }
-    return DefSubclassProc(window, message, wp, lp);
+    return subclass.next(window, message, wp, lp);
 }
 
 static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wp, LPARAM lp)
@@ -138,13 +176,17 @@ static void *create_window(R86WindowHost *host, R86WindowHostClass *cls, const R
         [R86_CONTROL_STATIC] = L"Static"
     };
     if ((unsigned)p->control >= sizeof classes / sizeof classes[0]) return NULL;
+    if (p->control && !load_subclass()) {
+        fputs("stage=control status=fail reason=COMCTL32-subclass-exports\n", stderr);
+        return NULL;
+    }
     LPCWSTR name = p->control ? classes[p->control] : MAKEINTRESOURCEW(cls->atom);
     HWND window = CreateWindowExW(p->ex_style, name, (const WCHAR *)p->title,
                                   p->style, (int)p->x, (int)p->y, (int)p->width, (int)p->height,
                                   parent, menu, GetModuleHandleW(NULL), NULL);
     if (!window) return NULL;
     SetLastError(ERROR_SUCCESS);
-    BOOL linked = p->control ? SetWindowSubclass(window, control_proc, (UINT_PTR)host, 0)
+    BOOL linked = p->control ? subclass.set(window, control_proc, (UINT_PTR)host, 0)
         : SetWindowLongPtrW(window, 0, (LONG_PTR)host) != 0 || GetLastError() == ERROR_SUCCESS;
     if (!linked) {
         DestroyWindow(window);

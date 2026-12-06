@@ -4,6 +4,7 @@ import hashlib
 import io
 import json
 from pathlib import Path, PurePosixPath
+import re
 import struct
 import subprocess
 from zipfile import ZIP_DEFLATED, ZipFile
@@ -34,6 +35,17 @@ def assert_machine(data, machine, name):
     if (offset + 6 > len(data) or data[offset:offset + 4] != b"PE\0\0" or
             struct.unpack_from("<H", data, offset + 4)[0] != machine):
         raise ValueError(f"{name} does not have the expected PE machine 0x{machine:04x}")
+
+
+def assert_rt_imports(runner, compiler):
+    # Windows RT 8.1 can expose the COMCTL32 subclass helpers by ordinal only.
+    readobj = subprocess.check_output([*compiler, "-print-prog-name=llvm-readobj"],
+                                      text=True).strip()
+    report = subprocess.check_output([readobj, "--coff-imports", str(runner)], text=True)
+    imports = set(re.findall(r"^\s*Symbol: (\w+)", report, re.MULTILINE))
+    subclass = {"SetWindowSubclass", "GetWindowSubclass", "RemoveWindowSubclass", "DefSubclassProc"}
+    if fixed := sorted(imports & subclass):
+        raise ValueError(f"{runner.name} requires named COMCTL32 subclass imports: {', '.join(fixed)}")
 
 
 def upstream_files(archive, pins):
@@ -100,6 +112,8 @@ def main():
         files[name] = data
     comp = (subprocess.check_output([*args.device, "--version"], text=True).splitlines()[0]
             if args.device else "Windows x64 CI")
+    if args.device:
+        assert_rt_imports(build / "rift86-run.exe", args.device)
     rev = subprocess.check_output(["git", "describe", "--always", "--abbrev=40", "--dirty"], cwd=ROOT,
                                   text=True).strip()
     files["fixtures/window-control.exe"] = window_fixture()
