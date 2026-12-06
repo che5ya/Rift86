@@ -1,4 +1,4 @@
-#include "window_bridge.h"
+#include "window_gdi.h"
 #include "win86_adapter.h"
 #include "pe_bytes.h"
 #include <assert.h>
@@ -9,9 +9,10 @@ enum { BASE = 0x400000, FRAME = 0, CODE = 0x80, WC = 0x100, EX = 0x140,
        NAME = 0x220, OTHER = 0x250, TITLE = 0x280, PROC = BASE + CODE };
 static uint8_t ram[0x10000];
 static R86PeImage image = {.base=BASE, .size=sizeof ram, .bytes=ram, .code_rva=CODE,
-    .code_size=0x30, .process_size=sizeof ram};
+    .code_size=0x30, .image_size=0x1000, .process_size=sizeof ram};
 static R86Process process = {.image=&image, .crt=BASE};
 static R86WindowBridge bridge;
+static R86GdiBridge gdi = {.window = &bridge};
 static uint32_t to_create[12], calls, parent, child, destruction[4], destroyed;
 
 static void text_at(unsigned offset, const char *name)
@@ -87,12 +88,100 @@ static void install_classes(void)
     assert(parent && child && child != parent && calls == 4);
 }
 
+static uint32_t draw(const char *dll, const char *name, const uint32_t *args, unsigned words)
+{
+    for (unsigned i = 0; i < words; ++i) r86_put_u32(ram + 4 * i, args[i]);
+    R86ProcessImport symbol = {dll, name};
+    uint32_t count = 12, value = 42;
+    assert(r86_gdi_dispatch(&gdi, &symbol, BASE, &count, &value) == 1);
+    assert(count == words);
+    return value;
+}
+
+static void test_font(void)
+{
+    const char *dll = "gdi32.dll";
+    const uint32_t font_info = BASE + 0x400, metric = BASE + 0x480;
+    uint32_t dc = draw(dll, "CreateCompatibleDC", (uint32_t[]){0}, 1);
+    assert(dc);
+    uint32_t screen = draw("USER32.dll", "GetDC", &child, 1);
+    assert(screen);
+    assert(!draw("USER32.dll", "ReleaseDC", (uint32_t[]){parent,screen}, 2));
+    assert(draw("USER32.dll", "ReleaseDC", (uint32_t[]){child,screen}, 2));
+    r86_put_u32(ram + 0x400, 18);
+    uint32_t font = draw(dll, "CreateFontIndirectW", &font_info, 1);
+    assert(font && font != dc);
+    uint32_t previous = draw(dll, "SelectObject", (uint32_t[]){dc,font}, 2);
+    assert(previous);
+    assert(draw(dll, "GetTextMetricsW", (uint32_t[]){dc,metric}, 2));
+    assert(pe_u32(ram + 0x480) > 0);
+    assert(!draw(dll, "GetTextMetricsW", (uint32_t[]){font,metric}, 2));
+    assert(draw(dll, "SelectObject", (uint32_t[]){dc,previous}, 2) == font);
+    assert(draw(dll, "DeleteObject", &font, 1));
+    assert(draw(dll, "DeleteDC", &dc, 1) && !draw(dll, "DeleteDC", &dc, 1));
+}
+
+static void test_bitmap(void)
+{
+    const unsigned root = 0x800, dib = root + 88, object = 0x500;
+    /* Numeric RT_BITMAP/100/neutral with a 2 x 1, 32-bpp DIB. */
+    const uint32_t tree[] = {0,0,0,0x10000,2,0x80000018,
+                             0,0,0,0x10000,100,0x80000030,
+                             0,0,0,0x10000,0,72,
+                             dib,48,0,0};
+    for (unsigned i = 0; i < sizeof tree / sizeof tree[0]; ++i)
+        r86_put_u32(ram + root + 4 * i, tree[i]);
+    r86_put_u32(ram + dib, 40);
+    r86_put_u32(ram + dib + 4, 2);
+    r86_put_u32(ram + dib + 8, 1);
+    r86_put_u32(ram + dib + 12, 0x200001);
+    r86_put_u32(ram + dib + 40, 0xff0000ff);
+    r86_put_u32(ram + dib + 44, 0xff00ff00);
+    image.resource_rva = root;
+    image.resource_size = 136;
+    uint32_t load[] = {BASE,100,0,0,0,0x2000};
+    uint32_t bitmap = draw("USER32.dll", "LoadImageW", load, 6);
+    assert(bitmap);
+    uint32_t info[] = {bitmap,24,BASE+object};
+    assert(draw("GDI32.dll", "GetObjectW", info, 3) == 24);
+    uint32_t guest_pixels = pe_u32(ram + object + 20);
+    uint8_t *pixels = r86_process_span(&process, guest_pixels, 8, 1);
+    assert(pixels && pe_u32(pixels) == 0xff0000ff && pe_u32(ram+object+4) == 2);
+    r86_put_u32(pixels, 0xff112233);
+    uint32_t copy = draw("USER32.dll", "CopyImage", (uint32_t[]){bitmap,0,0,0,0x2000}, 5);
+    assert(copy && copy != bitmap);
+    info[0] = copy;
+    assert(draw("GDI32.dll", "GetObjectW", info, 3) == 24);
+    uint32_t copy_va = pe_u32(ram + object + 20);
+    assert(copy_va != guest_pixels && pe_u32(r86_process_span(&process, copy_va, 8, 0)) == 0xff112233);
+    uint32_t list = draw("COMCTL32.dll", "ImageList_Create", (uint32_t[]){1,1,0x21,0,0}, 5);
+    assert(list && draw("COMCTL32.dll", "ImageList_AddMasked", (uint32_t[]){list,copy,0}, 3) == 0);
+    assert(draw("COMCTL32.dll", "ImageList_Destroy", &list, 1));
+    assert(!draw("COMCTL32.dll", "ImageList_Destroy", &list, 1));
+    assert(draw("GDI32.dll", "DeleteObject", &copy, 1));
+    assert(draw("GDI32.dll", "DeleteObject", &bitmap, 1));
+    r86_put_u32(ram + dib + 8, 100); /* Pixel rows extend past the resource. */
+    assert(!draw("USER32.dll", "LoadImageW", load, 6));
+}
+
 int main(void)
 {
     r86_window_bridge_init(&bridge, &image);
     bridge.process = &process;
     install_classes();
+    test_font();
+    test_bitmap();
+    r86_gdi_close(&gdi);
     assert(invoke("GetDlgCtrlID", &child, 1) == 123);
+    assert(invoke("GetClientRect", (uint32_t[]){child,BASE+0x300}, 2));
+    assert(pe_u32(ram+0x300) == 0 && pe_u32(ram+0x304) == 0);
+    assert(pe_u32(ram+0x308) == 100 && pe_u32(ram+0x30c) == 100);
+    assert(!invoke("GetClientRect", (uint32_t[]){0,BASE+0x300}, 2));
+    r86_put_u32(ram, child);
+    r86_put_u32(ram+4, BASE+sizeof ram-15);
+    uint32_t words = 2, bad = 0;
+    assert(r86_window_named_dispatch(&bridge,"GetClientRect",BASE,&words,&bad) == -1);
+    assert(bad == BASE+sizeof ram-15);
     assert(invoke("GetParent", &child, 1) == parent);
     assert(invoke("IsWindow", &parent, 1));
     assert(invoke("IsChild", (uint32_t[]){parent, child}, 2));
@@ -112,6 +201,6 @@ int main(void)
     assert(invoke("UnregisterClassW", (uint32_t[]){BASE+NAME,BASE}, 2));
     r86_window_bridge_close(&bridge);
     r86_process_close(&process);
-    puts("PASS: two guest window classes, child lifetime and marshalled CREATESTRUCTW");
+    puts("PASS: guest windows, font and DC ownership, and embedded DIB pixel copies");
     return 0;
 }

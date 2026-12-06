@@ -41,6 +41,10 @@ int main(void)
     assert(call("StrChrW", BASE+33, 0xd55c, 0, 2) == 1 && value == BASE+37);
     assert(call("StrChrIW", BASE+33, 'B', 0, 2) == 1 && value == BASE+35);
     assert(call("StrChrIW", BASE+33, 'X', 0, 2) == 1 && !value);
+    put(135, (uint16_t[]){'B',0xd55c,0}, 3);
+    assert(call("StrStrW", BASE+33, BASE+135, 0, 2) == 1 && !value);
+    assert(call("StrStrIW", BASE+33, BASE+135, 0, 2) == 1 && value == BASE+35);
+    assert(call("StrStrW", BASE+33, BASE+37, 0, 2) == 1 && value == BASE+37);
     put(65, (uint16_t[]){' ',0xd55c,' ',0xae00,'"',0}, 6);
     put(95, (uint16_t[]){'"',' ',0}, 3);
     assert(call("StrTrimW", BASE+65, BASE+95, 0, 2) == 1 && value);

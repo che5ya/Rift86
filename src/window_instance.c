@@ -7,7 +7,7 @@
 enum { WM_CREATE_GUEST = 1, WM_NCCREATE_GUEST = 0x81, CS32_BYTES = 48 };
 #define WS_CHILD_GUEST UINT32_C(0x40000000)
 
-static R86Window *lookup(R86WindowBridge *b, uint32_t id)
+R86Window *r86_window_lookup(R86WindowBridge *b, uint32_t id)
 {
     if (!b->objects || !id) return NULL;
     for (unsigned i = 0; i < R86_WINDOWS; ++i) {
@@ -70,13 +70,20 @@ static int create(R86WindowBridge *b, const uint32_t *a, uint32_t *value)
         int read = r86_window_text(b, a[2], title, sizeof title/sizeof *title, value);
         if (read < 1) return read < 0 ? -1 : 1;
     }
-    R86Window *parent = lookup(b, a[8]);
+    R86Window *parent = r86_window_lookup(b, a[8]);
     if ((a[8] || (a[3] & WS_CHILD_GUEST)) && !parent) return 1;
     if (a[9] && !(a[3] & WS_CHILD_GUEST)) return 1; /* Native guest menus require their own handle mapping. */
     R86Window *w = unused(b);
     if (!w) return 1;
     *w = (R86Window){.bridge=b, .wc=wc, .wndproc=wc->wndproc, .hwnd=b->next_hwnd++,
                      .parent=a[8], .id=a[9], .style=a[3], .ex_style=a[0]};
+#ifndef _WIN32
+    w->x = (int32_t)a[4];
+    w->y = (int32_t)a[5];
+    w->width = (int32_t)a[6];
+    w->height = (int32_t)a[7];
+    w->visible = (a[3] & UINT32_C(0x10000000)) != 0;
+#endif
     R86WindowPlacement place = {.ex_style=a[0], .style=a[3], .x=a[4], .y=a[5],
         .width=a[6], .height=a[7], .title=a[2] ? title : NULL,
         .parent=parent ? &parent->host : NULL, .child_id=a[9]};
@@ -134,7 +141,7 @@ int r86_window_instance(R86WindowBridge *b, const char *name, const uint32_t *a,
         int handled = create(b, a, value);
         if (b->callback_error.status == R86_RETURNED) return handled;
     } else {
-        R86Window *w = lookup(b, a[0]);
+        R86Window *w = r86_window_lookup(b, a[0]);
         if (!w) return 1;
         if (!strcmp(name, "GetDlgCtrlID")) { *value = w->id; return 1; }
         if (!strcmp(name, "GetParent")) {
@@ -143,10 +150,10 @@ int r86_window_instance(R86WindowBridge *b, const char *name, const uint32_t *a,
         }
         if (!strcmp(name, "IsWindow")) { *value = 1; return 1; }
         if (!strcmp(name, "IsChild")) {
-            R86Window *child = lookup(b, a[1]);
+            R86Window *child = r86_window_lookup(b, a[1]);
             while (child && (child->style & WS_CHILD_GUEST)) {
                 if (child->parent == w->hwnd) { *value = 1; break; }
-                child = lookup(b, child->parent);
+                child = r86_window_lookup(b, child->parent);
             }
             return 1;
         }

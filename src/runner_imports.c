@@ -28,6 +28,8 @@ static int process_import(RunnerImports *imports, const R86ProcessImport *symbol
     if (locale) return locale;
     int gui = r86_gui_dispatch(&imports->gui, symbol, args_va, argc, value);
     if (gui) return gui;
+    int drawing = r86_gdi_dispatch(&imports->gdi, symbol, args_va, argc, value);
+    if (drawing) return drawing;
     if (r86_same_dll(symbol->dll, "SHELL32.dll"))
         return r86_folder_dispatch(&imports->platform, symbol->name, args_va, argc, value);
     if (r86_same_dll(symbol->dll, "SHLWAPI.dll")) {

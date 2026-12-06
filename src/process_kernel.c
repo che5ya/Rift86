@@ -4,7 +4,7 @@
 
 #include <string.h>
 
-enum { INITIALIZE, ENTER, LEAVE, DELETE_SECTION, INCREMENT, ALLOCATE, RELEASE };
+enum { INITIALIZE, ENTER, LEAVE, DELETE_SECTION, INCREMENT, ALLOCATE, RELEASE, MUL_DIV };
 static const struct { const char *name; unsigned words; } exports[] = {
     [INITIALIZE] = {"InitializeCriticalSection", 1},
     [ENTER] = {"EnterCriticalSection", 1},
@@ -12,7 +12,7 @@ static const struct { const char *name; unsigned words; } exports[] = {
     [DELETE_SECTION] = {"DeleteCriticalSection", 1},
     [INCREMENT] = {"InterlockedIncrement", 1},
     [ALLOCATE] = {"VirtualAlloc", 4},
-    [RELEASE] = {"VirtualFree", 3}
+    [RELEASE] = {"VirtualFree", 3}, [MUL_DIV] = {"MulDiv", 3}
 };
 
 static int fault(uint32_t *value, uint32_t va)
@@ -79,6 +79,19 @@ static int critical_section(unsigned op, uint8_t *section)
     return 1;
 }
 
+/* Signed product fits in int64_t. Round the quotient to nearest, with
+ * ties away from zero, before checking the signed result range. */
+static uint32_t multiply_divide(const uint8_t *args)
+{
+    int64_t product = (int64_t)(int32_t)pe_u32(args) * (int32_t)pe_u32(args + 4);
+    int64_t divisor = (int32_t)pe_u32(args + 8);
+    if (!divisor) return UINT32_MAX;
+    if (divisor < 0) { divisor = -divisor; product = -product; }
+    int64_t half = divisor / 2;
+    int64_t rounded = (product < 0 ? product - half : product + half) / divisor;
+    return rounded < INT32_MIN || rounded > INT32_MAX ? UINT32_MAX : (uint32_t)rounded;
+}
+
 static size_t find_export(const char *name)
 {
     size_t i = 0;
@@ -104,6 +117,7 @@ int r86_kernel_dispatch(R86PlatformBridge *bridge, const char *name, uint32_t ar
         return fault(value, args_va);
     *argc = words;
     *value = 0;
+    if (op == MUL_DIV) { *value = multiply_divide(args); return 1; }
     if (op == ALLOCATE || op == RELEASE) {
         virtual_memory(bridge, op, args, value);
         return 1;

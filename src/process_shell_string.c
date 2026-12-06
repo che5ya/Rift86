@@ -10,11 +10,11 @@
 #include <shlwapi.h>
 #endif
 
-typedef enum { CMP, CMP_I, CMP_NI, CHR, CHR_I, COPY_N, TRIM } Op;
+typedef enum { CMP, CMP_I, CMP_NI, CHR, CHR_I, SUBSTR, SUBSTR_I, COPY_N, TRIM } Op;
 static const struct { const char *name; unsigned words; } exports[] = {
     [CMP] = {"StrCmpW", 2}, [CMP_I] = {"StrCmpIW", 2}, [CMP_NI] = {"StrCmpNIW", 3},
     [CHR] = {"StrChrW", 2}, [CHR_I] = {"StrChrIW", 2}, [COPY_N] = {"StrCpyNW", 3},
-    [TRIM] = {"StrTrimW", 2}
+    [TRIM] = {"StrTrimW", 2}, [SUBSTR] = {"StrStrW", 2}, [SUBSTR_I] = {"StrStrIW", 2}
 };
 typedef struct {
     const uint8_t *bytes;
@@ -123,6 +123,36 @@ static int find_char(Call *c)
     return 1;
 }
 
+static int find_string(Call *c)
+{
+    if (!c->args[0] || !c->args[1]) return 1;
+    Text haystack, needle;
+    if (read_text(c, c->args[0], SIZE_MAX, &haystack) < 0 ||
+        read_text(c, c->args[1], SIZE_MAX, &needle) < 0) return -1;
+#ifdef _WIN32
+    WCHAR *text = wide(&haystack), *search = wide(&needle);
+    if (text && search) {
+        const WCHAR *match = c->op == SUBSTR ? StrStrW(text, search) : StrStrIW(text, search);
+        if (match) *c->value = c->args[0] + (uint32_t)(2 * (match - text));
+    }
+    free(search); free(text);
+#else
+    if (needle.units > haystack.units) return 1;
+    int ignore_case = c->op == SUBSTR_I;
+    for (size_t i = 0; i <= haystack.units - needle.units; ++i) {
+        size_t j = 0;
+        while (j < needle.units &&
+               fold(pe_u16(haystack.bytes + 2 * (i + j)), ignore_case) ==
+               fold(pe_u16(needle.bytes + 2 * j), ignore_case)) ++j;
+        if (j == needle.units) {
+            *c->value = c->args[0] + (uint32_t)(2 * i);
+            break;
+        }
+    }
+#endif
+    return 1;
+}
+
 static int copy_n(Call *c)
 {
     uint32_t capacity = c->args[2];
@@ -191,5 +221,6 @@ int r86_shell_string_dispatch(R86Process *process, const char *name, uint32_t ar
     if (op == TRIM) return trim(&c);
     if (op == COPY_N) return copy_n(&c);
     if (op == CHR || op == CHR_I) return find_char(&c);
+    if (op == SUBSTR || op == SUBSTR_I) return find_string(&c);
     return compare(&c);
 }

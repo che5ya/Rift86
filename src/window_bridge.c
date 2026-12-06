@@ -189,7 +189,7 @@ int r86_window_named_dispatch(R86WindowBridge *b, const char *name, uint32_t arg
         if (!strcmp(name, "UnregisterClassW")) return unregister_class(b, a, value);
         return r86_window_instance(b, name, a, value);
     }
-    return 0;
+    return r86_window_geometry(b, name, args_va, argc, value);
 }
 
 int r86_window_dispatch(void *context, uint32_t target, uint32_t args_va,

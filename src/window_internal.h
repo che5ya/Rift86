@@ -18,6 +18,11 @@ typedef struct {
     R86WindowBridge *bridge;
     R86WindowClass *wc;
     uint32_t hwnd, wndproc, parent, id, style, ex_style, userdata, callback_depth;
+#ifndef _WIN32
+    int32_t x, y, width, height;
+    int visible;
+    uint32_t scroll[2][5];
+#endif
     int destroying;
     uint8_t extra[R86_WINDOW_EXTRA];
 } R86Window;
@@ -31,4 +36,7 @@ const uint8_t *r86_window_span(const R86PeImage *image, uint32_t va, size_t byte
 int r86_window_text(R86WindowBridge *b, uint32_t va, uint16_t *out, size_t cap, uint32_t *value);
 int r86_window_class(R86WindowBridge *b, uint32_t id, R86WindowClass **wc, uint32_t *value);
 int r86_window_instance(R86WindowBridge *b, const char *name, const uint32_t *a, uint32_t *value);
+R86Window *r86_window_lookup(R86WindowBridge *b, uint32_t id);
+int r86_window_geometry(R86WindowBridge *b, const char *name, uint32_t args_va,
+                        uint32_t *argc, uint32_t *value);
 #endif

@@ -21,10 +21,15 @@
 #include <wctype.h>
 #endif
 
-typedef enum { UNKNOWN, OLE_INIT, OLE_CLOSE, CONTROLS, REGISTER_MESSAGE, REGISTER_FORMAT, CARET_BLINK, DOUBLE_CLICK_TIME } GuiOp;
+typedef enum {
+    UNKNOWN, OLE_INIT, OLE_CLOSE, DROP_REGISTER, DROP_REVOKE, CONTROLS,
+    REGISTER_MESSAGE, REGISTER_FORMAT, CARET_BLINK, DOUBLE_CLICK_TIME
+} GuiOp;
 static const struct { const char *dll, *name; GuiOp op; } exports[] = {
     {"OLE32.dll", "OleInitialize", OLE_INIT},
     {"OLE32.dll", "OleUninitialize", OLE_CLOSE},
+    {"OLE32.dll", "RegisterDragDrop", DROP_REGISTER},
+    {"OLE32.dll", "RevokeDragDrop", DROP_REVOKE},
     {"COMCTL32.dll", "InitCommonControlsEx", CONTROLS},
     {"USER32.dll", "RegisterWindowMessageW", REGISTER_MESSAGE},
     {"USER32.dll", "RegisterClipboardFormatW", REGISTER_FORMAT},
@@ -163,11 +168,26 @@ static int registered_name(R86GuiBridge *b, GuiOp op, uint32_t va, uint32_t *val
     return fail(b, 87, value);
 }
 
+static int drop_target(R86GuiBridge *b, GuiOp op, uint32_t va, uint32_t *argc, uint32_t *value)
+{
+    uint32_t words = op == DROP_REGISTER ? 2 : 1;
+    if (*argc < words || !r86_process_span(b->platform->process, va, words * 4, 0))
+        return fault(value, va);
+    *argc = words;
+    /* Scintilla treats drop registration as optional. A guest COM vtable
+     * needs a separate proxy before it can be registered with native OLE. */
+    *value = op == DROP_REGISTER ? UINT32_C(0x80004001) /* E_NOTIMPL */
+                                 : UINT32_C(0x80040100); /* DRAGDROP_E_NOTREGISTERED */
+    return 1;
+}
+
 int r86_gui_dispatch(R86GuiBridge *b, const R86ProcessImport *symbol, uint32_t args_va,
                      uint32_t *argc, uint32_t *value)
 {
     GuiOp op = operation(symbol);
     if (op == UNKNOWN) return 0;
+    if (op == DROP_REGISTER || op == DROP_REVOKE)
+        return drop_target(b, op, args_va, argc, value);
     if (op == CARET_BLINK || op == DOUBLE_CLICK_TIME) {
         *argc = 0;
 #ifdef _WIN32

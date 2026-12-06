@@ -1,0 +1,36 @@
+#ifndef RIFT86_WINDOW_GDI_INTERNAL_H
+#define RIFT86_WINDOW_GDI_INTERNAL_H
+#include "window_gdi.h"
+#include "window_internal.h"
+
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
+
+typedef enum { MEMORY_DC, WINDOW_DC, FONT, GDI_BITMAP, IMAGE_LIST, BORROWED } R86GdiKind;
+struct R86GdiObject {
+    R86GdiObject *next;
+    uintptr_t native, owner;
+    void *native_pixels;
+    uint32_t id;
+    R86GdiKind kind;
+    uint32_t width, height, stride, bits, count, pixels_va;
+#ifndef _WIN32
+    uint32_t font_height, stock, selected_font, selected_bitmap, text_align, text_color, background_color, background_mode;
+#endif
+};
+
+typedef enum {
+    GET_DC, RELEASE_DC, CREATE_DC, DELETE_DC, CREATE_BITMAP, CREATE_FONT_A, CREATE_FONT_W,
+    DEVICE_CAPS, STOCK, SELECT, DELETE_OBJECT, FONT_METRICS, TEXT_SIZE_A, TEXT_SIZE_W, TEXT_ALIGN, TEXT_COLOR, BACKGROUND_COLOR, BACKGROUND_MODE,
+    LOAD_BITMAP, COPY_BITMAP, OBJECT_INFO, CREATE_LIST, ADD_LIST_MASKED, DESTROY_LIST
+} R86GdiOp;
+
+R86GdiObject *r86_gdi_find(const R86GdiBridge *gdi, uint32_t id);
+R86GdiObject *r86_gdi_dc(const R86GdiBridge *gdi, uint32_t id);
+R86GdiObject *r86_gdi_track(R86GdiBridge *gdi, R86GdiKind kind, uintptr_t native, uintptr_t owner);
+void r86_gdi_forget(R86GdiBridge *gdi, R86GdiObject *object);
+int r86_gdi_images(R86GdiBridge *gdi, R86GdiOp op, const uint32_t *a, uint32_t *value);
+int r86_gdi_font(R86GdiBridge *gdi, R86GdiOp op, const uint32_t *a, uint32_t *value);
+#endif

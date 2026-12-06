@@ -68,6 +68,21 @@ static void test_controls(void)
     assert(invoke("COMCTL32.dll", "InitCommonControlsEx", tail, -1) == tail);
 }
 
+static void test_optional_drop_target(void)
+{
+    const R86ProcessImport registration = {"ole32.dll", "RegisterDragDrop"};
+    r86_put_u32(ram, 0x10001);
+    r86_put_u32(ram + 4, BASE + 64);
+    uint32_t argc = 5, value;
+    assert(r86_gui_supported(&registration));
+    assert(r86_gui_dispatch(&gui, &registration, BASE, &argc, &value) == 1);
+    assert(argc == 2 && value == UINT32_C(0x80004001)); /* E_NOTIMPL */
+    const R86ProcessImport revocation = {"OLE32.dll", "RevokeDragDrop"};
+    assert(invoke(revocation.dll, revocation.name, 0x10001, 1) == UINT32_C(0x80040100));
+    argc = 1;
+    assert(r86_gui_dispatch(&gui, &registration, BASE, &argc, &value) == -1 && value == BASE);
+}
+
 static void test_message(void)
 {
     static const char taskbar[] = "TaskbarCreated";
@@ -111,6 +126,7 @@ int main(void)
         assert(r86_gui_dispatch(&gui, timing+i, 0, &argc, &value) == 1 && !argc && value == expected[i]);
     }
     test_ole();
+    test_optional_drop_target();
     test_controls();
     memset(ram, 0, sizeof ram);
     test_message();

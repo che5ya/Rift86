@@ -196,6 +196,10 @@ int r86_crt_memory(R86CrtCall *call)
         return 1;
     }
     switch (call->op) {
+    case CRT_ABS:
+        /* MSVCRT preserves the bit pattern for INT_MIN on i386. */
+        *call->value = (int32_t)call->args[0] < 0 ? 0u - call->args[0] : call->args[0];
+        return 1;
     case CRT_MALLOC:
         *call->value = r86_process_alloc(process, call->args[0]);
         return 1;

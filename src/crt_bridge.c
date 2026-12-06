@@ -27,7 +27,7 @@ static const CrtExport exports[] = {
     {"strcpy", CRT_STRCPY, 2}, {"strncpy", CRT_STRNCPY, 3}, {"strncat", CRT_STRNCAT, 3},
     {"strncmp", CRT_STRNCMP, 3}, {"strchr", CRT_STRCHR, 2}, {"strstr", CRT_STRSTR, 2},
     {"wcscmp", CRT_WCSCMP, 2}, {"wcsstr", CRT_WCSSTR, 2},
-    {"isalnum", CRT_ISALNUM, 1}, {"isalpha", CRT_ISALPHA, 1}, {"isdigit", CRT_ISDIGIT, 1},
+    {"abs", CRT_ABS, 1}, {"isalnum", CRT_ISALNUM, 1}, {"isalpha", CRT_ISALPHA, 1}, {"isdigit", CRT_ISDIGIT, 1},
     {"isupper", CRT_ISUPPER, 1}, {"islower", CRT_ISLOWER, 1}, {"ispunct", CRT_ISPUNCT, 1},
     {"isspace", CRT_ISSPACE, 1}, {"iscntrl", CRT_ISCNTRL, 1},
     {"tolower", CRT_TOLOWER, 1}, {"toupper", CRT_TOUPPER, 1},

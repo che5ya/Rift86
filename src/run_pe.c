@@ -112,6 +112,7 @@ static int run_entry(const R86PeImage *image, int argc, char **argv, int trace)
     imports.files.code_size = image->code_size;
     r86_window_bridge_init(&imports.window, image);
     imports.window.trace = trace;
+    imports.gdi.window = &imports.window;
     if (argc && (!r86_process_init(&imports.process, image, argc, argv) ||
                  !r86_crt_init(&imports.crt, &imports.process))) {
         fputs("Cannot initialize guest process arguments or CRT data\n", stderr);
@@ -153,6 +154,7 @@ done:
     r86_token_close(&imports.tokens);
     r86_console_close(&imports.console);
     r86_find_close(&imports.find);
+    r86_gdi_close(&imports.gdi);
     r86_window_bridge_close(&imports.window);
     r86_icons_close(&imports.icons);
     r86_monitor_close(&imports.monitor);

@@ -79,11 +79,25 @@ static void test_critical_and_interlocked(void)
     assert(r86_kernel_dispatch(&bridge, "VirtualAlloc", base, &argc, &va) == -1 && va == base);
 }
 
+static void test_multiply_divide(void)
+{
+    const int32_t cases[][4] = {
+        {3, 3, 2, 5}, {-3, 3, 2, -5}, {3, 3, -2, -5}, {-3, 3, -2, 5},
+        {3, 2, 5, 1}, {4, 2, 5, 2}, {INT32_MAX, 96, 96, INT32_MAX},
+        {INT32_MAX, 2, 1, -1}, {1, 1, 0, -1}
+    };
+    for (unsigned i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        for (unsigned j = 0; j < 3; ++j) r86_put_u32(ram + j * 4, (uint32_t)cases[i][j]);
+        assert(invoke("MulDiv", 3, 1) == (uint32_t)cases[i][3]);
+    }
+}
+
 int main(void)
 {
     assert(r86_kernel_supported("VirtualAlloc"));
     assert(!r86_kernel_supported("VirtualProtect"));
     test_virtual_pages();
+    test_multiply_divide();
     test_critical_and_interlocked();
     r86_process_close(&process);
     puts("PASS: guest virtual pages, recursive critical sections and InterlockedIncrement");

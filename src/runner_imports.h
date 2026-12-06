@@ -13,12 +13,13 @@
 #include "process_monitor.h"
 #include "process_token.h"
 #include "variant_bridge.h"
-#include "window_bridge.h"
+#include "window_gdi.h"
 
 typedef struct {
     R86BstrBridge bstr;
     R86FileBridge files;
     R86WindowBridge window;
+    R86GdiBridge gdi;
     R86VariantBridge variant;
     R86Process process;
     R86CrtBridge crt;

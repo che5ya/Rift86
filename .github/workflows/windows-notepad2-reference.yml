@@ -8,6 +8,7 @@ on:
       - '.github/workflows/windows-notepad2-reference.yml'
       - 'src/**'
       - 'tests/build_windows_x64.cmd'
+      - 'tests/test_window_instances.c'
       - 'tests/notepad2_driver.c'
       - 'tests/notepad2_release.json'
       - 'tests/licenses/**'
@@ -71,6 +72,10 @@ jobs:
       - name: Verify scalar messages across two Windows threads
         shell: cmd
         run: build\test-window-input.exe
+
+      - name: Verify guest window and GDI ownership on Windows
+        shell: cmd
+        run: build\test-window-instances.exe
 
       - name: Compare native x86 and Rift86 editing on Windows
         shell: pwsh
