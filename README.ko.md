@@ -8,7 +8,7 @@ Rift86은 ARM32 Windows에서 기존 x86용 Windows 데스크톱 앱을 실행�
 
 첫 시험 환경은 타사 데스크톱 프로그램을 실행할 수 있도록 설정된 1세대 Surface RT(Tegra 3)와 Windows RT 8.1입니다. 32비트 x86 Windows 실행 파일을 불러와 명령어를 해석하고, 지원하는 Win32 호출을 기기의 Windows RT에 전달하는 구조를 목표로 합니다. 게스트 Windows를 별도로 설치할 필요가 없습니다.
 
-Surface RT에서 x86 시험 프로그램으로 `42` 반환, 파일 생성과 쓰기, 창 메시지 중첩 처리, 매핑된 PE 리소스 값 읽기를 확인했습니다. 같은 기기에서 독립 실행형 x86용 7-Zip 25.01로 한글 이름의 파일과 하위 폴더의 파일을 압축하고 해제했습니다. 다음 실기 시험에서는 Notepad2 4.2.25에서 한글 문서를 열고 편집합니다. [로드맵](ROADMAP.ko.md)
+Surface RT에서 x86 시험 프로그램으로 `42` 반환, 파일 생성과 쓰기, 창 메시지 중첩 처리, 매핑된 PE 리소스 값 읽기를 확인했습니다. 같은 기기에서 독립 실행형 x86용 7-Zip 25.01로 한글 이름의 파일과 하위 폴더의 파일을 압축하고 해제했습니다. Notepad2 4.2.25에서도 한글 문서를 열어 편집하고 저장한 뒤 다시 여는 시험을 통과했습니다. [로드맵](ROADMAP.ko.md)
 
 ## 기반 코드와 실행 엔진 교체
 
@@ -95,9 +95,11 @@ make device-sevenzip-test SEVENZIP_DIR=/path/to/extra SEVENZIP_SOURCE=/path/to/7
 
 ## Notepad2 4.2.25 한글 편집 시험
 
+**Surface RT 실기 검증 결과.** Windows RT 8.1(ARM32, 빌드 6.3.9600)을 실행하는 1세대 Surface RT에서 clang 23.1.3으로 빌드한 `2b66663` 실행기가 Notepad2 4.2.25(i386) 시험 10개를 모두 통과했습니다. 대조 시험 세 건은 중첩 창 콜백, C++ 문자열, CRT 정렬을 확인했습니다. Notepad2는 `한글.txt`를 열고 둘째 줄을 수정한 뒤 실행 취소와 다시 실행을 수행했습니다. 문서를 저장하고 정상 종료한 뒤 새 인스턴스에서 다시 열어 내용을 확인했습니다. 시험 프로그램의 종료 코드는 0이었고, UTF-8 BOM과 CRLF 줄바꿈을 포함한 저장 파일 27바이트가 기준 파일과 모두 일치했습니다.
+
 **Linux 호스트**에서 Rift86은 고정된 i386 Notepad2 4.2.25의 가져오기 504개를 연결하고 창 클래스 네 개를 등록한 뒤 Scintilla의 창 생성 콜백을 실행합니다. 선택 기능인 OLE 드롭 등록에 실패 HRESULT를 반환한 후 글꼴 측정, 창 영역 및 스크롤 상태 처리, 도구 모음 비트맵을 이미지 목록으로 변환하는 단계까지 진행했습니다. `6c47e95`에서 Surface RT(Windows RT 8.1 ARM32, 빌드 6.3.9600)는 창 대조 시험을 통과했고 Windows x64 Rift86과 같은 `COMCTL32!CreateStatusWindowW` 호출까지 도달했습니다. 갱신된 Linux 실행기는 공용 컨트롤을 생성한 뒤 문서를 열기 전 MSVCP60의 `std::_Lockit` 생성자까지 진행했습니다. [게스트 실행 파일과 저작권 고지](PROVENANCE.md#notepad2-4225-test-guest)
 
-`67074d1`에서 1세대 Surface RT(Windows RT 8.1, ARM32, 빌드 6.3.9600)는 중첩 창 시험을 통과했고 Notepad2 시작 중 `OLE32!RegisterDragDrop`까지 도달했습니다. Windows x64용 Rift86도 같은 호출까지 도달했습니다. Windows Server 2022의 WOW64에서 네이티브 x86 기준 시험은 열기·편집·저장·재열기를 모두 통과했습니다. 종료 코드는 0이었고 저장 파일의 SHA-256은 `1a03408e4c9086c5cfeb69d1ed3e0587f9aa4d1e2c7e47d270e0e75333ebdd11`이었습니다. ARM32 기기 편집은 아직 미검증입니다. [Windows 기준 시험 결과](https://github.com/che5ya/Rift86/actions/runs/47636216184/job/146039883255)
+`67074d1`에서 1세대 Surface RT(Windows RT 8.1, ARM32, 빌드 6.3.9600)는 중첩 창 시험을 통과했고 Notepad2 시작 중 `OLE32!RegisterDragDrop`까지 도달했습니다. Windows x64용 Rift86도 같은 호출까지 도달했습니다. Windows Server 2022의 WOW64에서 네이티브 x86 기준 시험은 열기·편집·저장·재열기를 모두 통과했습니다. 종료 코드는 0이었고 저장 파일의 SHA-256은 `1a03408e4c9086c5cfeb69d1ed3e0587f9aa4d1e2c7e47d270e0e75333ebdd11`이었습니다. [Windows 기준 시험 결과](https://github.com/che5ya/Rift86/actions/runs/47636216184/job/146039883255)
 
 `b292691`에서 Surface RT(Windows RT 8.1 ARM32, 빌드 6.3.9600)의 창 대조 시험과 Notepad2 4.2.25 시험은 모두 게스트 진입 전에 `0xC0000139`(DLL 함수 진입점 누락)로 종료됐습니다. 이 ARM32 실행 파일은 COMCTL32의 창 서브클래스 함수 네 개를 이름으로 정적 가져오기했습니다. 수정한 실행기는 공용 컨트롤을 만들 때 함수 이름이나 기존 서수로 이를 찾습니다. 기기용 패키지를 만들 때 ARM32 가져오기 테이블도 확인합니다. Surface RT에서 `8df8904`로 다시 시험한 결과 기본 창 시험을 통과했고 Windows x64와 같은 `std::_Lockit` 생성자에 도달했습니다.
 
@@ -112,7 +114,7 @@ make device-notepad2-test NOTEPAD2_ARCHIVE=/path/to/notepad2_4.2.25_x86.zip
 make device-notepad2-test NOTEPAD2_EXE=/path/to/Notepad2.exe
 ```
 
-Surface RT에서 `build/Rift86-SurfaceRT-Notepad2.zip`을 풀고 그 폴더의 `run-test.cmd`를 실행합니다. 같은 폴더에 `result.txt`가 생성됩니다. 창 콜백 대조 시험과 열기·편집·저장·재열기가 모두 `PASS`이고 `Notepad2 workflow: PASS`와 저장 파일의 바이트 일치까지 기록되어야 전체 통과입니다. 도중에 멈추면 보고서에서 마지막으로 완료한 단계와 시험 프로그램 또는 게스트의 진단을 확인할 수 있습니다. [고정된 다운로드 주소와 SHA-256](tests/notepad2_release.json)
+Surface RT에서 `build/Rift86-SurfaceRT-Notepad2.zip`을 풀고 그 폴더의 `run-test.cmd`를 실행합니다. 같은 폴더에 `result.txt`가 생성됩니다. 창 콜백·C++ 문자열·CRT 정렬 대조 시험 3개와 열기·편집·실행 취소·다시 실행·저장·종료·재열기 7개가 모두 `PASS`여야 합니다. `Notepad2 workflow: PASS`, 시험 프로그램 종료 코드 0, 저장 파일의 바이트 일치까지 확인하면 전체 통과입니다. 도중에 멈추면 보고서에서 마지막으로 완료한 단계와 시험 프로그램 또는 게스트의 진단을 확인할 수 있습니다. [고정된 다운로드 주소와 SHA-256](tests/notepad2_release.json)
 
 ## 7-Zip 25.01 기동 시험 이력
 
