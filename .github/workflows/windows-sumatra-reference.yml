@@ -52,6 +52,14 @@ jobs:
             $zip = Join-Path $runs[0].FullName 'SumatraPDF-3.1.2.zip'
             if (Test-Path -LiteralPath $zip) { Copy-Item -LiteralPath $zip -Destination $kit }
           }
+          if ($runs.Count -eq 1) {
+            $exe = Join-Path $runs[0].FullName 'SumatraPDF.exe'
+            if (Test-Path -LiteralPath $exe) {
+              $header = & "${env:ProgramFiles}\LLVM\bin\llvm-readobj.exe" --file-headers $exe
+              $dirs = @($header | Where-Object { $_ -match '(RVA|Size): 0x[1-9A-F]' } | ForEach-Object { $_.Trim() })
+              if ($dirs.Count) { Write-Output "::notice title=SumatraPDF PE32 directories::$($dirs -join ', ')" }
+            }
+          }
           & $batch
           $rift86 = $LASTEXITCODE
           Report-ViewerTrial 'Rift86' $rift86

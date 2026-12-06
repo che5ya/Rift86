@@ -120,7 +120,7 @@ Extract `build/Rift86-SurfaceRT-Notepad2.zip` on Surface RT and run `run-test.cm
 
 Build the Surface RT ZIP with `make device-sumatra-test` using the ARM32 toolchain below. Extract `build/Rift86-SurfaceRT-SumatraPDF.zip` and run `run-test.cmd` with a visible desktop. The script runs a missing-executable check and a window callback control, then uses the original portable i386 SumatraPDF from the publisher. It downloads and checks the pinned ZIP if `SumatraPDF-3.1.2.zip` is absent beside the script. Each run uses a fresh directory and its own viewer settings.
 
-The trial opens a generated PDF, checks the toolbar's three-page count, navigates to pages 2 and 3, checks that 200% zoom increases the rendered area of a colored marker, closes the viewer, and verifies page 1 again in a fresh process. See `result.txt` for each stage, the captured Rift86 trace and any skipped checks. Surface RT compatibility is pending the device run. [Test driver](tests/sumatra_driver.c) · [Windows reference workflow](.github/workflows/windows-sumatra-reference.yml)
+The trial opens a generated PDF, checks that the last page is the third by its rendered marker, navigates to pages 2 and 3, checks that 200% zoom increases the rendered area of a colored marker, closes the viewer, and verifies page 1 again in a fresh process. See `result.txt` for each stage, the captured Rift86 trace and any skipped checks. Surface RT compatibility is pending the device run. [Test driver](tests/sumatra_driver.c) · [Windows reference workflow](.github/workflows/windows-sumatra-reference.yml)
 
 ## 7-Zip 25.01 startup test history
 

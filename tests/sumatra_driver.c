@@ -1,18 +1,17 @@
 /* Drive the pinned SumatraPDF viewer through its Windows UI. */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
-#include <commctrl.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <wchar.h>
 
 enum { OPEN_MS = 45000, CLOSE_MS = 5000, MESSAGE_MS = 1000 };
-enum { NEXT_PAGE = 430, ZOOM_200 = 448 };
+enum { NEXT_PAGE = 430, FIRST_PAGE = 432, LAST_PAGE = 433, ZOOM_200 = 448 };
 
 typedef struct {
     HANDLE process;
     DWORD pid;
-    HWND frame, canvas, toolbar;
+    HWND frame, canvas;
 } Viewer;
 
 typedef struct {
@@ -42,7 +41,7 @@ static int launch(Viewer *viewer, const wchar_t *runner, const wchar_t *guest,
         return 0;
     }
     CloseHandle(child.hThread);
-    *viewer = (Viewer){child.hProcess, child.dwProcessId, NULL, NULL, NULL};
+    *viewer = (Viewer){child.hProcess, child.dwProcessId, NULL, NULL};
     printf("Launched %s PID %lu\n", runner ? "Rift86" : "native x86",
            (unsigned long)viewer->pid);
     return 1;
@@ -63,7 +62,6 @@ static BOOL CALLBACK find_frame(HWND window, LPARAM data)
         !is_class(window, L"SUMATRA_PDF_FRAME")) return TRUE;
     viewer->frame = window;
     viewer->canvas = FindWindowExW(window, NULL, L"SUMATRA_PDF_CANVAS", NULL);
-    viewer->toolbar = FindWindowExW(window, NULL, TOOLBARCLASSNAMEW, NULL);
     return FALSE;
 }
 
@@ -72,18 +70,6 @@ static int send(HWND window, UINT id, WPARAM arg, LPARAM value)
     DWORD_PTR result;
     return window && SendMessageTimeoutW(window, id, arg, value,
                 SMTO_ABORTIFHUNG | SMTO_BLOCK | SMTO_ERRORONEXIT, MESSAGE_MS, &result);
-}
-
-static int page_total(HWND toolbar)
-{
-    HWND label = NULL;
-    while ((label = FindWindowExW(toolbar, label, L"Static", NULL))) {
-        wchar_t text[32] = {0};
-        /* WM_GETTEXT is a system message and Windows marshals the buffer. */
-        if (send(label, WM_GETTEXT, ARRAYSIZE(text), (LPARAM)text) &&
-            !wcscmp(text, L" / 3")) return 3;
-    }
-    return 0;
 }
 
 static void count_marks(Marks *marks, const uint32_t *pixels, size_t count)
@@ -133,15 +119,15 @@ static void report_marks(Marks marks)
     printf("Canvas pixels red=%u green=%u blue=%u\n", marks.red, marks.green, marks.blue);
 }
 
-static unsigned wait_for_page(Viewer *viewer, unsigned page, unsigned minimum, int *total)
+static unsigned wait_for_page(Viewer *viewer, unsigned page, unsigned minimum)
 {
     ULONGLONG start = GetTickCount64();
     Marks seen = {0};
     while (WaitForSingleObject(viewer->process, 0) == WAIT_TIMEOUT &&
            GetTickCount64() - start < OPEN_MS) {
-        if (!viewer->canvas || !viewer->toolbar) {
+        if (!viewer->canvas) {
             EnumWindows(find_frame, (LPARAM)viewer);
-            if (viewer->canvas && viewer->toolbar)
+            if (viewer->canvas)
                 SetWindowPos(viewer->frame, HWND_TOPMOST, 0, 0, 0, 0,
                              SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
         }
@@ -150,7 +136,6 @@ static unsigned wait_for_page(Viewer *viewer, unsigned page, unsigned minimum, i
             unsigned colors[] = {seen.red, seen.green, seen.blue};
             if (colors[page - 1] >= minimum && colors[page % 3] < 64 &&
                 colors[(page + 1) % 3] < 64) {
-                *total = page_total(viewer->toolbar);
                 report_marks(seen);
                 return colors[page - 1];
             }
@@ -194,30 +179,30 @@ static int workflow(const wchar_t *runner, const wchar_t *guest)
     };
     Viewer v = {0};
     unsigned completed = 0;
-    int total = 0;
-    if (!launch(&v, runner, guest, pdf) || !wait_for_page(&v, 1, 64, &total)) goto blocked;
+    if (!launch(&v, runner, guest, pdf) || !wait_for_page(&v, 1, 64)) goto blocked;
     puts("[open] PASS");
     ++completed;
-    if (total != 3) goto blocked;
+    if (!send(v.frame, WM_COMMAND, LAST_PAGE, 0) || !wait_for_page(&v, 3, 64)) goto blocked;
     puts("[page-count] PASS (3)");
     ++completed;
-    if (!send(v.frame, WM_COMMAND, NEXT_PAGE, 0)) goto blocked;
-    unsigned baseline = wait_for_page(&v, 2, 64, &total);
+    if (!send(v.frame, WM_COMMAND, FIRST_PAGE, 0) || !wait_for_page(&v, 1, 64) ||
+        !send(v.frame, WM_COMMAND, NEXT_PAGE, 0)) goto blocked;
+    unsigned baseline = wait_for_page(&v, 2, 64);
     if (!baseline) goto blocked;
     puts("[page-2] PASS");
     ++completed;
     if (!send(v.frame, WM_COMMAND, ZOOM_200, 0) ||
-        !wait_for_page(&v, 2, baseline * 3, &total)) goto blocked;
+        !wait_for_page(&v, 2, baseline * 3)) goto blocked;
     puts("[zoom] PASS (200%)");
     ++completed;
-    if (!send(v.frame, WM_COMMAND, NEXT_PAGE, 0) || !wait_for_page(&v, 3, 64, &total))
+    if (!send(v.frame, WM_COMMAND, NEXT_PAGE, 0) || !wait_for_page(&v, 3, 64))
         goto blocked;
     puts("[page-3] PASS");
     ++completed;
     if (!close_viewer(&v)) goto blocked;
     puts("[close] PASS");
     ++completed;
-    if (!launch(&v, runner, guest, pdf) || !wait_for_page(&v, 1, 64, &total) || total != 3 ||
+    if (!launch(&v, runner, guest, pdf) || !wait_for_page(&v, 1, 64) ||
         !close_viewer(&v)) goto blocked;
     puts("[reopen] PASS");
     puts("SumatraPDF viewer: PASS");
