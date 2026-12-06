@@ -27,7 +27,7 @@ process_headers := src/process.h src/process_user.h src/crt_bridge.h src/crt_int
                    src/platform_internal.h src/platform_disk_internal.h src/process_system.h src/process_token.h src/process_kernel.h src/process_console.h src/process_gui.h src/process_resource.h src/process_startup.h src/process_shell.h src/process_shell_string.h src/process_shell_disk.h src/process_local.h src/process_format.h src/process_lstring.h src/process_locale.h src/process_ini.h src/process_ini_file.h src/process_icons.h src/process_monitor.h src/process_folder.h src/process_find.h src/process_find_host.h \
                    src/platform_handles.h src/platform_host.h src/platform_path.h src/process_lookup.h src/platform_apis.inc src/runner_cli.h src/runner_imports.h
 runner_headers := $(process_headers) $(pe_headers) src/file_bridge.h src/file_host.h src/window_bridge.h \
-                  src/window_internal.h src/window_host.h src/variant_bridge.h src/bstr_bridge.h $(adapter_headers)
+                  src/window_internal.h src/window_host.h src/window_input_policy.h src/variant_bridge.h src/bstr_bridge.h $(adapter_headers)
 
 .PHONY: test test-native adapter adapter-arm runner runner-arm device-file-test windows-file-reference
 .PHONY: device-window-test windows-window-reference device-sevenzip-test device-notepad2-test
@@ -87,7 +87,7 @@ build/test_pe_mapping: tests/test_pe_mapping.c $(pe_sources) $(pe_headers) | bui
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -Isrc tests/test_pe_mapping.c \
 	  $(pe_sources) $(LDFLAGS) -o $@
 
-build/test_window_input: tests/test_window_input.c src/window_host.c src/window_host.h | build
+build/test_window_input: tests/test_window_input.c src/window_host.c src/window_host.h src/window_input_policy.h | build
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -Isrc $(filter %.c,$^) $(LDFLAGS) -o $@
 
 build/test_window_instances: tests/test_window_instances.c src/window_instance.c src/window_host.c src/window_bridge.c src/process.c $(runner_headers) | build

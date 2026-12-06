@@ -1,23 +1,8 @@
 #include "window_host.h"
+#include "window_input_policy.h"
 
 #include <stdbool.h>
 #include <stddef.h>
-
-enum { INPUT_NONE, INPUT_SCINTILLA, INPUT_NOTEPAD2 };
-
-static bool same_name(const uint16_t *wide, const char *name)
-{
-    while (*name && *wide == (unsigned char)*name) { ++wide; ++name; }
-    return !*name && !*wide;
-}
-
-static unsigned input_class(const uint16_t *name)
-{
-    if (same_name(name, "Scintilla")) return INPUT_SCINTILLA;
-    if (same_name(name, "Notepad2") || same_name(name, "Notepad2U") ||
-        same_name(name, "Notepad2B") || same_name(name, "Notepad2UB")) return INPUT_NOTEPAD2;
-    return INPUT_NONE;
-}
 
 /* Clear our bookkeeping even if the OS destroys a child with its parent. */
 static void detach(R86WindowHost *host)
@@ -63,6 +48,22 @@ static bool owns_window(const R86WindowHost *host)
            GetWindowLongPtrW(window, 0) == (LONG_PTR)host;
 }
 
+static R86WindowHost **attached(HWND window)
+{
+    R86WindowHost **link = &attached_windows;
+    while (*link && (*link)->window != window) link = &(*link)->next_attached;
+    return link;
+}
+
+static void detach_native(R86WindowHost **link)
+{
+    R86WindowHost *host = *link;
+    *link = host->next_attached;
+    if (GetWindowLongPtrW(host->window, 0) == (LONG_PTR)host)
+        SetWindowLongPtrW(host->window, 0, 0);
+    detach(host);
+}
+
 static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wp, LPARAM lp)
 {
     NativeSend *send = active_send;
@@ -72,15 +73,11 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wp, LPARAM
         send->pending = false;
         return (LRESULT)(int32_t)send->host->callback(send->host->context, message, (uint32_t)wp, (uint32_t)lp);
     }
-    R86WindowHost **link = &attached_windows;
-    while (*link && (*link)->window != window) link = &(*link)->next_attached;
+    R86WindowHost **link = attached(window);
     R86WindowHost *host = *link;
     if (host) {
         if (message == WM_NCDESTROY) {
-            *link = host->next_attached;
-            if (GetWindowLongPtrW(window, 0) == (LONG_PTR)host)
-                SetWindowLongPtrW(window, 0, 0);
-            detach(host);
+            detach_native(link);
         } else {
             uint32_t value;
             if (r86_window_host_input(host, message, (uintptr_t)wp, (uintptr_t)lp, &value))
@@ -223,27 +220,6 @@ int r86_window_host_create(R86WindowHost *host, R86WindowHostClass *cls,
     return 1;
 }
 
-/* Scintilla 2.24 messages used by the driver have scalar arguments only. */
-static bool editor_message(uint32_t message, uintptr_t wp, uintptr_t lp)
-{
-    if (message == 0x0102) return wp <= UINT16_MAX && lp == 1; /* WM_CHAR, one UTF-16 unit */
-    if (lp) return false;
-    switch (message) {
-    case 2007: /* SCI_GETCHARAT */
-    case 2024: /* SCI_GOTOLINE */
-        return wp <= INT32_MAX;
-    case 2006: /* SCI_GETLENGTH */
-    case 2137: /* SCI_GETCODEPAGE */
-    case 2143: /* SCI_GETSELECTIONSTART */
-    case 2145: /* SCI_GETSELECTIONEND */
-    case 2312: /* SCI_HOME */
-    case 2315: /* SCI_LINEENDEXTEND */
-        return !wp;
-    default:
-        return false;
-    }
-}
-
 static bool editor_owner(R86WindowHost *host)
 {
     while (host->child) {
@@ -261,9 +237,7 @@ int r86_window_host_input(R86WindowHost *host, uint32_t message, uintptr_t wp, u
     if (host->cls->input_class == INPUT_SCINTILLA) {
         if (!editor_message(message, wp, lp) || !editor_owner(host)) return 0;
     } else if (host->cls->input_class == INPUT_NOTEPAD2 && !host->parent) {
-        bool save = message == 0x0111 && wp == 40004; /* WM_COMMAND: IDM_FILESAVE */
-        bool close = message == 0x0010 && wp == 0; /* WM_CLOSE */
-        if (lp || (!save && !close)) return 0;
+        if (!main_message(message, wp, lp)) return 0;
     } else return 0;
     *result = 0;
     if (!delivering && host->input_ready && host->input_ready()) {
@@ -292,4 +266,15 @@ int r86_window_host_unregister(R86WindowHostClass *cls)
     return 1;
 }
 
-void r86_window_host_close(R86WindowHost *host) { r86_window_host_destroy(host); }
+void r86_window_host_close(R86WindowHost *host)
+{
+    if (!host || !host->window || !owns_class(host->cls)) return;
+    host->accept_input = 0;
+    if (r86_window_host_destroy(host)) return;
+#ifdef _WIN32
+    /* The bridge is retiring this record. A failed native destruction must
+     * not leave the thread registry pointing into the freed bridge. */
+    R86WindowHost **link = attached(host->window);
+    if (*link == host) detach_native(link);
+#endif
+}

@@ -97,7 +97,7 @@ make device-sevenzip-test SEVENZIP_DIR=/path/to/extra SEVENZIP_SOURCE=/path/to/7
 
 **Linux 호스트**의 Rift86에서 709,632바이트 i386판 `Notepad2.exe`의 정적 가져오기 504개를 연결하고 `0x0046e7a8`에서 앱의 x86 시작 코드를 실행했습니다. 편집기가 ListBoxX, Scintilla, CallTip, Notepad2 창 클래스를 등록하고 창 생성 콜백을 실행하는 것을 확인했습니다. Scintilla 자식 창을 생성하는 중 드래그 앤 드롭 대상을 등록하는 `OLE32!RegisterDragDrop` 호출(게스트 주소 `0x0044b4f9`)에서 멈춰 문서 열기에 도달하지 못했습니다. Surface RT에서의 한글 편집은 아직 미검증입니다. [게스트 실행 파일과 저작권 고지](PROVENANCE.md#notepad2-4225-test-guest)
 
-Windows Server 2022의 WOW64에서 네이티브 x86 기준 프로그램은 열기·편집·저장·재열기를 모두 통과했습니다. 종료 코드는 0이었고 저장 파일의 SHA-256은 `1a03408e4c9086c5cfeb69d1ed3e0587f9aa4d1e2c7e47d270e0e75333ebdd11`이었습니다. 커밋 `9a8ffc6`에서 Windows x64용 Rift86도 가져오기 504개를 연결하고 Linux와 같은 진입점에 도달했습니다. 편집기 창을 열기 전 게스트 주소 `0x0045f5d7`에서 `KERNEL32!GetPrivateProfileSectionW`를 호출하며 멈췄습니다. [Windows 기준 시험 결과](https://github.com/che5ya/Rift86/actions/runs/47634558519/job/146034566332)
+Windows Server 2022의 WOW64에서 네이티브 x86 기준 프로그램은 열기·편집·저장·재열기를 모두 통과했습니다. 종료 코드는 0이었고 저장 파일의 SHA-256은 `1a03408e4c9086c5cfeb69d1ed3e0587f9aa4d1e2c7e47d270e0e75333ebdd11`이었습니다. 커밋 `dfebde3`에서 Windows x64용 Rift86은 중첩 창 콜백 대조 시험을 통과하고 편집기의 창 클래스 네 개를 등록했습니다. 문서가 열리기 전 `OLE32!RegisterDragDrop`을 호출하며 멈췄습니다. [Windows 기준 시험 결과](https://github.com/che5ya/Rift86/actions/runs/47636031906/job/146039333558)
 
 스크립트는 먼저 i386 대조 프로그램으로 중첩 창 콜백의 반환값 42를 확인해 `[window-control] PASS`를 기록합니다. 그 결과와 관계없이 편집기 시험도 실행합니다. 시험 프로그램은 새 폴더에서 `한글.txt`를 열어 Notepad2의 Scintilla 편집기에 표시된 내용을 읽고, 둘째 줄의 `둘째 줄`을 `수정한 줄`로 바꾼 뒤 저장 명령을 보냅니다. UTF-8 BOM과 두 곳의 CRLF를 포함해 저장한 바이트 전체를 비교하고, 앱을 닫았다가 새로 실행해 편집 내용을 다시 확인합니다. Windows 기준 시험에서는 같은 절차를 네이티브 x86 Notepad2와 x64용 Rift86에서 각각 실행합니다. [시험 프로그램](tests/notepad2_driver.c) · [Windows 기준 시험](.github/workflows/windows-notepad2-reference.yml)
 
