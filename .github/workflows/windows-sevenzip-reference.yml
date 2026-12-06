@@ -56,7 +56,22 @@ jobs:
         shell: cmd
         run: call tests\build_windows_x64.cmd
 
+      - name: Exercise the x64 runner with Windows Unicode arguments
+        shell: pwsh
+        run: |
+          $env:PYTHONIOENCODING = 'utf-8'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $runner = (Resolve-Path build/rift86-run.exe).Path
+          $report = @(python -B tests/test_sevenzip_workflow.py --runner $runner --guest $env:SEVENZIP_GUEST)
+          $code = $LASTEXITCODE
+          $report
+          $results = $report | Where-Object { $_ -match '^\[.*\] (PASS|FAIL|NOT RUN)|Guest execution:|workflow:|readback:' }
+          $note = ($results -join "`n").Replace('%','%25').Replace("`n",'%0A')
+          Write-Output "::notice title=Windows guest archive verification::$note"
+          exit $code
+
       - name: Run the native i386 controls and the device test batch on Windows x64
+        if: ${{ !cancelled() && env.SEVENZIP_GUEST != '' }}
         shell: pwsh
         run: |
           $trial = Join-Path $env:RUNNER_TEMP ('rift86-sevenzip-' + [guid]::NewGuid())
@@ -113,6 +128,10 @@ jobs:
           $nativeExit = $LASTEXITCODE
           $native = Get-Content -LiteralPath (Join-Path $trial 'native-result.txt')
           $native
+          if ($nativeExit -ne 0 -and $native -ccontains 'Setup failed.') {
+            $detail = ($native -join "`n").Replace('%','%25').Replace("`n",'%0A')
+            Write-Output "::notice title=Device batch setup::$detail"
+          }
           Write-StageSummary "Native batch stages (exit $nativeExit)" $native
           $nativeFailed = ($nativeExit -ne 0 -or $native -cnotcontains 'Native archive workflow: PASS' -or
               $native -cnotcontains 'Native created archive chain: PASS' -or
