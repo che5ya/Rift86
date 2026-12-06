@@ -1,9 +1,20 @@
-/* Win86emu's oleaut32_stub identifies SysAllocString and SysAllocStringLen
- * as ordinals 2 and 4. Store the Automation BSTR in guest RAM. */
+/* Win86emu's oleaut32_stub identifies SysAllocString, SysAllocStringLen and
+ * SysFreeString as ordinals 2, 4 and 6. Only BSTR bytes live in guest RAM. */
 #include "bstr_bridge.h"
 #include "pe_bytes.h"
 
+#include <stdlib.h>
 #include <string.h>
+
+struct R86BstrBlock {
+    uint32_t prefix, end; /* Offsets in the arena, end exclusive. */
+    R86BstrBlock *next;
+};
+
+typedef struct {
+    R86BstrBlock *previous;
+    uint32_t prefix, size;
+} Gap;
 
 static const uint8_t *span(const R86PeImage *image, uint32_t address, size_t length)
 {
@@ -21,27 +32,47 @@ static int fault(uint32_t *value, uint32_t address)
     return -1;
 }
 
-/* Offset of the next DWORD-aligned prefix in the guest BSTR arena. */
-static uint32_t next_prefix(const R86BstrBridge *bridge)
+/* Return the first gap large enough, or the largest if none fits. Removing a
+ * live record joins the space on either side without reading guest memory. */
+static Gap find_gap(R86BstrBridge *bridge, uint32_t required)
 {
-    uint32_t address = bridge->image->base + bridge->image->image_size + bridge->used;
-    return bridge->used + ((0u - address) & 3u);
+    const R86PeImage *image = bridge->image;
+    uint32_t heap = image->base + image->image_size;
+    Gap largest = {0};
+    R86BstrBlock *previous = bridge->before_gap;
+    for (;;) {
+        R86BstrBlock *next = previous ? previous->next : bridge->live;
+        uint32_t start = previous ? previous->end : 0;
+        start += (0u - (heap + start)) & 3u; /* DWORD-aligned BSTR prefix. */
+        uint32_t end = next ? next->prefix : image->heap_size;
+        Gap gap = {previous, start, end > start ? end - start : 0};
+        if (gap.size >= required)
+            return gap;
+        if (gap.size > largest.size)
+            largest = gap;
+        if (!next)
+            return largest;
+        if (gap.size < 6 && previous == bridge->before_gap)
+            bridge->before_gap = next;
+        previous = next;
+    }
 }
 
 static int allocate(R86BstrBridge *bridge, uint32_t source_va, uint32_t units,
                     uint32_t *value)
 {
     const R86PeImage *image = bridge->image;
-    uint32_t prefix = next_prefix(bridge);
     uint64_t length = (uint64_t)units * 2;
-    uint64_t end = prefix + 4 + length + 2;
-    if (end > image->heap_size) {
-        *value = 0;
+    *value = 0;
+    if (length + 6 > image->heap_size)
         return 1;
-    }
+    uint32_t needed = (uint32_t)length + 6;
+    Gap gap = find_gap(bridge, needed);
+    if (gap.size < needed)
+        return 1;
 
     /* A fitting allocation also fits size_t and a 32-bit BSTR length.
-     * Preflight the source before changing the cursor or any guest byte. */
+     * Preflight both the source and host record before writing guest bytes. */
     size_t bytes = (size_t)length;
     const uint8_t *source = NULL;
     if (source_va && bytes) {
@@ -49,7 +80,16 @@ static int allocate(R86BstrBridge *bridge, uint32_t source_va, uint32_t units,
         if (!source)
             return fault(value, source_va);
     }
-    uint32_t block_rva = image->image_size + prefix;
+    R86BstrBlock *record = malloc(sizeof *record);
+    if (!record)
+        return 1;
+    R86BstrBlock **link = gap.previous ? &gap.previous->next : &bridge->live;
+    *record = (R86BstrBlock){gap.prefix, gap.prefix + needed, *link};
+    *link = record;
+    if (gap.previous == bridge->before_gap)
+        bridge->before_gap = record;
+
+    uint32_t block_rva = image->image_size + gap.prefix;
     uint8_t *block = image->bytes + block_rva;
     if (source)
         memmove(block + 4, source, bytes);
@@ -58,7 +98,6 @@ static int allocate(R86BstrBridge *bridge, uint32_t source_va, uint32_t units,
     for (unsigned i = 0; i < 4; ++i)
         block[i] = (uint8_t)(length >> (8 * i));
     block[4 + bytes] = block[5 + bytes] = 0;
-    bridge->used = (uint32_t)end;
     *value = image->base + block_rva + 4;
     return 1;
 }
@@ -78,8 +117,8 @@ int r86_sys_alloc_string(R86BstrBridge *bridge, uint32_t args_va,
 
     /* Include the four-byte prefix and terminating unit in the space needed.
      * Once the string cannot fit, no further source reads are necessary. */
-    uint32_t empty_end = next_prefix(bridge) + 6;
-    for (uint32_t bytes = 0; empty_end + bytes <= image->heap_size; bytes += 2) {
+    uint32_t capacity = find_gap(bridge, UINT32_MAX).size;
+    for (uint32_t bytes = 0; 6 + bytes <= capacity; bytes += 2) {
         uint32_t at = source + bytes;
         const uint8_t *unit = span(image, at, 2);
         if (!unit)
@@ -98,4 +137,40 @@ int r86_sys_alloc_string_len(R86BstrBridge *bridge, uint32_t args_va,
         return fault(value, args_va);
     *argc = 2;
     return allocate(bridge, pe_u32(args), pe_u32(args + 4), value);
+}
+
+int r86_sys_free_string(R86BstrBridge *bridge, uint32_t args_va,
+                        uint32_t *argc, uint32_t *value)
+{
+    const R86PeImage *image = bridge->image;
+    const uint8_t *args = span(image, args_va, 4);
+    if (!*argc || !args)
+        return fault(value, args_va);
+    *argc = 1;
+    *value = 0; /* SysFreeString is void; callers ignore EAX. */
+    uint32_t address = pe_u32(args);
+    if (!address)
+        return 1;
+
+    uint32_t heap = image->base + image->image_size;
+    R86BstrBlock **link = &bridge->live;
+    while (*link && heap + (*link)->prefix + 4 < address)
+        link = &(*link)->next;
+    R86BstrBlock *block = *link;
+    if (!block || heap + block->prefix + 4 != address)
+        return fault(value, address);
+    *link = block->next;
+    bridge->before_gap = NULL; /* An earlier range may now be available. */
+    free(block);
+    return 1;
+}
+
+void r86_bstr_bridge_close(R86BstrBridge *bridge)
+{
+    while (bridge->live) {
+        R86BstrBlock *next = bridge->live->next;
+        free(bridge->live);
+        bridge->live = next;
+    }
+    bridge->before_gap = NULL;
 }

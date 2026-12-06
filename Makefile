@@ -20,15 +20,18 @@ runner_headers := $(pe_headers) src/file_bridge.h src/file_host.h src/window_bri
 
 .PHONY: test test-native adapter adapter-arm runner runner-arm device-file-test windows-file-reference
 .PHONY: device-window-test windows-window-reference device-sevenzip-test
-test: build/test_engine build/test_win86_adapter build/test_callbacks build/rift86-run build/test_pe_mapping
+test: build/test_engine build/test_win86_adapter build/test_callbacks build/rift86-run \
+      build/test_pe_mapping build/test_bstr_free
 	./build/test_engine
 	./build/test_win86_adapter
 	./build/test_callbacks
+	./build/test_bstr_free
 	$(PYTHON) tests/test_pe_cli.py build/rift86-run build/test_pe_mapping
 	$(PYTHON) -B tests/test_file_cli.py build/rift86-run
 	$(PYTHON) -B tests/test_window_cli.py build/rift86-run
 	$(PYTHON) -B tests/test_variant_cli.py build/rift86-run
 	$(PYTHON) -B tests/test_bstr_cli.py build/rift86-run
+	$(PYTHON) -B tests/test_sysfree_cli.py build/rift86-run
 
 adapter: $(adapter_library)
 
@@ -41,6 +44,10 @@ build/rift86-run: $(runner_sources) $(runner_headers) $(adapter_library) | build
 build/test_pe_mapping: tests/test_pe_mapping.c $(pe_sources) $(pe_headers) | build
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -Isrc tests/test_pe_mapping.c \
 	  $(pe_sources) $(LDFLAGS) -o $@
+
+build/test_bstr_free: tests/test_bstr_free.c src/bstr_bridge.c src/bstr_bridge.h src/pe32.h src/pe_bytes.h | build
+	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -Isrc tests/test_bstr_free.c \
+	  src/bstr_bridge.c $(LDFLAGS) -o $@
 
 # PE32/ARMNT for Windows 8.1. LLVM-MinGW must be on PATH (or set ARM_CC).
 adapter-arm: build/x86_emu.dll build/libx86_emu.dll.a
