@@ -6,10 +6,11 @@ import sys
 import tempfile
 import unittest
 
-from test_file_cli import DATA_RAW, DATA_RVA, IAT, LOOKUP_TABLE, call_import, file_fixture, load_eax, push, va
+from test_file_cli import DATA_RAW, DATA_RVA, IAT, LIBRARY, LOOKUP_TABLE, call_import, dword, file_fixture, load_eax, push, va
 from test_pe_cli import return_value
 from test_window_cli import guard
 
+CRT_STRING = "?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@"
 SOURCE, SYMBOL, DEST = 0x100, 0x130, 0x160
 PASS = 49
 
@@ -35,6 +36,33 @@ def call(slot, *args):
     return b''.join(push(x) for x in reversed(args)) + call_import(slot)
 
 
+def cpp_string_fixture():
+    text, obj = 0x1a0, 0x1c0
+    code = push(va(text + 8)) + push(va(text)) + b'\xb9' + dword(va(obj))
+    code += call_import(0) + guard(va(obj), 1)
+    code += load_eax(obj + 8) + guard(6, 2)
+    code += push(0) + push(va(text + 1)) + b'\xb9' + dword(va(obj))
+    code += call_import(1) + guard(1, 3)
+    code += b'\xb9' + dword(va(obj)) + call_import(2)
+    names = ["??0" + CRT_STRING + "QAE@PBDABV?$allocator@D@1@@Z",
+             "?find@" + CRT_STRING + "QBEIPBDI@Z", "??1" + CRT_STRING + "QAE@XZ"]
+    data = image(names, code, [(text, b'banana\0\0'), (obj, bytes(16))])
+    data[DATA_RAW + LIBRARY:DATA_RAW + LIBRARY + 12] = b'msvcp60.dll\0'
+    return data
+
+
+def qsort_fixture():
+    comparator = b'\x8b\x44\x24\x04\x8b\x54\x24\x08\x8b\x00\x2b\x02\xc3'
+    checks = b''.join(load_eax(SOURCE + i * 4) + guard(n, 10 + i)
+                      for i, n in enumerate((1, 2, 3, 4)))
+    entry = 0x401010 + len(call(0, 0, 4, 4, va(SOURCE))) + 3 + len(checks) + 2
+    code = call(0, va(SOURCE), 4, 4, entry) + b'\x83\xc4\x10' + checks
+    code += b'\xeb' + bytes([len(comparator)]) + comparator
+    data = image(['qsort'], code, [(SOURCE, struct.pack('<4I', 4, 2, 3, 1))])
+    data[DATA_RAW + LIBRARY:DATA_RAW + LIBRARY + 11] = b'msvcrt.dll\0'
+    return data
+
+
 class ProcessLookupTests(unittest.TestCase):
     def check(self, data):
         with tempfile.TemporaryDirectory() as directory:
@@ -56,6 +84,33 @@ class ProcessLookupTests(unittest.TestCase):
         self.check(image(['GetModuleHandleA', 'GetProcAddress', 'GetLastError'], code,
                          [(SOURCE, b'Kernel32.DLL\0'), (SYMBOL, b'GetCurrentProcess\0'),
                           (DEST, b'NotAnExport\0')]))
+
+    def test_vc6_recursive_lock_and_thiscall_stack(self):
+        code = b''
+        for slot, obj in ((0, SOURCE), (0, DEST), (1, DEST), (1, SOURCE)):
+            code += b'\xb9' + dword(va(obj)) + call_import(slot)  # MOV ECX, this
+            if slot == 0:
+                code += guard(va(obj), 1)
+        data = image(['??0_Lockit@std@@QAE@XZ', '??1_Lockit@std@@QAE@XZ'], code)
+        data[DATA_RAW + LIBRARY:DATA_RAW + LIBRARY + 12] = b'msvcp60.dll\0'
+        self.check(data)
+
+    def test_vc6_string_fields_and_thiscall_arguments(self):
+        self.check(cpp_string_fixture())
+
+    def test_qsort_uses_cdecl_comparator_and_checked_buffers(self):
+        self.check(qsort_fixture())
+
+    def test_swscanf_reads_multiple_integer_fields(self):
+        src = '12,0x2a,-003\0'.encode('utf-16-le')
+        fmt = '%i,%x,%d\0'.encode('utf-16-le')
+        code = call(0, va(SOURCE), va(SYMBOL), va(DEST), va(DEST+4), va(DEST+8))
+        code += b'\x83\xc4\x14' + guard(3, 1)
+        for off, n in enumerate((12, 42, 0xfffffffd)):
+            code += load_eax(DEST + 4*off) + guard(n, off+2)
+        data = image(['swscanf'], code, [(SOURCE, src), (SYMBOL, fmt), (DEST, bytes(12))])
+        data[DATA_RAW + LIBRARY:DATA_RAW + LIBRARY + 11] = b'msvcrt.dll\0'
+        self.check(data)
 
     def test_load_and_release_known_module(self):
         # Each explicit load adds a reference, while the import stays available.

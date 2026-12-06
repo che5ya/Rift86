@@ -29,6 +29,10 @@ static bool editor_message(uint32_t message, uintptr_t wp, uintptr_t lp)
     case 2007: /* SCI_GETCHARAT */
     case 2024: /* SCI_GOTOLINE */
         return wp <= INT32_MAX;
+    case 2011: /* SCI_REDO */
+    case 2078: /* SCI_BEGINUNDOACTION */
+    case 2079: /* SCI_ENDUNDOACTION */
+    case 2176: /* SCI_UNDO */
     case 2006: /* SCI_GETLENGTH */
     case 2137: /* SCI_GETCODEPAGE */
     case 2143: /* SCI_GETSELECTIONSTART */

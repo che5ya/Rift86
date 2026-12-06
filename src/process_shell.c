@@ -13,7 +13,7 @@
 #endif
 
 enum { SHELL_REMOVE, SHELL_FILENAME, SHELL_RELATIVE, SHELL_CANON, SHELL_APPEND, SHELL_UNC, SHELL_EXTENSION, SHELL_DRIVE, SHELL_ROOT,
-       SHELL_UNQUOTE, SHELL_QUOTE, SHELL_RENAME_EXTENSION, SHELL_STRIP_ROOT, PATH_CAP = 260 };
+       SHELL_UNQUOTE, SHELL_QUOTE, SHELL_RENAME_EXTENSION, SHELL_STRIP_ROOT, SHELL_PREFIX, SHELL_COMMON, SHELL_UNEXPAND, SHELL_RELATIVE_TO, PATH_CAP = 260 };
 
 static const struct { const char *name; unsigned argc; } exports[] = {
     [SHELL_REMOVE] = {"PathRemoveFileSpecW", 1}, [SHELL_FILENAME] = {"PathFindFileNameW", 1},
@@ -23,7 +23,9 @@ static const struct { const char *name; unsigned argc; } exports[] = {
     [SHELL_ROOT] = {"PathIsRootW", 1}, [SHELL_UNQUOTE] = {"PathUnquoteSpacesW", 1},
     [SHELL_QUOTE] = {"PathQuoteSpacesW", 1},
     [SHELL_RENAME_EXTENSION] = {"PathRenameExtensionW", 2},
-    [SHELL_STRIP_ROOT] = {"PathStripToRootW", 1}
+    [SHELL_STRIP_ROOT] = {"PathStripToRootW", 1}, [SHELL_PREFIX] = {"PathIsPrefixW", 2},
+    [SHELL_COMMON] = {"PathCommonPrefixW", 3}, [SHELL_UNEXPAND] = {"PathUnExpandEnvStringsW", 3},
+    [SHELL_RELATIVE_TO] = {"PathRelativePathToW", 5}
 };
 
 static int fault(uint32_t *value, uint32_t address)
@@ -194,6 +196,67 @@ static uint32_t path_call(unsigned op, wchar_t *s, const wchar_t *arg, uint32_t 
 }
 #endif
 
+#ifndef _WIN32
+static wchar_t ascii_fold(wchar_t c)
+{
+    return c >= L'A' && c <= L'Z' ? c + (L'a' - L'A') : c;
+}
+
+static unsigned common_prefix(const wchar_t *a, const wchar_t *b)
+{
+    unsigned i = 0, count = 0;
+    while (a[i] && ascii_fold(a[i]) == ascii_fold(b[i])) {
+        if (a[i] == L'\\') count = i;
+        ++i;
+    }
+    if ((!a[i] && (!b[i] || b[i] == L'\\')) || (!b[i] && a[i] == L'\\')) count = i;
+    if (count == 2 && a[1] == L':' && a[2] == L'\\' && b[2] == L'\\') count = 3;
+    return count;
+}
+#endif
+
+static int path_prefix(R86Process *p, unsigned op, const uint8_t *frame, uint32_t *value)
+{
+    wchar_t a[PATH_CAP] = {0}, b[PATH_CAP] = {0}, out[PATH_CAP] = {0};
+    unsigned a_va = pe_u32(frame), b_va = pe_u32(frame + 4);
+    if (op == SHELL_UNEXPAND) { *value = 0; return 1; } /* Empty guest environment. */
+    if (op == SHELL_RELATIVE_TO) {
+        a_va = pe_u32(frame + 4);
+        b_va = pe_u32(frame + 12);
+    }
+    int read = read_path(p, a_va, a, value);
+    if (read > 0) read = read_path(p, b_va, b, value);
+    if (read != 1) return read < 0 ? -1 : 1;
+#ifdef _WIN32
+    if (op == SHELL_PREFIX) { *value = PathIsPrefixW(a, b) != 0; return 1; }
+    if (op == SHELL_COMMON) *value = (uint32_t)PathCommonPrefixW(a, b, out);
+    else *value = PathRelativePathToW(out, a, pe_u32(frame + 8), b, pe_u32(frame + 16)) != 0;
+#else
+    unsigned common = common_prefix(a, b);
+    if (op == SHELL_PREFIX) { *value = common == wcslen(a); return 1; }
+    if (op == SHELL_COMMON) {
+        wmemcpy(out, a, common);
+        *value = common;
+    } else {
+        /* Use the known path when the lexical relative form would need a
+         * parent segment. The application falls back to the absolute path. */
+        size_t length = wcslen(a);
+        *value = 0;
+        if (!common || common != length || !(pe_u32(frame + 8) & 0x10)) return 1;
+        const wchar_t *tail = b + common;
+        if (*tail == L'\\') ++tail;
+        out[0] = L'.';
+        if (*tail && wcslen(tail) < PATH_CAP - 2) {
+            out[1] = L'\\';
+            wcscpy(out + 2, tail);
+        } else if (*tail) return 1;
+        *value = 1;
+    }
+#endif
+    uint32_t dest = op == SHELL_COMMON ? pe_u32(frame + 8) : pe_u32(frame);
+    return *value && dest ? write_path(p, dest, out, value) : 1;
+}
+
 static unsigned find_path(const char *name)
 {
     unsigned i = 0;
@@ -217,6 +280,7 @@ int r86_shell_dispatch(R86Process *p, const char *name, uint32_t args_va,
     if (*argc < words || !frame)
         return fault(value, args_va);
     *argc = words;
+    if (op >= SHELL_PREFIX) return path_prefix(p, op, frame, value);
     uint32_t va = pe_u32(frame);
     if (!va && op == SHELL_RELATIVE) { *value = 1; return 1; }
     wchar_t path[PATH_CAP] = {0}, other[PATH_CAP] = {0};

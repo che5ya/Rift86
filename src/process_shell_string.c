@@ -2,6 +2,8 @@
 #include "process_shell_string.h"
 #include "pe_bytes.h"
 
+#include <inttypes.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #ifdef _WIN32
@@ -10,11 +12,14 @@
 #include <shlwapi.h>
 #endif
 
-typedef enum { CMP, CMP_I, CMP_NI, CHR, CHR_I, SUBSTR, SUBSTR_I, COPY_N, TRIM } Op;
+typedef enum { CMP, CMP_I, CMP_NI, CHR, CHR_I, SUBSTR, SUBSTR_I, COPY_N, TRIM, SUBSTR_A, SUBSTR_IA, CHR_A, CHR_IA, TRIM_A, FORMAT_SIZE } Op;
 static const struct { const char *name; unsigned words; } exports[] = {
     [CMP] = {"StrCmpW", 2}, [CMP_I] = {"StrCmpIW", 2}, [CMP_NI] = {"StrCmpNIW", 3},
     [CHR] = {"StrChrW", 2}, [CHR_I] = {"StrChrIW", 2}, [COPY_N] = {"StrCpyNW", 3},
-    [TRIM] = {"StrTrimW", 2}, [SUBSTR] = {"StrStrW", 2}, [SUBSTR_I] = {"StrStrIW", 2}
+    [TRIM] = {"StrTrimW", 2}, [SUBSTR] = {"StrStrW", 2}, [SUBSTR_I] = {"StrStrIW", 2},
+    [SUBSTR_A] = {"StrStrA", 2}, [SUBSTR_IA] = {"StrStrIA", 2},
+    [CHR_A] = {"StrChrA", 2}, [CHR_IA] = {"StrChrIA", 2}, [TRIM_A] = {"StrTrimA", 2},
+    [FORMAT_SIZE] = {"StrFormatByteSizeW", 4}
 };
 typedef struct {
     const uint8_t *bytes;
@@ -22,7 +27,7 @@ typedef struct {
 } Text;
 typedef struct {
     R86Process *process;
-    uint32_t args[3];
+    uint32_t args[4];
     uint32_t *value;
     Op op;
 } Call;
@@ -70,7 +75,14 @@ static uint16_t fold(uint16_t ch, int ignore_case)
 static int compare(Call *c)
 {
     size_t limit = c->op == CMP_NI ? c->args[2] : SIZE_MAX;
-    if (c->op == CMP_NI && (int32_t)c->args[2] <= 0) return 1;
+    if (c->op == CMP_NI) {
+        if ((int32_t)c->args[2] <= 0) return 1;
+        /* The MRU iterates null slots while looking for a known path prefix. */
+        if (!c->args[0] || !c->args[1]) {
+            *c->value = (uint32_t)((c->args[0] != 0) - (c->args[1] != 0));
+            return 1;
+        }
+    }
     Text a, b;
     if (read_text(c, c->args[0], limit, &a) < 0 || read_text(c, c->args[1], limit, &b) < 0)
         return -1;
@@ -197,6 +209,105 @@ static int trim(Call *c)
     return 1;
 }
 
+static int narrow_text(Call *c, uint32_t address, const char **out)
+{
+    const R86PeImage *image = c->process->image;
+    const uint8_t *data = r86_process_span(c->process, address, 1, 0);
+    if (!data || !memchr(data, 0, image->size - (address - image->base))) return fault(c, address);
+    *out = (const char *)data;
+    return 1;
+}
+
+static const char *narrow_find(const char *text, const char *needle, Op op, uint32_t ch)
+{
+#ifdef _WIN32
+    switch (op) {
+    case SUBSTR_A: return StrStrA(text, needle);
+    case SUBSTR_IA: return StrStrIA(text, needle);
+    case CHR_A: return StrChrA(text, (WORD)ch);
+    default: return StrChrIA(text, (WORD)ch);
+    }
+#else
+    if (op == CHR_A) return strchr(text, (unsigned char)ch);
+    if (op == CHR_IA) {
+        for (; *text; ++text)
+            if (fold((uint8_t)*text, 1) == fold((uint8_t)ch, 1)) return text;
+        return NULL;
+    }
+    if (op == SUBSTR_A) return strstr(text, needle);
+    for (; *text; ++text) {
+        size_t i = 0;
+        while (needle[i] && fold((uint8_t)text[i], 1) == fold((uint8_t)needle[i], 1)) ++i;
+        if (!needle[i]) return text;
+    }
+    return NULL;
+#endif
+}
+
+static int narrow_call(Call *c)
+{
+    if (!c->args[0]) return 1;
+    const char *text, *needle = NULL;
+    if (narrow_text(c, c->args[0], &text) < 0) return -1;
+    if (c->op != CHR_A && c->op != CHR_IA) {
+        if (!c->args[1]) return 1;
+        if (narrow_text(c, c->args[1], &needle) < 0) return -1;
+    }
+    if (c->op == TRIM_A) {
+        const char *start = text + strspn(text, needle);
+        const char *end = start + strlen(start);
+        while (end != start && strchr(needle, (uint8_t)end[-1])) --end;
+        size_t count = (size_t)(end - start);
+        if (start == text && !*end) return 1;
+        uint8_t *out = r86_process_span(c->process, c->args[0], count + 1, 1);
+        if (!out) return fault(c, c->args[0]);
+        memmove(out, start, count);
+        out[count] = 0;
+        *c->value = 1;
+    } else {
+        const char *match = narrow_find(text, needle, c->op, c->args[1]);
+        if (match) *c->value = c->args[0] + (uint32_t)(match - text);
+    }
+    return 1;
+}
+
+static int format_size(Call *c)
+{
+    if (!c->args[2] || !c->args[3]) return 1;
+    int64_t bytes = (int64_t)((uint64_t)c->args[1] << 32 | c->args[0]);
+    uint16_t text[64] = {0};
+    unsigned cap = c->args[3] < 64 ? c->args[3] : 64;
+#ifdef _WIN32
+    if (!StrFormatByteSizeW(bytes, (WCHAR *)text, (UINT)cap)) return 1;
+#else
+    static const char *units[] = {"KB", "MB", "GB", "TB", "PB", "EB"};
+    char narrow[64];
+    int n;
+    if (bytes < 1024) n = snprintf(narrow, sizeof narrow, "%" PRId64 " bytes", bytes);
+    else {
+        uint64_t scale = 1024;
+        unsigned u = 0;
+        while ((uint64_t)bytes / scale >= 1024 && u < 5) { scale *= 1024; ++u; }
+        unsigned whole = (unsigned)((uint64_t)bytes / scale);
+        unsigned factor = whole < 10 ? 100 : whole < 100 ? 10 : 1;
+        unsigned frac = (unsigned)(((uint64_t)bytes % scale) / (scale / factor));
+        if (frac == factor) frac = factor - 1;
+        n = factor == 1 ? snprintf(narrow, sizeof narrow, "%u %s", whole, units[u])
+                        : snprintf(narrow, sizeof narrow, "%u.%0*u %s", whole,
+                                   factor == 100 ? 2 : 1, frac, units[u]);
+    }
+    if (n < 0 || (unsigned)n >= cap) return 1;
+    for (int i = 0; i < n; ++i) text[i] = (uint8_t)narrow[i];
+#endif
+    size_t n_units = 1;
+    while (n_units < cap && text[n_units - 1]) ++n_units;
+    uint8_t *out = r86_process_span(c->process, c->args[2], 2 * n_units, 1);
+    if (!out) return fault(c, c->args[2]);
+    for (unsigned i = 0; i < n_units; ++i) { out[2*i] = (uint8_t)text[i]; out[2*i+1] = (uint8_t)(text[i] >> 8); }
+    *c->value = c->args[2];
+    return 1;
+}
+
 static int operation(const char *name)
 {
     for (unsigned i = 0; i < sizeof exports / sizeof exports[0]; ++i)
@@ -218,6 +329,8 @@ int r86_shell_string_dispatch(R86Process *process, const char *name, uint32_t ar
     for (unsigned i = 0; i < n; ++i) c.args[i] = pe_u32(args + 4*i);
     *argc = n; /* Win32 stdcall */
     *value = 0;
+    if (op == FORMAT_SIZE) return format_size(&c);
+    if (op >= SUBSTR_A) return narrow_call(&c);
     if (op == TRIM) return trim(&c);
     if (op == COPY_N) return copy_n(&c);
     if (op == CHR || op == CHR_I) return find_char(&c);

@@ -57,6 +57,7 @@ typedef struct {
     uint32_t *remaining_steps, *seh_chain;
     bool *exiting;
     uint32_t *exit_code;
+    uint32_t *import_ecx;
 } R86Binding;
 
 static inline bool contains(GuestMemory memory, uint32_t address, size_t width)

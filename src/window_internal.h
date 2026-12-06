@@ -26,6 +26,7 @@ typedef struct {
 #ifndef _WIN32
     uint32_t toolbar[64][5];
     unsigned buttons, strings, status_parts, rebar_bands;
+    int status_simple;
     uint16_t control_title[1024];
     uint32_t extended_style;
 #endif
@@ -49,6 +50,9 @@ R86ControlKind r86_window_control_kind(const uint16_t *name);
 int r86_window_toolbar(R86Window *w, const uint32_t *a, uint32_t *value);
 int r86_window_dialog_item(R86Window *parent, const char *name, const uint32_t *a, uint32_t *value);
 int r86_window_control_message(R86Window *w, const uint32_t *a, uint32_t *value);
+void r86_window_queue_close(R86WindowBridge *b);
+int r86_window_queue_dispatch(R86WindowBridge *b, const char *name, uint32_t args_va,
+                               uint32_t *argc, uint32_t *value);
 int r86_window_geometry(R86WindowBridge *b, const char *name, uint32_t args_va,
                         uint32_t *argc, uint32_t *value);
 #endif

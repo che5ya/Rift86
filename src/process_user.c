@@ -153,10 +153,11 @@ static int char_previous(R86Process *process, const uint8_t *args, uint32_t *val
     return 1;
 }
 
-typedef enum { UPPER, PREV_A, NEXT_W, PREV_W } UserOp;
+typedef enum { UPPER, PREV_A, NEXT_W, PREV_W, UPPER_BUFFER } UserOp;
 static const struct { const char *name; unsigned words; } exports[] = {
     [UPPER] = {"CharUpperW", 1}, [PREV_A] = {"CharPrevExA", 4},
-    [NEXT_W] = {"CharNextW", 1}, [PREV_W] = {"CharPrevW", 2}
+    [NEXT_W] = {"CharNextW", 1}, [PREV_W] = {"CharPrevW", 2},
+    [UPPER_BUFFER] = {"CharUpperBuffW", 2}
 };
 
 #ifndef _WIN32
@@ -228,5 +229,16 @@ int r86_user_dispatch(R86Process *process, const char *name, uint32_t args_va,
     *argc = words;
     if (op == UPPER) return char_upper(process, pe_u32(args), value);
     if (op == PREV_A) return char_previous(process, args, value);
+    if (op == UPPER_BUFFER) {
+        uint32_t address = pe_u32(args), units = pe_u32(args + 4);
+        *value = 0;
+        if (!units || !address) return 1;
+        if (units > UINT32_MAX / 2) return fault(value, address);
+        uint8_t *buffer = r86_process_span(process, address, units * 2, 1);
+        if (!buffer) return fault(value, address);
+        uppercase_buffer(buffer, units * 2);
+        *value = units;
+        return 1;
+    }
     return navigate(process, (UserOp)op, args, value);
 }

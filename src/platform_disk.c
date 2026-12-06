@@ -115,6 +115,25 @@ uint32_t r86_platform_attributes(const R86GuestPath *path, uint32_t *out)
     return err;
 }
 
+uint32_t r86_platform_long_name(const R86GuestPath *path, R86GuestPath *out)
+{
+    if (!path->name[0]) { out->name[0] = 0; return 0; }
+    R86DiskParent parent = {0};
+    uint32_t error = r86_disk_locate(&parent, path);
+    if (!error) {
+        DWORD attrs = GetFileAttributesW(parent.path);
+        if (attrs == INVALID_FILE_ATTRIBUTES) error = GetLastError();
+        else if (attrs & FILE_ATTRIBUTE_REPARSE_POINT) error = ERROR_ACCESS_DENIED;
+        else {
+            DWORD n = GetLongPathNameW(parent.path, (WCHAR *)out->name, R86_PATH_UNITS);
+            if (!n) error = GetLastError();
+            else if (n >= R86_PATH_UNITS) error = ERROR_FILENAME_EXCED_RANGE;
+        }
+    }
+    r86_disk_release(&parent);
+    return error;
+}
+
 uint32_t r86_platform_mkdir(const R86GuestPath *path)
 {
     R86DiskParent p = {0};
@@ -217,6 +236,14 @@ uint32_t r86_platform_attributes(const R86GuestPath *path, uint32_t *out)
     }
     r86_disk_release(&p);
     return err;
+}
+
+uint32_t r86_platform_long_name(const R86GuestPath *path, R86GuestPath *out)
+{
+    uint32_t attrs;
+    uint32_t error = r86_platform_attributes(path, &attrs);
+    if (!error) *out = *path; /* The Linux mount does not generate DOS aliases. */
+    return error;
 }
 
 uint32_t r86_platform_mkdir(const R86GuestPath *path)

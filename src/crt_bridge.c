@@ -20,7 +20,7 @@ static const CrtExport exports[] = {
     {"__dllonexit", CRT_DLLONEXIT, 3}, {"_lock", CRT_LOCK, 1}, {"_unlock", CRT_UNLOCK, 1},
     {"_ismbblead", CRT_MBBLEAD, 1}, {"_cexit", CRT_CEXIT, 0},
     {"_onexit", CRT_ONEXIT, 1}, {"exit", CRT_EXIT, 1}, {"_exit", CRT_QUICK_EXIT, 1},
-    {"malloc", CRT_MALLOC, 1}, {"free", CRT_FREE, 1}, {"realloc", CRT_REALLOC, 2},
+    {"qsort", CRT_SORT, 4}, {"malloc", CRT_MALLOC, 1}, {"free", CRT_FREE, 1}, {"realloc", CRT_REALLOC, 2},
     {"??2@YAPAXI@Z", CRT_MALLOC, 1}, {"??3@YAXPAX@Z", CRT_FREE, 1}, /* VC6 new/delete */
     {"memset", CRT_MEMSET, 3}, {"memmove", CRT_MEMMOVE, 3}, {"memcpy", CRT_MEMMOVE, 3},
     {"memcmp", CRT_MEMCMP, 3}, {"strlen", CRT_STRLEN, 1}, {"strcmp", CRT_STRCMP, 2},
@@ -38,6 +38,7 @@ static const CrtExport exports[] = {
 
 int r86_crt_supported(const char *name)
 {
+    if (!strcmp(name, "sscanf") || !strcmp(name, "swscanf")) return 1;
     for (size_t i = 0; i < sizeof exports / sizeof exports[0]; ++i)
         if (!strcmp(exports[i].name, name))
             return 1;
@@ -225,6 +226,8 @@ static int startup(R86CrtCall *call)
 int r86_crt_dispatch(R86CrtBridge *bridge, const char *name, uint32_t args_va,
                      uint32_t *argc, uint32_t *value)
 {
+    if (!strcmp(name, "sscanf")) return r86_crt_scan(bridge, 1, args_va, argc, value);
+    if (!strcmp(name, "swscanf")) return r86_crt_scan(bridge, 2, args_va, argc, value);
     for (size_t i = 0; i < sizeof exports / sizeof exports[0]; ++i) {
         const CrtExport *item = &exports[i];
         if (strcmp(name, item->name))
@@ -239,6 +242,7 @@ int r86_crt_dispatch(R86CrtBridge *bridge, const char *name, uint32_t args_va,
         *value = 0;
         if (call.op <= CRT_QUICK_EXIT)
             return startup(&call);
+        if (call.op == CRT_SORT) return r86_crt_sort(&call);
         if (call.op <= CRT_TOUPPER)
             return r86_crt_memory(&call);
         return r86_crt_stdio(&call);

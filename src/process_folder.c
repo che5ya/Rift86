@@ -53,9 +53,38 @@ static void put_path(uint8_t *out, const char *folder)
     do { *out++ = (uint8_t)*folder; *out++ = 0; } while (*folder++);
 }
 
+static int display_name(R86PlatformBridge *b, const uint8_t *args, uint32_t *value)
+{
+    enum { DISPLAY_NAME = 0x0200, USE_ATTRS = 0x0010, INFO_BYTES = 692 };
+    uint32_t flags = pe_u32(args + 16);
+    *value = 0;
+    if ((flags & ~USE_ATTRS) != DISPLAY_NAME || pe_u32(args + 12) < INFO_BYTES) return 1;
+    R86PlatformCall call = {.bridge = b};
+    R86GuestPath path = {0};
+    uint32_t error = r86_platform_path(&call, pe_u32(args), &path);
+    if (call.fault) { *value = call.fault_va; return -1; }
+    uint32_t attributes = 0;
+    if (!error && !(flags & USE_ATTRS)) error = r86_platform_attributes(&path, &attributes);
+    if (error) { b->last_error = error; return 1; }
+    uint32_t address = pe_u32(args + 8);
+    uint8_t *info = r86_process_span(b->process, address, INFO_BYTES, 1);
+    if (!info) { *value = address; return -1; }
+    const uint16_t *leaf = path.name;
+    for (const uint16_t *it = path.name; *it; ++it)
+        if (*it == '\\') leaf = it + 1;
+    memset(info, 0, INFO_BYTES);
+    for (unsigned i = 0; leaf[i]; ++i) {
+        info[12 + 2*i] = (uint8_t)leaf[i];
+        info[13 + 2*i] = (uint8_t)(leaf[i] >> 8);
+    }
+    *value = 1;
+    return 1;
+}
+
 int r86_folder_supported(const char *name)
 {
-    return !strcmp(name, "SHGetFolderPathW") || !strcmp(name, "SHGetSpecialFolderPathW");
+    return !strcmp(name, "SHGetFolderPathW") || !strcmp(name, "SHGetSpecialFolderPathW") ||
+           !strcmp(name, "SHGetFileInfoW");
 }
 
 static int finish(R86PlatformBridge *b, int special, uint32_t err, uint32_t *value)
@@ -74,6 +103,7 @@ int r86_folder_dispatch(R86PlatformBridge *b, const char *name, uint32_t args_va
     const uint8_t *args = r86_process_span(b->process, args_va, 4 * words, 0);
     if (*argc < words || !args) { *value = args_va; return -1; }
     *argc = words;
+    if (!strcmp(name, "SHGetFileInfoW")) return display_name(b, args, value);
     uint32_t out_va = pe_u32(args + (special ? 4 : 16));
     uint32_t csidl = pe_u32(args + (special ? 8 : 4));
     uint32_t option = pe_u32(args + 12);

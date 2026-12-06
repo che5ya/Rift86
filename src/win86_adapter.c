@@ -17,6 +17,7 @@ typedef struct {
     R86ImportHandler imports;
     void *import_context;
     uint32_t callback_top;
+    uint32_t import_ecx;
     uint32_t steps_left, step_limit;
     unsigned callback_depth;
     bool running, exiting;
@@ -145,6 +146,7 @@ static void run(R86Win86Outcome *out, const uint32_t *args, size_t count, bool s
     binding.seh_chain = &thread.seh_chain;
     binding.exiting = &thread.exiting;
     binding.exit_code = &thread.exit_code;
+    binding.import_ecx = &thread.import_ecx;
     R86Call call = {.args = args, .arg_count = count,
                     .return_address = UINT32_MAX, .step_limit = thread.step_limit};
     out->result = r86_call_mapped_from(&out->cpu, thread.ram, &call, binding);
@@ -173,6 +175,11 @@ int r86_win86_callback_ready(void)
     return thread.running && thread.callback_top && !thread.exiting && thread.callback_depth < 8;
 }
 
+uint32_t r86_win86_import_ecx(void)
+{
+    return thread.callback_top ? thread.import_ecx : 0;
+}
+
 R86Win86Outcome r86_win86_callback(uint32_t proc, const uint32_t args[4])
 {
     return callback(proc, args, 4, true);
@@ -181,6 +188,13 @@ R86Win86Outcome r86_win86_callback(uint32_t proc, const uint32_t args[4])
 R86Win86Outcome r86_win86_cdecl_callback(uint32_t proc)
 {
     return callback(proc, NULL, 0, false);
+}
+
+R86Win86Outcome r86_win86_cdecl_callback_args(uint32_t proc, const uint32_t *args, size_t count)
+{
+    if (count > R86_MAX_ARGS || (count && !args))
+        return initial(proc, thread.callback_top);
+    return callback(proc, args, count, false);
 }
 
 R86Win86Outcome r86_win86_stdcall_callback(uint32_t proc, uint32_t arg)

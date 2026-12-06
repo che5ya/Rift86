@@ -53,9 +53,13 @@ EMU_EXPORT void r86_win86_unbind(void);
 EMU_EXPORT R86Win86Outcome r86_win86_callback(uint32_t proc, const uint32_t args[4]);
 /* Nonzero only while a live import frame can accept a synchronous callback. */
 EMU_EXPORT int r86_win86_callback_ready(void);
+/* Read ECX from the current guest import frame, or zero outside a frame. */
+EMU_EXPORT uint32_t r86_win86_import_ecx(void);
 
 /* CRT initializer callback and process termination from a guest import. */
 EMU_EXPORT R86Win86Outcome r86_win86_cdecl_callback(uint32_t proc);
+/* cdecl callback with explicit DWORD arguments. Its guest caller owns cleanup. */
+EMU_EXPORT R86Win86Outcome r86_win86_cdecl_callback_args(uint32_t proc, const uint32_t *args, size_t count);
 /* One-argument stdcall callback, including console control handlers. */
 EMU_EXPORT R86Win86Outcome r86_win86_stdcall_callback(uint32_t proc, uint32_t arg);
 EMU_EXPORT void r86_win86_exit(uint32_t value);

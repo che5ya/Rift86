@@ -15,6 +15,7 @@ void r86_window_bridge_init(R86WindowBridge *b, const R86PeImage *image)
 
 void r86_window_bridge_close(R86WindowBridge *b)
 {
+    r86_window_queue_close(b);
     if (!b->objects) return;
     /* Closing one HWND can pump messages for others. Disable guest input first. */
     for (unsigned i = 0; i < R86_WINDOWS; ++i) b->objects->windows[i].host.accept_input = 0;
@@ -191,7 +192,8 @@ int r86_window_named_dispatch(R86WindowBridge *b, const char *name, uint32_t arg
         if (!strcmp(name, "UnregisterClassW")) return unregister_class(b, a, value);
         return r86_window_instance(b, name, a, value);
     }
-    return r86_window_geometry(b, name, args_va, argc, value);
+    int geometry = r86_window_geometry(b, name, args_va, argc, value);
+    return geometry ? geometry : r86_window_queue_dispatch(b, name, args_va, argc, value);
 }
 
 int r86_window_dispatch(void *context, uint32_t target, uint32_t args_va,

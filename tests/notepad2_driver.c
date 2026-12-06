@@ -10,7 +10,8 @@
 #include <wchar.h>
 
 enum {
-    SCI_GETLENGTH = 2006, SCI_GETCHARAT = 2007, SCI_GOTOLINE = 2024,
+    SCI_GETLENGTH = 2006, SCI_GETCHARAT = 2007, SCI_REDO = 2011, SCI_GOTOLINE = 2024,
+    SCI_BEGINUNDOACTION = 2078, SCI_ENDUNDOACTION = 2079, SCI_UNDO = 2176,
     SCI_GETCODEPAGE = 2137, SCI_GETSELECTIONSTART = 2143, SCI_GETSELECTIONEND = 2145,
     SCI_HOME = 2312, SCI_LINEENDEXTEND = 2315,
     IDM_FILE_SAVE = 40004, OPEN_MS = 30000, SAVE_MS = 5000, MESSAGE_MS = 1000
@@ -20,7 +21,7 @@ enum {
 #define SECOND L"\ub458\uc9f8 \uc904"
 #define REPLACEMENT L"\uc218\uc815\ud55c \uc904"
 static const wchar_t document[] = L"\ud55c\uae00.txt";
-static const char *const stages[] = {"open", "edit", "save", "reopen"};
+static const char *const stages[] = {"open", "edit", "undo", "redo", "save", "close", "reopen"};
 
 typedef struct {
     uint8_t bytes[128]; /* BOM followed by UTF-8 document bytes. */
@@ -209,10 +210,11 @@ static int edit_line(const Child *child, const Document *original, const Documen
                (unsigned long)to, prefix, (unsigned long)(original->length - 5));
         return 0;
     }
-    for (const wchar_t *ch = REPLACEMENT; *ch; ++ch) {
-        if (!message(child, ed, WM_CHAR, *ch, &v)) return 0;
-    }
-    return editor_matches(child, want);
+    if (!message(child, ed, SCI_BEGINUNDOACTION, 0, &v)) return 0;
+    int typed = 1;
+    for (const wchar_t *ch = REPLACEMENT; *ch && typed; ++ch)
+        typed = message(child, ed, WM_CHAR, *ch, &v);
+    return message(child, ed, SCI_ENDUNDOACTION, 0, &v) && typed && editor_matches(child, want);
 }
 
 static int save_document(const Child *child, const Document *want)
@@ -264,11 +266,23 @@ static int workflow(const wchar_t *runner, const wchar_t *guest)
     if (!edit_line(&child, &original, &want)) goto blocked;
     puts("[edit] PASS");
     ++stage;
+    DWORD_PTR ignored = 0;
+    if (!message(&child, child.editor, SCI_UNDO, 0, &ignored) || !editor_matches(&child, &original))
+        goto blocked;
+    puts("[undo] PASS");
+    ++stage;
+    if (!message(&child, child.editor, SCI_REDO, 0, &ignored) || !editor_matches(&child, &want))
+        goto blocked;
+    puts("[redo] PASS");
+    ++stage;
     if (!save_document(&child, &want)) goto blocked;
     puts("[save] PASS");
     ++stage;
-    if (!close_document(&child) || !open_document(&child, runner, guest, &want) ||
-        !close_document(&child) || !file_matches(&want)) goto blocked;
+    if (!close_document(&child)) goto blocked;
+    puts("[close] PASS");
+    ++stage;
+    if (!open_document(&child, runner, guest, &want) || !close_document(&child) || !file_matches(&want))
+        goto blocked;
     puts("[reopen] PASS");
     printf("Verified editor text and all %lu saved bytes with BOM and CRLF\n", (unsigned long)want.length);
     puts("Notepad2 workflow: PASS");
@@ -276,12 +290,14 @@ static int workflow(const wchar_t *runner, const wchar_t *guest)
 
 blocked:
     close_document(&child);
-    printf("[%s] BLOCKED: %s\n", stages[stage],
-           stage == 0 ? "original text did not open in the launched editor" :
-           stage == 1 ? "second-line selection, typing or edited text differed" :
-           stage == 2 ? "Save did not produce the expected file bytes" :
-                        "a fresh instance did not reopen and close the saved document correctly");
-    while (++stage < 4) printf("[%s] SKIPPED\n", stages[stage]);
+    const char *const reasons[] = {
+        "original text did not open in the launched editor", "selection, typing or edited text differed",
+        "undo did not restore the exact original editor bytes", "redo did not restore the exact edited bytes",
+        "save did not produce the expected file bytes", "the editor did not close cleanly",
+        "a fresh instance did not reopen and close the saved document correctly"
+    };
+    printf("[%s] BLOCKED: %s\n", stages[stage], reasons[stage]);
+    while (++stage < sizeof stages / sizeof stages[0]) printf("[%s] SKIPPED\n", stages[stage]);
     puts("Notepad2 workflow: BLOCKED");
     return 2;
 }

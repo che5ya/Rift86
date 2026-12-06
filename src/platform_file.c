@@ -131,6 +131,43 @@ static uint32_t path_op(R86PlatformCall *c)
     return err ? failure(c, err, mkdir ? 0 : UINT32_MAX) : value;
 }
 
+static uint32_t long_path(R86PlatformCall *c)
+{
+    R86GuestPath path = {0}, result = {0};
+    uint32_t error = r86_platform_path(c, c->a[0], &path);
+    if (c->fault) return 0;
+    if (!error) error = r86_platform_long_name(&path, &result);
+    if (error) return failure(c, error, 0);
+    uint16_t name[R86_PATH_UNITS + 3] = {'R', ':', '\\'};
+    unsigned n = 0;
+    while (result.name[n]) {
+        name[n + 3] = result.name[n];
+        ++n;
+    }
+    /* Keep simple relative paths relative when they resolve under the current directory. */
+    const uint8_t *raw = r86_platform_range(c, c->a[0], 2, false);
+    uint16_t first = pe_u16(raw);
+    bool drive = first == 'R' || first == 'r';
+    const uint8_t *second = drive ? r86_platform_range(c, c->a[0] + 2, 2, false) : NULL;
+    unsigned start = 0;
+    if (first != '/' && first != '\\' && (!second || pe_u16(second) != ':')) {
+        unsigned cwd = 0;
+        while (c->bridge->current_dir[cwd] &&
+               c->bridge->current_dir[cwd] == result.name[cwd]) ++cwd;
+        if (!c->bridge->current_dir[cwd] && (!cwd || result.name[cwd] == '\\'))
+            start = 3 + cwd + (cwd != 0);
+    }
+    unsigned length = n + 3 - start;
+    if (!c->a[1] || c->a[2] <= length) return length + 1;
+    uint8_t *out = r86_platform_range(c, c->a[1], (length + 1) * 2, true);
+    if (!out) return 0;
+    for (unsigned i = 0; i <= length; ++i) {
+        out[2 * i] = (uint8_t)name[start + i];
+        out[2 * i + 1] = (uint8_t)(name[start + i] >> 8);
+    }
+    return length;
+}
+
 static void put_time(uint8_t *out, uint64_t value)
 {
     r86_put_u32(out, (uint32_t)value);
@@ -209,6 +246,7 @@ uint32_t r86_platform_file(R86PlatformCall *c)
     uintptr_t native;
     uint32_t err;
     switch (c->operation) {
+    case R86P_GetLongPathNameW: return long_path(c);
     case R86P_GetFileInformationByHandle: return file_info(c);
     case R86P_SetFileTime: return set_times(c);
     case R86P_SetFileAttributesW: case R86P_RemoveDirectoryW: case R86P_DeleteFileW:

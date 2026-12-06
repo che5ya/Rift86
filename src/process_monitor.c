@@ -11,9 +11,9 @@
 _Static_assert(sizeof(MONITORINFO) == 40 && sizeof(MONITORINFOEXW) == 104, "Win32 monitor layout");
 #endif
 
-typedef enum { COLOR, METRIC, CURSOR, FROM_POINT, FROM_RECT, INFO, PARAMETER, UNKNOWN } Operation;
+typedef enum { COLOR, METRIC, CURSOR, SET_CURSOR, FROM_POINT, FROM_RECT, INFO, PARAMETER, UNKNOWN } Operation;
 static const struct { const char *name; uint32_t words; } exports[] = {
-    [COLOR] = {"GetSysColor",1}, [METRIC] = {"GetSystemMetrics",1}, [CURSOR] = {"GetCursorPos",1},
+    [COLOR] = {"GetSysColor",1}, [METRIC] = {"GetSystemMetrics",1}, [CURSOR] = {"GetCursorPos",1}, [SET_CURSOR] = {"SetCursorPos",2},
     [FROM_POINT] = {"MonitorFromPoint",3}, [FROM_RECT] = {"MonitorFromRect",2}, [INFO] = {"GetMonitorInfoW",2},
     [PARAMETER] = {"SystemParametersInfoW",4}
 };
@@ -161,6 +161,13 @@ static int cursor(Call *c)
     uint32_t va = pe_u32(c->args);
     uint8_t *out = span(c, va, 8, 1);
     if (!out) return -1;
+    R86MonitorBridge *bridge = c->bridge;
+    if (bridge->guest_cursor_set) {
+        r86_put_u32(out, bridge->cursor_x);
+        r86_put_u32(out + 4, bridge->cursor_y);
+        *c->value = 1;
+        return 1;
+    }
 #ifdef _WIN32
     POINT pt;
     if (!GetCursorPos(&pt)) return fail(c, GetLastError());
@@ -219,6 +226,13 @@ int r86_monitor_dispatch(R86MonitorBridge *bridge, const char *name, uint32_t ar
     if (op == FROM_POINT || op == FROM_RECT) return selection(&c, op);
     if (op == INFO) return info(&c);
     if (op == CURSOR) return cursor(&c);
+    if (op == SET_CURSOR) {
+        bridge->cursor_x = index;
+        bridge->cursor_y = pe_u32(c.args + 4);
+        bridge->guest_cursor_set = 1;
+        *value = 1;
+        return 1;
+    }
     if (op == PARAMETER) return index == 0x30 ? work_area(&c) : wheel_lines(&c);
 #ifdef _WIN32
     *value = op == COLOR ? GetSysColor((int)index) : (uint32_t)GetSystemMetrics((int)index);

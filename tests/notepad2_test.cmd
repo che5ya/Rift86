@@ -21,8 +21,10 @@ set "trial=notepad2-%RANDOM%-%RANDOM%"
 >>"%report%" echo Test directory: %trial%
 mkdir "%trial%" >>"%report%" 2>&1 || goto :setup_error
 pushd "%trial%" || goto :setup_error
-call :window_control
-set "control_rc=%ERRORLEVEL%"
+set "control_rc=0"
+call :control window-control 42 || set "control_rc=1"
+call :control cpp-string 49 || set "control_rc=1"
+call :control crt-sort 49 || set "control_rc=1"
 if "%route%"=="Native" goto :native
 "%driver%" --rift86 "%kit%\rift86-run.exe" "%app%" <nul >driver.log 2>&1
 set "rc=%ERRORLEVEL%"
@@ -34,7 +36,7 @@ set "rc=%ERRORLEVEL%"
 type driver.log >>"%report%"
 >>"%report%" echo Driver exit: %rc%
 if not "%rc%"=="0" goto :leave
-for %%S in (open edit save reopen) do (
+for %%S in (open edit undo redo save close reopen) do (
     "%SystemRoot%\System32\findstr.exe" /l /x /c:"[%%S] PASS" driver.log >nul || goto :invalid
 )
 "%SystemRoot%\System32\findstr.exe" /l /x /c:"Notepad2 workflow: PASS" driver.log >nul || goto :invalid
@@ -47,21 +49,21 @@ if not defined checked goto :wrong_bytes
 >>"%report%" echo Saved document matches fixtures/expected.txt byte for byte.
 if not "%control_rc%"=="0" set "rc=1"
 goto :leave
-:window_control
+:control
 if "%route%"=="Native" goto :control_native
-"%kit%\rift86-run.exe" --trace --process "%kit%\fixtures\window-control.exe" <nul >window-control.log 2>&1
+"%kit%\rift86-run.exe" --trace --process "%kit%\fixtures\%~1.exe" <nul >"%~1.log" 2>&1
 set "marker=%ERRORLEVEL%"
 goto :control_result
 :control_native
-"%kit%\fixtures\window-control.exe" <nul >window-control.log 2>&1
+"%kit%\fixtures\%~1.exe" <nul >"%~1.log" 2>&1
 set "marker=%ERRORLEVEL%"
 :control_result
-type window-control.log >>"%report%"
-if "%marker%"=="42" (
-    >>"%report%" echo [window-control] PASS
+type "%~1.log" >>"%report%"
+if "%marker%"=="%~2" (
+    >>"%report%" echo [%~1] PASS
     exit /b 0
 )
->>"%report%" echo [window-control] FAIL ^(exit %marker%, expected 42^)
+>>"%report%" echo [%~1] FAIL ^(exit %marker%, expected %~2^)
 exit /b 1
 :wrong_bytes
 >>"%report%" echo Verification failed: saved document differs from the expected UTF-8 BOM fixture.

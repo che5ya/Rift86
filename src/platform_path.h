@@ -18,6 +18,7 @@ typedef struct {
 } R86CreateFile;
 
 uint32_t r86_platform_open(const R86GuestPath *path, R86CreateFile *file);
+uint32_t r86_platform_long_name(const R86GuestPath *path, R86GuestPath *out);
 uint32_t r86_platform_attributes(const R86GuestPath *path, uint32_t *attributes);
 uint32_t r86_platform_mkdir(const R86GuestPath *path);
 uint32_t r86_disk_move(const R86GuestPath *from, const R86GuestPath *to, uint32_t flags);

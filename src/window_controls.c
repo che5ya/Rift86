@@ -44,6 +44,20 @@ static int status(R86Window *w, const uint32_t *a, uint32_t *value)
         *value = (uint32_t)SendMessageW(w->host.window, WM_SIZE, a[2], (LPARAM)(int32_t)a[3]);
 #endif
         return 1;
+    case 0x409: /* SB_SIMPLE */
+#ifdef _WIN32
+        *value = (uint32_t)SendMessageW(w->host.window, SB_SIMPLE, a[2] != 0, 0);
+#else
+        w->status_simple = a[2] != 0;
+#endif
+        return 1;
+    case 0x40e: /* SB_ISSIMPLE */
+#ifdef _WIN32
+        *value = (uint32_t)SendMessageW(w->host.window, SB_ISSIMPLE, 0, 0);
+#else
+        *value = w->status_simple;
+#endif
+        return 1;
     case 0x404: { /* SB_SETPARTS */
         if (!a[2] || a[2] > 256) return 1;
         const uint8_t *data = r86_process_span(w->bridge->process, a[3], a[2] * 4, 0);

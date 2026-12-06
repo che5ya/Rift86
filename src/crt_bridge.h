@@ -11,6 +11,7 @@ typedef struct {
     uint32_t *onexit;
     size_t count, capacity;
     unsigned lock_depth[64]; /* Recursive CRT locks for the single guest thread. */
+    unsigned cxx_lock_depth;
     R86Result callback_error;
 } R86CrtBridge;
 
@@ -20,5 +21,7 @@ void r86_crt_close(R86CrtBridge *bridge);
 /* All implemented function exports use i386 cdecl. The caller pops the args. */
 int r86_crt_dispatch(R86CrtBridge *bridge, const char *name, uint32_t args_va,
                      uint32_t *argc, uint32_t *value);
+int r86_msvcp60_dispatch(R86CrtBridge *bridge, const char *name, uint32_t args_va,
+                         uint32_t *argc, uint32_t *value);
 
 #endif

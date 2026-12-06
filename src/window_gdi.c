@@ -321,9 +321,10 @@ int r86_gdi_dispatch(R86GdiBridge *gdi, const R86ProcessImport *symbol, uint32_t
         [STOCK] = {"GetStockObject", 1}, [SELECT] = {"SelectObject", 2}, [DELETE_OBJECT] = {"DeleteObject", 1},
         [FONT_METRICS] = {"GetTextMetricsW", 2}, [TEXT_SIZE_A] = {"GetTextExtentPoint32A", 4},
         [TEXT_SIZE_W] = {"GetTextExtentPoint32W", 4},
+        [TEXT_EXTENT_A] = {"GetTextExtentExPointA", 7}, [TEXT_EXTENT_W] = {"GetTextExtentExPointW", 7},
         [TEXT_ALIGN] = {"SetTextAlign", 2}, [TEXT_COLOR] = {"SetTextColor", 2},
         [BACKGROUND_COLOR] = {"SetBkColor", 2}, [BACKGROUND_MODE] = {"SetBkMode", 2}, [MAP_MODE] = {"SetMapMode", 2},
-        [LOAD_BITMAP] = {"LoadImageW", 6}, [COPY_BITMAP] = {"CopyImage", 5},
+        [ENUM_FONT] = {"EnumFontsW", 4}, [LOAD_BITMAP] = {"LoadImageW", 6}, [COPY_BITMAP] = {"CopyImage", 5},
         [OBJECT_INFO] = {"GetObjectW", 3}, [CREATE_LIST] = {"ImageList_Create", 5},
         [ADD_LIST_MASKED] = {"ImageList_AddMasked", 3}, [DESTROY_LIST] = {"ImageList_Destroy", 1}
     };
@@ -334,7 +335,7 @@ int r86_gdi_dispatch(R86GdiBridge *gdi, const R86ProcessImport *symbol, uint32_t
     unsigned words = apis[op].words;
     const uint8_t *frame = r86_process_span(gdi->window->process, va, 4 * words, 0);
     if (*argc < words || !frame) { *value = va; return -1; }
-    uint32_t a[6];
+    uint32_t a[7];
     for (unsigned i = 0; i < words; ++i) a[i] = pe_u32(frame + 4 * i);
     *argc = words;
     switch (op) {
@@ -344,6 +345,7 @@ int r86_gdi_dispatch(R86GdiBridge *gdi, const R86ProcessImport *symbol, uint32_t
     case SELECT: *value = select_object(gdi, a); break;
     case TEXT_ALIGN: case TEXT_COLOR: case BACKGROUND_COLOR: case BACKGROUND_MODE: case MAP_MODE:
         *value = drawing_mode(gdi, op, a); break;
+    case ENUM_FONT: return r86_gdi_enum_fonts(gdi, a, value);
     default: return op >= LOAD_BITMAP ? r86_gdi_images(gdi, op, a, value)
                                      : r86_gdi_font(gdi, op, a, value);
     }

@@ -111,6 +111,63 @@ static int text_size(R86GdiBridge *gdi, R86GdiObject *dc, R86GdiOp op, const uin
     return 1;
 }
 
+typedef struct {
+    uint8_t *out, *fit, *widths; /* Fixed-size guest DWORDs, possibly unaligned. */
+} ExtentOutput;
+
+static int text_extent(R86GdiBridge *gdi, R86GdiObject *dc, R86GdiOp op, const uint32_t *a, uint32_t *value)
+{
+    uint32_t count = a[2];
+    if (count > 32767 || a[3] > INT32_MAX) return 1;
+    R86Process *p = gdi->window->process;
+    size_t unit = op == TEXT_EXTENT_W ? 2 : 1;
+    const uint8_t *text = count ? r86_process_span(p, a[1], count * unit, 0) : (const uint8_t *)"";
+    if (!text) return fault(value, a[1]);
+    ExtentOutput guest = {
+        .out = r86_process_span(p, a[6], 8, 1),
+        .fit = a[4] ? r86_process_span(p, a[4], 4, 1) : NULL,
+        .widths = a[5] && count ? r86_process_span(p, a[5], count * 4, 1) : NULL
+    };
+    if (!guest.out) return fault(value, a[6]);
+    if (a[4] && !guest.fit) return fault(value, a[4]);
+    if (a[5] && count && !guest.widths) return fault(value, a[5]);
+#ifdef _WIN32
+    void *copy = malloc((count + 1) * unit);
+    INT *widths = guest.widths ? calloc(count, sizeof *widths) : NULL;
+    if (!copy || (guest.widths && !widths)) { free(copy); free(widths); return 1; }
+    memcpy(copy, text, count * unit);
+    memset((uint8_t *)copy + count * unit, 0, unit);
+    INT fit = 0;
+    SIZE size = {0};
+    BOOL ok = op == TEXT_EXTENT_W
+        ? GetTextExtentExPointW((HDC)dc->native, copy, (int)count, (int)a[3],
+                                guest.fit ? &fit : NULL, widths, &size)
+        : GetTextExtentExPointA((HDC)dc->native, copy, (int)count, (int)a[3],
+                                guest.fit ? &fit : NULL, widths, &size);
+    if (ok) {
+        r86_put_u32(guest.out, (uint32_t)size.cx);
+        r86_put_u32(guest.out + 4, (uint32_t)size.cy);
+        uint32_t measured = guest.fit && fit >= 0 && (uint32_t)fit <= count ? (uint32_t)fit : count;
+        if (guest.fit) r86_put_u32(guest.fit, measured);
+        if (widths)
+            for (unsigned i = 0; i < measured; ++i) r86_put_u32(guest.widths + 4*i, (uint32_t)widths[i]);
+    }
+    free(widths); free(copy);
+    *value = ok != 0;
+#else
+    uint32_t h = font_height(gdi, dc), w = (h + 1) / 2;
+    uint32_t fit = a[3] / w;
+    if (!guest.fit || fit > count) fit = count;
+    if (guest.fit) r86_put_u32(guest.fit, fit);
+    if (guest.widths)
+        for (unsigned i = 0; i < fit; ++i) r86_put_u32(guest.widths + 4*i, (i + 1) * w);
+    r86_put_u32(guest.out, count * w);
+    r86_put_u32(guest.out + 4, h);
+    *value = 1;
+#endif
+    return 1;
+}
+
 int r86_gdi_font(R86GdiBridge *gdi, R86GdiOp op, const uint32_t *a, uint32_t *value)
 {
     *value = 0;
@@ -118,5 +175,6 @@ int r86_gdi_font(R86GdiBridge *gdi, R86GdiOp op, const uint32_t *a, uint32_t *va
     R86GdiObject *dc = r86_gdi_dc(gdi, a[0]);
     if (!dc) return 1;
     if (op == FONT_METRICS) return metrics(gdi, dc, a[1], value);
+    if (op == TEXT_EXTENT_A || op == TEXT_EXTENT_W) return text_extent(gdi, dc, op, a, value);
     return text_size(gdi, dc, op, a, value);
 }

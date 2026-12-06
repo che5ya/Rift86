@@ -41,15 +41,15 @@ static void prepare(Fixture *f)
 {
     /* Entry makes ZF=1. Outer checks the message and depends on its ZF=1
      * surviving the nested call. Inner deliberately returns with ZF=0. */
-    const uint8_t entry[] = {0x3d,0,0,0,0, 0,0,0,0,0,0, 0x75,1, 0xc3, 0xcc};
-    const uint8_t outer[] = {0x8b,0x44,0x24,8, 0x3d,1,4,0,0, 0x75,11,
+    const uint8_t entry[] = {0xb9,0x34,0x12,0,0, 0x3d,0,0,0,0, 0,0,0,0,0,0, 0x75,1, 0xc3, 0xcc};
+    const uint8_t outer[] = {0xb9,0x78,0x56,0,0, 0x8b,0x44,0x24,8, 0x3d,1,4,0,0, 0x75,11,
                              0,0,0,0,0,0, 0x75,3, 0xc2,16,0, 0xcc};
     const uint8_t inner[] = {0x8b,0x44,0x24,16, 0x3d,0,0,0,0, 0xc2,16,0};
     memcpy(f->ram + ENTRY, entry, sizeof entry);
     memcpy(f->ram + OUTER, outer, sizeof outer);
     memcpy(f->ram + INNER, inner, sizeof inner);
-    call_import(f->ram + ENTRY + 5, TOP_IMPORT);
-    call_import(f->ram + OUTER + 11, NESTED_IMPORT);
+    call_import(f->ram + ENTRY + 10, TOP_IMPORT);
+    call_import(f->ram + OUTER + 16, NESTED_IMPORT);
     f->ram[BAD_RET] = 0xc3;
     call_import(f->ram + RECURSIVE, RECURSE_IMPORT);
     memcpy(f->ram + RECURSIVE + 6, (uint8_t[]){0xc2,16,0}, 3);
@@ -73,6 +73,9 @@ static int dispatch(void *context, uint32_t target, uint32_t args_va, uint32_t *
         return 1;
     }
     CHECK(*argc == 0);
+    uint32_t ecx = r86_win86_import_ecx();
+    if (target == TOP_IMPORT) CHECK(ecx == 0x1234);
+    if (target == NESTED_IMPORT) CHECK(ecx == 0x5678);
     const uint32_t args[] = {f->cookie, 0x401, 0x89abcdef, f->cookie + 42};
     uint32_t proc = f->proc;
     if (target == NESTED_IMPORT) {
@@ -90,6 +93,7 @@ static int dispatch(void *context, uint32_t target, uint32_t args_va, uint32_t *
     }
     R86Win86Outcome previous = r86_win86_last();
     R86Win86Outcome callback = r86_win86_callback(BASE + proc, args);
+    CHECK(r86_win86_import_ecx() == ecx);
     R86Win86Outcome last = r86_win86_last();
     CHECK(last.result.status == previous.result.status && last.cpu.eax == previous.cpu.eax);
     if (callback.result.status != R86_RETURNED) {

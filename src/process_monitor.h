@@ -7,6 +7,8 @@ typedef struct R86Monitor R86Monitor;
 typedef struct {
     R86PlatformBridge *platform;
     R86Monitor *monitors;
+    uint32_t cursor_x, cursor_y;
+    int guest_cursor_set;
 } R86MonitorBridge;
 
 int r86_monitor_supported(const char *name);

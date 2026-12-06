@@ -9,6 +9,7 @@ import struct
 import subprocess
 from zipfile import ZIP_DEFLATED, ZipFile
 
+from test_process_lookup_cli import cpp_string_fixture, qsort_fixture
 from test_window_cli import window_fixture
 
 TESTS = Path(__file__).resolve().parent
@@ -117,6 +118,8 @@ def main():
     rev = subprocess.check_output(["git", "describe", "--always", "--abbrev=40", "--dirty"], cwd=ROOT,
                                   text=True).strip()
     files["fixtures/window-control.exe"] = window_fixture()
+    files["fixtures/crt-sort.exe"] = qsort_fixture()
+    files["fixtures/cpp-string.exe"] = cpp_string_fixture()
     files["fixtures/original.txt"] = FIRST
     files["fixtures/expected.txt"] = SAVED
     files["LICENSE"] = (ROOT / "LICENSE").read_bytes()

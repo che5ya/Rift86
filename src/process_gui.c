@@ -23,7 +23,7 @@
 
 typedef enum {
     UNKNOWN, OLE_INIT, OLE_CLOSE, DROP_REGISTER, DROP_REVOKE, CONTROLS,
-    REGISTER_MESSAGE, REGISTER_FORMAT, CARET_BLINK, DOUBLE_CLICK_TIME
+    REGISTER_MESSAGE, REGISTER_FORMAT, CARET_BLINK, DOUBLE_CLICK_TIME, CLIPBOARD_FORMAT_AVAILABLE
 } GuiOp;
 static const struct { const char *dll, *name; GuiOp op; } exports[] = {
     {"OLE32.dll", "OleInitialize", OLE_INIT},
@@ -33,6 +33,7 @@ static const struct { const char *dll, *name; GuiOp op; } exports[] = {
     {"COMCTL32.dll", "InitCommonControlsEx", CONTROLS},
     {"USER32.dll", "RegisterWindowMessageW", REGISTER_MESSAGE},
     {"USER32.dll", "RegisterClipboardFormatW", REGISTER_FORMAT},
+    {"USER32.dll", "IsClipboardFormatAvailable", CLIPBOARD_FORMAT_AVAILABLE},
     {"USER32.dll", "GetCaretBlinkTime", CARET_BLINK}, {"USER32.dll", "GetDoubleClickTime", DOUBLE_CLICK_TIME}
 };
 
@@ -208,6 +209,10 @@ int r86_gui_dispatch(R86GuiBridge *b, const R86ProcessImport *symbol, uint32_t a
     if (!frame) return fault(value, args_va);
     *argc = 1;
     uint32_t arg = pe_u32(frame);
+    if (op == CLIPBOARD_FORMAT_AVAILABLE) {
+        *value = 0; /* No data has been provided to the guest clipboard. */
+        return 1;
+    }
     if (op == CONTROLS) return init_controls(b, arg, value);
     if (op == REGISTER_MESSAGE || op == REGISTER_FORMAT) return registered_name(b, op, arg, value);
     *value = ole_initialize(b, arg);

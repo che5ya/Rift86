@@ -12,6 +12,7 @@
 #include "process_shell_disk.h"
 #include "process_startup.h"
 #include "process_user.h"
+#include "process_text_unicode.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -44,6 +45,8 @@ static int process_import(RunnerImports *imports, const R86ProcessImport *symbol
     }
     if (r86_same_dll(symbol->dll, "MSVCRT.dll"))
         return r86_crt_dispatch(&imports->crt, symbol->name, args_va, argc, value);
+    if (r86_same_dll(symbol->dll, "MSVCP60.dll"))
+        return r86_msvcp60_dispatch(&imports->crt, symbol->name, args_va, argc, value);
     if (r86_same_dll(symbol->dll, "USER32.dll")) {
         int monitor = r86_monitor_dispatch(&imports->monitor, symbol->name, args_va, argc, value);
         if (monitor) return monitor;
@@ -55,8 +58,11 @@ static int process_import(RunnerImports *imports, const R86ProcessImport *symbol
         if (formatted) return formatted;
         return r86_user_dispatch(&imports->process, symbol->name, args_va, argc, value);
     }
-    if (r86_same_dll(symbol->dll, "ADVAPI32.dll"))
+    if (r86_same_dll(symbol->dll, "ADVAPI32.dll")) {
+        if (!strcmp(symbol->name, "IsTextUnicode"))
+            return r86_text_unicode(&imports->process, args_va, argc, value);
         return r86_token_dispatch(&imports->tokens, symbol->name, args_va, argc, value);
+    }
     if (!r86_same_dll(symbol->dll, "KERNEL32.dll")) return 0;
     if (!strcmp(symbol->name, "CloseHandle")) {
         int token = r86_token_dispatch(&imports->tokens, symbol->name, args_va, argc, value);

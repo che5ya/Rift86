@@ -11,6 +11,7 @@ typedef struct {
     struct R86GdiBridge *gdi;
     R86IconBridge *icons; /* System and guest resource handles owned by the process. */
     struct R86WindowObjects *objects;
+    struct R86WindowQueue *queue;
     uint32_t next_atom, next_hwnd;
     int trace;
     R86Result callback_error;

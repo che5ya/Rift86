@@ -61,7 +61,11 @@ static R86Status import_step(const Machine *m, R86Context *cpu, const Instructio
     uint32_t available = args <= ceiling ? (ceiling - args) / 4 : 0;
     if (available > R86_MAX_IMPORT_ARGS) available = R86_MAX_IMPORT_ARGS;
     uint32_t argc = available, value = 0;
+    uint32_t *ecx = m->binding.import_ecx;
+    uint32_t previous = ecx ? *ecx : 0;
+    if (ecx) *ecx = cpu->reg[R86_ECX];
     int handled = m->binding.handler(m->binding.context, target, args, &argc, &value);
+    if (ecx) *ecx = previous;
     if (m->binding.exiting && *m->binding.exiting) {
         cpu->reg[R86_EAX] = *m->binding.exit_code;
         return R86_PROCESS_EXIT;

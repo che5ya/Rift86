@@ -99,7 +99,9 @@ On the **Linux host**, Rift86 loads all 504 imports of the pinned i386 Notepad2 
 
 At `67074d1`, the first-generation Surface RT running Windows RT 8.1 (ARM32, build 6.3.9600) passed the nested window control and reached `OLE32!RegisterDragDrop` during Notepad2 startup. The Windows x64 Rift86 runner reached the same call. The native x86 reference under WOW64 on Windows Server 2022 passed open, edit, save and reopen. It exited with status 0 and the saved document SHA-256 was `1a03408e4c9086c5cfeb69d1ed3e0587f9aa4d1e2c7e47d270e0e75333ebdd11`. Editing on the ARM32 device remains unverified. [Windows reference run](https://github.com/che5ya/Rift86/actions/runs/47636216184/job/146039883255)
 
-At `b292691`, both the window control and Notepad2 4.2.25 runs on Surface RT (Windows RT 8.1 ARM32, build 6.3.9600) stopped before guest entry with `0xC0000139` (DLL entry point not found). The ARM32 executable newly imported four COMCTL32 subclass functions by name. The updated runner resolves them when creating a system control, using names or legacy ordinals, and the device packager checks the ARM32 import table. The updated package still needs a device run.
+At `b292691`, both the window control and Notepad2 4.2.25 runs on Surface RT (Windows RT 8.1 ARM32, build 6.3.9600) stopped before guest entry with `0xC0000139` (DLL entry point not found). The ARM32 executable newly imported four COMCTL32 subclass functions by name. The updated runner resolves them when creating a system control, using names or legacy ordinals, and the device packager checks the ARM32 import table. The Surface RT run at `8df8904` passed the window control and reached the same `std::_Lockit` constructor as Windows x64.
+
+The current runtime handles the observed VC6 locks and narrow strings, the CRT sort callback, Unicode file opening and the Windows message queue. The trial also runs independent C++ string and CRT sorting controls before starting the editor.
 
 The script first runs an i386 window control that checks nested callbacks and returns 42. It records this as `[window-control] PASS` and runs the editor even if the control fails. The driver opens `한글.txt` in a fresh directory, checks its text in Notepad2’s Scintilla editor, replaces `둘째 줄` with `수정한 줄`, and invokes Save. It checks the UTF-8 BOM, both CRLF line endings and every saved byte, closes the application and verifies the text in a fresh instance. The Windows reference workflow runs the same driver against native x86 Notepad2 and against the x64 Rift86 runner. [Test driver](tests/notepad2_driver.c) · [Windows reference](.github/workflows/windows-notepad2-reference.yml)
 
@@ -110,7 +112,7 @@ make device-notepad2-test NOTEPAD2_ARCHIVE=/path/to/notepad2_4.2.25_x86.zip
 make device-notepad2-test NOTEPAD2_EXE=/path/to/Notepad2.exe
 ```
 
-Extract `build/Rift86-SurfaceRT-Notepad2.zip` on Surface RT and run `run-test.cmd` from that folder. The script writes `result.txt` beside it. A full pass requires `[window-control] PASS`, `[open] PASS`, `[edit] PASS`, `[save] PASS`, `[reopen] PASS`, `Notepad2 workflow: PASS` and a matching saved file. If a stage stops, the report records the last completed stage and the driver or guest diagnostic. [Pinned download URLs and SHA-256 checksums](tests/notepad2_release.json)
+Extract `build/Rift86-SurfaceRT-Notepad2.zip` on Surface RT and run `run-test.cmd` from that folder. The script writes `result.txt` beside it. A full pass requires `[window-control] PASS`, `[open] PASS`, `[edit] PASS`, `[undo] PASS`, `[redo] PASS`, `[save] PASS`, `[close] PASS`, `[reopen] PASS`, `Notepad2 workflow: PASS` and a matching saved file. If a stage stops, the report records the last completed stage and the driver or guest diagnostic. [Pinned download URLs and SHA-256 checksums](tests/notepad2_release.json)
 
 ## 7-Zip 25.01 startup test history
 
