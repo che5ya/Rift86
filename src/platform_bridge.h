@@ -11,7 +11,7 @@ typedef struct {
     R86Process *process;
     R86FileBridge *files;
     uint16_t current_dir[R86_PATH_UNITS]; /* Components inside the R:\ mount; empty at its root. */
-    uint32_t module_refs[8]; /* Explicit LoadLibrary references for virtual system DLLs. */
+    uint32_t module_refs[10]; /* Explicit LoadLibrary references for virtual system DLLs. */
     uint32_t disk_access[R86_FILE_HANDLES];
     unsigned closed_streams;
     struct R86LoadedResource *resources; /* Numeric resources issued by this guest module. */

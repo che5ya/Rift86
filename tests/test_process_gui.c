@@ -78,6 +78,12 @@ static void test_message(void)
 #ifdef _WIN32
     assert(id == RegisterWindowMessageW(L"TaskbarCreated"));
 #endif
+    uint32_t format = invoke("USER32.dll", "RegisterClipboardFormatW", BASE + 64, 1);
+    assert(format >= 0xc000 && format <= 0xffff);
+    assert(invoke("USER32.dll", "RegisterClipboardFormatW", BASE + 64, 1) == format);
+#ifdef _WIN32
+    assert(format == RegisterClipboardFormatW(L"TaskbarCreated"));
+#endif
     ram[64] = 't';
     assert(invoke("USER32.dll", "RegisterWindowMessageW", BASE + 64, 1) == id);
     ram[66] = 'x';
@@ -94,6 +100,16 @@ static void test_message(void)
 
 int main(void)
 {
+    const R86ProcessImport timing[] = {{"USER32.dll","GetCaretBlinkTime"}, {"USER32.dll","GetDoubleClickTime"}};
+#ifdef _WIN32
+    const uint32_t expected[] = {GetCaretBlinkTime(), GetDoubleClickTime()};
+#else
+    const uint32_t expected[] = {530, 500};
+#endif
+    for (unsigned i = 0; i < 2; ++i) {
+        uint32_t argc = 0, value;
+        assert(r86_gui_dispatch(&gui, timing+i, 0, &argc, &value) == 1 && !argc && value == expected[i]);
+    }
     test_ole();
     test_controls();
     memset(ram, 0, sizeof ram);

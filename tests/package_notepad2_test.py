@@ -8,6 +8,8 @@ import struct
 import subprocess
 from zipfile import ZIP_DEFLATED, ZipFile
 
+from test_window_cli import window_fixture
+
 TESTS = Path(__file__).resolve().parent
 ROOT = TESTS.parent
 FIRST = "첫 줄\r\n둘째 줄\r\n".encode("utf-8-sig")
@@ -100,6 +102,7 @@ def main():
             if args.device else "Windows x64 CI")
     rev = subprocess.check_output(["git", "describe", "--always", "--abbrev=40", "--dirty"], cwd=ROOT,
                                   text=True).strip()
+    files["fixtures/window-control.exe"] = window_fixture()
     files["fixtures/original.txt"] = FIRST
     files["fixtures/expected.txt"] = SAVED
     files["LICENSE"] = (ROOT / "LICENSE").read_bytes()

@@ -18,6 +18,16 @@ permissions:
   contents: read
 
 jobs:
+  linux:
+    name: Linux regressions and native i386 comparison
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+        with:
+          persist-credentials: false
+      - run: make -j2 test test-native
+
   editing:
     runs-on: windows-2022
     timeout-minutes: 10
@@ -58,6 +68,10 @@ jobs:
         shell: cmd
         run: call tests\build_windows_x64.cmd notepad2
 
+      - name: Verify scalar messages across two Windows threads
+        shell: cmd
+        run: build\test-window-input.exe
+
       - name: Compare native x86 and Rift86 editing on Windows
         shell: pwsh
         run: |
@@ -76,10 +90,10 @@ jobs:
             Write-Output "::group::$route Notepad2 full report (exit $rc)"
             $lines
             Write-Output '::endgroup::'
-            $key = @($lines | Where-Object { $_ -cmatch '^\[(open|edit|save|reopen)\]|^Notepad2 |^stage=(load|entry)|^PE32 load:|^Guest execution:|FAILED|BLOCKED|^Setup failed|^Driver exit:|^Verification failed' })
+            $key = @($lines | Where-Object { $_ -cmatch '^\[(window-control|open|edit|save|reopen)\]|^Notepad2 |^stage=(load|entry|window)|^PE32 load:|^Guest execution:|FAILED|BLOCKED|^Setup failed|^Driver exit:|^Verification failed' })
             $summary = ($key -join "`n").Replace('%','%25').Replace("`r",'%0D').Replace("`n",'%0A')
             $valid = $rc -eq 0 -and $lines -ccontains 'Notepad2 workflow: PASS'
-            foreach ($stage in 'open','edit','save','reopen') {
+            foreach ($stage in 'window-control','open','edit','save','reopen') {
               if ($lines -cnotcontains "[$stage] PASS") { $valid = $false }
             }
             if ($valid) {

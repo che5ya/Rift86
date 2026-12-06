@@ -1,0 +1,34 @@
+#ifndef RIFT86_WINDOW_INTERNAL_H
+#define RIFT86_WINDOW_INTERNAL_H
+#include "window_bridge.h"
+#include "window_host.h"
+
+enum { R86_CLASS_NAME_UNITS = 256, R86_WINDOW_CLASSES = 16, R86_WINDOWS = 64,
+       R86_WINDOW_EXTRA = 64 };
+
+typedef struct {
+    uint16_t name[R86_CLASS_NAME_UNITS + 1];
+    uint16_t menu_name[R86_CLASS_NAME_UNITS + 1];
+    R86WindowHostClass host;
+    uint32_t atom, wndproc, style, instance, extra, menu_id, icon, cursor, background, small_icon;
+} R86WindowClass;
+
+typedef struct {
+    R86WindowHost host;
+    R86WindowBridge *bridge;
+    R86WindowClass *wc;
+    uint32_t hwnd, wndproc, parent, id, style, ex_style, userdata, callback_depth;
+    int destroying;
+    uint8_t extra[R86_WINDOW_EXTRA];
+} R86Window;
+
+typedef struct R86WindowObjects {
+    R86WindowClass classes[R86_WINDOW_CLASSES];
+    R86Window windows[R86_WINDOWS];
+} R86WindowObjects;
+
+const uint8_t *r86_window_span(const R86PeImage *image, uint32_t va, size_t bytes);
+int r86_window_text(R86WindowBridge *b, uint32_t va, uint16_t *out, size_t cap, uint32_t *value);
+int r86_window_class(R86WindowBridge *b, uint32_t id, R86WindowClass **wc, uint32_t *value);
+int r86_window_instance(R86WindowBridge *b, const char *name, const uint32_t *a, uint32_t *value);
+#endif

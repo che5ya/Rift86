@@ -51,6 +51,8 @@ EMU_EXPORT void r86_win86_unbind(void);
  * budget and guest RAM, with at most eight callbacks nested on one thread.
  */
 EMU_EXPORT R86Win86Outcome r86_win86_callback(uint32_t proc, const uint32_t args[4]);
+/* Nonzero only while a live import frame can accept a synchronous callback. */
+EMU_EXPORT int r86_win86_callback_ready(void);
 
 /* CRT initializer callback and process termination from a guest import. */
 EMU_EXPORT R86Win86Outcome r86_win86_cdecl_callback(uint32_t proc);

@@ -168,6 +168,11 @@ static R86Win86Outcome callback(uint32_t proc, const uint32_t *args, size_t coun
     return out;
 }
 
+int r86_win86_callback_ready(void)
+{
+    return thread.running && thread.callback_top && !thread.exiting && thread.callback_depth < 8;
+}
+
 R86Win86Outcome r86_win86_callback(uint32_t proc, const uint32_t args[4])
 {
     return callback(proc, args, 4, true);

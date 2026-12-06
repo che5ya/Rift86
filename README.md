@@ -95,11 +95,11 @@ To run the same x86 guest directly on Windows, use PowerShell from the repositor
 
 ## Notepad2 4.2.25 Korean editing test
 
-On the **Linux host**, Rift86 loads all 504 static imports of the 709,632-byte i386 `Notepad2.exe` and enters the application's x86 startup code at `0x0046e7a8`. The full GUI workflow awaits a **Surface RT** result. [Guest executable and notices](PROVENANCE.md#notepad2-4225-test-guest)
+On the **Linux host**, Rift86 loads all 504 static imports of the 709,632-byte i386 `Notepad2.exe` and enters the application's x86 startup code at `0x0046e7a8`. The editor registers its ListBoxX, Scintilla, CallTip and Notepad2 classes and enters the Win32 window creation callbacks. During creation of its Scintilla child window, the editor tries to register an OLE drop target. The Linux runner stops at `OLE32!RegisterDragDrop` (guest address `0x0044b4f9`) before the document opens. Surface RT editing remains unverified. [Guest executable and notices](PROVENANCE.md#notepad2-4225-test-guest)
 
-The native x86 reference passed open, edit, save and reopen on Windows Server 2022 under WOW64. It exited with status 0 and the saved document had SHA-256 `1a03408e4c9086c5cfeb69d1ed3e0587f9aa4d1e2c7e47d270e0e75333ebdd11`. The x64 Rift86 runner at that earlier revision (`34ef01e`) reported unsupported PE directory 10 before guest entry. [Windows reference run](https://github.com/che5ya/Rift86/actions/runs/47633911037/job/146032490067)
+The native x86 reference passed open, edit, save and reopen on Windows Server 2022 under WOW64. It exited with status 0 and the saved document had SHA-256 `1a03408e4c9086c5cfeb69d1ed3e0587f9aa4d1e2c7e47d270e0e75333ebdd11`. At `9a8ffc6`, the Windows x64 Rift86 runner bound 504 imports and reached the same entry point as Linux. It stopped before opening the editor at `KERNEL32!GetPrivateProfileSectionW` (guest address `0x0045f5d7`). [Windows reference run](https://github.com/che5ya/Rift86/actions/runs/47634558519/job/146034566332)
 
-The driver opens `한글.txt` in a fresh directory, checks its text in Notepad2’s Scintilla editor, replaces `둘째 줄` with `수정한 줄`, and invokes Save. It checks the UTF-8 BOM, both CRLF line endings and every saved byte, closes the application and verifies the text in a fresh instance. The Windows reference workflow runs the same driver against native x86 Notepad2 and against the x64 Rift86 runner. [Test driver](tests/notepad2_driver.c) · [Windows reference](.github/workflows/windows-notepad2-reference.yml)
+The script first runs an i386 window control that checks nested callbacks and returns 42. It records this as `[window-control] PASS` and runs the editor even if the control fails. The driver opens `한글.txt` in a fresh directory, checks its text in Notepad2’s Scintilla editor, replaces `둘째 줄` with `수정한 줄`, and invokes Save. It checks the UTF-8 BOM, both CRLF line endings and every saved byte, closes the application and verifies the text in a fresh instance. The Windows reference workflow runs the same driver against native x86 Notepad2 and against the x64 Rift86 runner. [Test driver](tests/notepad2_driver.c) · [Windows reference](.github/workflows/windows-notepad2-reference.yml)
 
 To build the device ZIP with the ARM32 toolchain, supply the pinned publisher archive or the pinned executable redistributed by TortoiseGit. Run the command for the file you have.
 
@@ -108,7 +108,7 @@ make device-notepad2-test NOTEPAD2_ARCHIVE=/path/to/notepad2_4.2.25_x86.zip
 make device-notepad2-test NOTEPAD2_EXE=/path/to/Notepad2.exe
 ```
 
-Extract `build/Rift86-SurfaceRT-Notepad2.zip` on Surface RT and run `run-test.cmd` from that folder. The script writes `result.txt` beside it. A full pass requires `[open] PASS`, `[edit] PASS`, `[save] PASS`, `[reopen] PASS`, `Notepad2 workflow: PASS` and a matching saved file. If a stage stops, the report records the last completed stage and the driver or guest diagnostic. [Pinned download URLs and SHA-256 checksums](tests/notepad2_release.json)
+Extract `build/Rift86-SurfaceRT-Notepad2.zip` on Surface RT and run `run-test.cmd` from that folder. The script writes `result.txt` beside it. A full pass requires `[window-control] PASS`, `[open] PASS`, `[edit] PASS`, `[save] PASS`, `[reopen] PASS`, `Notepad2 workflow: PASS` and a matching saved file. If a stage stops, the report records the last completed stage and the driver or guest diagnostic. [Pinned download URLs and SHA-256 checksums](tests/notepad2_release.json)
 
 ## 7-Zip 25.01 startup test history
 

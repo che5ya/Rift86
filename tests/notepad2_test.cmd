@@ -21,6 +21,8 @@ set "trial=notepad2-%RANDOM%-%RANDOM%"
 >>"%report%" echo Test directory: %trial%
 mkdir "%trial%" >>"%report%" 2>&1 || goto :setup_error
 pushd "%trial%" || goto :setup_error
+call :window_control
+set "control_rc=%ERRORLEVEL%"
 if "%route%"=="Native" goto :native
 "%driver%" --rift86 "%kit%\rift86-run.exe" "%app%" <nul >driver.log 2>&1
 set "rc=%ERRORLEVEL%"
@@ -43,7 +45,24 @@ for %%F in (*.txt) do if exist "%%~fF" (
 )
 if not defined checked goto :wrong_bytes
 >>"%report%" echo Saved document matches fixtures/expected.txt byte for byte.
+if not "%control_rc%"=="0" set "rc=1"
 goto :leave
+:window_control
+if "%route%"=="Native" goto :control_native
+"%kit%\rift86-run.exe" --trace --process "%kit%\fixtures\window-control.exe" <nul >window-control.log 2>&1
+set "marker=%ERRORLEVEL%"
+goto :control_result
+:control_native
+"%kit%\fixtures\window-control.exe" <nul >window-control.log 2>&1
+set "marker=%ERRORLEVEL%"
+:control_result
+type window-control.log >>"%report%"
+if "%marker%"=="42" (
+    >>"%report%" echo [window-control] PASS
+    exit /b 0
+)
+>>"%report%" echo [window-control] FAIL ^(exit %marker%, expected 42^)
+exit /b 1
 :wrong_bytes
 >>"%report%" echo Verification failed: saved document differs from the expected UTF-8 BOM fixture.
 set "rc=1"

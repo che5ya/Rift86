@@ -95,11 +95,11 @@ make device-sevenzip-test SEVENZIP_DIR=/path/to/extra SEVENZIP_SOURCE=/path/to/7
 
 ## Notepad2 4.2.25 한글 편집 시험
 
-**Linux 호스트**의 Rift86에서 709,632바이트 i386판 `Notepad2.exe`의 정적 가져오기 504개를 연결하고 `0x0046e7a8`에서 앱의 x86 시작 코드를 실행했습니다. GUI 작업 전체는 **Surface RT** 실기 결과를 기다리고 있습니다. [게스트 실행 파일과 저작권 고지](PROVENANCE.md#notepad2-4225-test-guest)
+**Linux 호스트**의 Rift86에서 709,632바이트 i386판 `Notepad2.exe`의 정적 가져오기 504개를 연결하고 `0x0046e7a8`에서 앱의 x86 시작 코드를 실행했습니다. 편집기가 ListBoxX, Scintilla, CallTip, Notepad2 창 클래스를 등록하고 창 생성 콜백을 실행하는 것을 확인했습니다. Scintilla 자식 창을 생성하는 중 드래그 앤 드롭 대상을 등록하는 `OLE32!RegisterDragDrop` 호출(게스트 주소 `0x0044b4f9`)에서 멈춰 문서 열기에 도달하지 못했습니다. Surface RT에서의 한글 편집은 아직 미검증입니다. [게스트 실행 파일과 저작권 고지](PROVENANCE.md#notepad2-4225-test-guest)
 
-Windows Server 2022의 WOW64에서 네이티브 x86 기준 프로그램은 열기·편집·저장·재열기를 모두 통과했습니다. 종료 코드는 0이었고 저장 파일의 SHA-256은 `1a03408e4c9086c5cfeb69d1ed3e0587f9aa4d1e2c7e47d270e0e75333ebdd11`이었습니다. 당시 리비전(`34ef01e`)의 x64용 Rift86은 게스트 진입 전에 미지원 PE 디렉터리 10을 보고했습니다. [Windows 기준 시험 결과](https://github.com/che5ya/Rift86/actions/runs/47633911037/job/146032490067)
+Windows Server 2022의 WOW64에서 네이티브 x86 기준 프로그램은 열기·편집·저장·재열기를 모두 통과했습니다. 종료 코드는 0이었고 저장 파일의 SHA-256은 `1a03408e4c9086c5cfeb69d1ed3e0587f9aa4d1e2c7e47d270e0e75333ebdd11`이었습니다. 커밋 `9a8ffc6`에서 Windows x64용 Rift86도 가져오기 504개를 연결하고 Linux와 같은 진입점에 도달했습니다. 편집기 창을 열기 전 게스트 주소 `0x0045f5d7`에서 `KERNEL32!GetPrivateProfileSectionW`를 호출하며 멈췄습니다. [Windows 기준 시험 결과](https://github.com/che5ya/Rift86/actions/runs/47634558519/job/146034566332)
 
-시험 프로그램은 새 폴더에서 `한글.txt`를 열어 Notepad2의 Scintilla 편집기에 표시된 내용을 읽고, 둘째 줄의 `둘째 줄`을 `수정한 줄`로 바꾼 뒤 저장 명령을 보냅니다. UTF-8 BOM과 두 곳의 CRLF를 포함해 저장한 바이트 전체를 비교하고, 앱을 닫았다가 새로 실행해 편집 내용을 다시 확인합니다. Windows 기준 시험에서는 같은 절차를 네이티브 x86 Notepad2와 x64용 Rift86에서 각각 실행합니다. [시험 프로그램](tests/notepad2_driver.c) · [Windows 기준 시험](.github/workflows/windows-notepad2-reference.yml)
+스크립트는 먼저 i386 대조 프로그램으로 중첩 창 콜백의 반환값 42를 확인해 `[window-control] PASS`를 기록합니다. 그 결과와 관계없이 편집기 시험도 실행합니다. 시험 프로그램은 새 폴더에서 `한글.txt`를 열어 Notepad2의 Scintilla 편집기에 표시된 내용을 읽고, 둘째 줄의 `둘째 줄`을 `수정한 줄`로 바꾼 뒤 저장 명령을 보냅니다. UTF-8 BOM과 두 곳의 CRLF를 포함해 저장한 바이트 전체를 비교하고, 앱을 닫았다가 새로 실행해 편집 내용을 다시 확인합니다. Windows 기준 시험에서는 같은 절차를 네이티브 x86 Notepad2와 x64용 Rift86에서 각각 실행합니다. [시험 프로그램](tests/notepad2_driver.c) · [Windows 기준 시험](.github/workflows/windows-notepad2-reference.yml)
 
 ARM32 도구 체인에서 배포자의 원본 ZIP 또는 TortoiseGit이 재배포한 실행 파일을 준비한 뒤, 해당하는 명령 하나를 실행합니다.
 
@@ -108,7 +108,7 @@ make device-notepad2-test NOTEPAD2_ARCHIVE=/path/to/notepad2_4.2.25_x86.zip
 make device-notepad2-test NOTEPAD2_EXE=/path/to/Notepad2.exe
 ```
 
-Surface RT에서 `build/Rift86-SurfaceRT-Notepad2.zip`을 풀고 그 폴더의 `run-test.cmd`를 실행합니다. 같은 폴더에 `result.txt`가 생성됩니다. 열기·편집·저장·재열기의 네 줄이 모두 `PASS`이고 `Notepad2 workflow: PASS`와 저장 파일의 바이트 일치까지 기록되어야 전체 통과입니다. 도중에 멈추면 보고서에서 마지막으로 완료한 단계와 시험 프로그램 또는 게스트의 진단을 확인할 수 있습니다. [고정된 다운로드 주소와 SHA-256](tests/notepad2_release.json)
+Surface RT에서 `build/Rift86-SurfaceRT-Notepad2.zip`을 풀고 그 폴더의 `run-test.cmd`를 실행합니다. 같은 폴더에 `result.txt`가 생성됩니다. 창 콜백 대조 시험과 열기·편집·저장·재열기가 모두 `PASS`이고 `Notepad2 workflow: PASS`와 저장 파일의 바이트 일치까지 기록되어야 전체 통과입니다. 도중에 멈추면 보고서에서 마지막으로 완료한 단계와 시험 프로그램 또는 게스트의 진단을 확인할 수 있습니다. [고정된 다운로드 주소와 SHA-256](tests/notepad2_release.json)
 
 ## 7-Zip 25.01 기동 시험 이력
 

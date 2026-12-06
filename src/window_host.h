@@ -5,23 +5,53 @@
 
 typedef uint32_t (*R86WindowCallback)(void *context, uint32_t message,
                                       uint32_t wparam, uint32_t lparam);
-
-/* Zero-initialize in its final location. Register, use and close on the
- * same thread. The guest bridge keeps its own class and window identifiers. */
+/* Keep every record zero-initialized and at a stable address until it is closed.
+ * The guest bridge allocates its own identifiers, distinct from native HWNDs/atoms. */
 typedef struct {
-    R86WindowCallback callback;
-    void *context;
+    uint16_t atom;
     uintptr_t owner_thread;
-    uint16_t class_atom;
-    void *window; /* Private host HWND, or a live marker on the test host. */
-} R86WindowHost;
+    unsigned windows;
+    unsigned input_class; /* Recognized scalar message contract, or zero. */
+} R86WindowHostClass;
 
-int r86_window_host_register(R86WindowHost *host, R86WindowCallback callback, void *context);
-int r86_window_host_create(R86WindowHost *host);
+typedef struct R86WindowHost R86WindowHost;
+struct R86WindowHost {
+    R86WindowCallback callback;
+    void *context, *window;
+    R86WindowHostClass *cls;
+    R86WindowHost *parent, *first_child, *next_sibling;
+    R86WindowHost *next_attached; /* Host-owned TLS list on Windows. */
+    int child, accept_input;
+    int (*input_ready)(void); /* Active guest import frame on the owning thread. */
+};
+
+typedef struct {
+    uint32_t ex_style, style, x, y, width, height;
+    const uint16_t *title; /* Host-owned, terminated UTF-16, or NULL. */
+    R86WindowHost *parent;
+    uint32_t child_id;
+} R86WindowPlacement;
+
+/* icon/small_icon/cursor are translated native resources owned by the resource bridge.
+ * color_brush is zero or a Windows system color index plus one. */
+typedef struct {
+    uintptr_t icon, small_icon, cursor;
+    uint32_t color_brush;
+} R86WindowDecor;
+
+int r86_window_host_register(R86WindowHostClass *cls, const uint16_t *name, uint32_t style,
+                             const R86WindowDecor *decor);
+int r86_window_host_unregister(R86WindowHostClass *cls);
+int r86_window_host_create(R86WindowHost *host, R86WindowHostClass *cls,
+                           const R86WindowPlacement *placement, R86WindowCallback callback, void *context);
+int r86_window_host_live(const R86WindowHost *host);
+/* Only fixed scalar message forms are eligible. Host-width values are checked
+ * before conversion to x86 DWORDs; an accepted request returns the guest LRESULT. */
+int r86_window_host_input(R86WindowHost *host, uint32_t message, uintptr_t wp, uintptr_t lp,
+                          uint32_t *result);
 uint32_t r86_window_host_send(R86WindowHost *host, uint32_t message,
                               uint32_t wparam, uint32_t lparam);
 int r86_window_host_destroy(R86WindowHost *host);
-int r86_window_host_unregister(R86WindowHost *host);
 void r86_window_host_close(R86WindowHost *host);
 
 #endif

@@ -19,14 +19,15 @@ process_sources := src/process.c src/process_args.c src/process_user.c src/crt_b
                    src/process_lookup.c src/process_codepage.c src/process_system.c src/process_time.c src/process_console.c src/process_kernel.c \
                    src/process_find.c src/process_find_host.c src/process_token.c src/process_gui.c src/process_resource.c src/process_startup.c \
                    src/process_shell.c src/process_shell_string.c src/process_shell_disk.c src/process_local.c \
-                   src/process_format.c src/process_lstring.c src/process_locale.c
-runner_sources := src/runner_cli.c src/run_pe.c $(process_sources) $(pe_sources) src/file_bridge.c src/file_host.c \
-                  src/window_bridge.c src/window_host.c src/variant_bridge.c src/bstr_bridge.c
+                   src/process_format.c src/process_lstring.c src/process_locale.c src/process_ini.c src/process_ini_file.c \
+                   src/process_monitor.c src/process_icons.c src/process_folder.c
+runner_sources := src/runner_cli.c src/run_pe.c src/runner_imports.c $(process_sources) $(pe_sources) src/file_bridge.c src/file_host.c \
+                  src/window_bridge.c src/window_host.c src/window_instance.c src/variant_bridge.c src/bstr_bridge.c
 process_headers := src/process.h src/process_user.h src/crt_bridge.h src/crt_internal.h src/platform_bridge.h \
-                   src/platform_internal.h src/platform_disk_internal.h src/process_system.h src/process_token.h src/process_kernel.h src/process_console.h src/process_gui.h src/process_resource.h src/process_startup.h src/process_shell.h src/process_shell_string.h src/process_shell_disk.h src/process_local.h src/process_format.h src/process_lstring.h src/process_locale.h src/process_find.h src/process_find_host.h \
-                   src/platform_handles.h src/platform_host.h src/platform_path.h src/process_lookup.h src/platform_apis.inc src/runner_cli.h
+                   src/platform_internal.h src/platform_disk_internal.h src/process_system.h src/process_token.h src/process_kernel.h src/process_console.h src/process_gui.h src/process_resource.h src/process_startup.h src/process_shell.h src/process_shell_string.h src/process_shell_disk.h src/process_local.h src/process_format.h src/process_lstring.h src/process_locale.h src/process_ini.h src/process_ini_file.h src/process_icons.h src/process_monitor.h src/process_folder.h src/process_find.h src/process_find_host.h \
+                   src/platform_handles.h src/platform_host.h src/platform_path.h src/process_lookup.h src/platform_apis.inc src/runner_cli.h src/runner_imports.h
 runner_headers := $(process_headers) $(pe_headers) src/file_bridge.h src/file_host.h src/window_bridge.h \
-                  src/window_host.h src/variant_bridge.h src/bstr_bridge.h $(adapter_headers)
+                  src/window_internal.h src/window_host.h src/variant_bridge.h src/bstr_bridge.h $(adapter_headers)
 
 .PHONY: test test-native adapter adapter-arm runner runner-arm device-file-test windows-file-reference
 .PHONY: device-window-test windows-window-reference device-sevenzip-test device-notepad2-test
@@ -34,7 +35,8 @@ test: build/test_engine build/test_win86_adapter build/test_callbacks build/rift
       build/test_pe_mapping build/test_bstr_free build/test_process_user build/test_crt_bridge build/test_platform_bridge \
       build/test_process_kernel build/test_process_console build/test_process_find build/test_process_time build/test_process_system build/test_process_token build/test_process_gui build/test_process_shell_disk \
       build/test_process_startup build/test_process_shell build/test_process_shell_string build/test_process_local \
-      build/test_process_format build/test_process_lstring build/test_process_locale
+      build/test_process_format build/test_process_lstring build/test_process_locale build/test_process_ini build/test_window_instances \
+      build/test_process_icons build/test_process_monitor build/test_process_folder build/test_window_input
 	./build/test_engine
 	./build/test_win86_adapter
 	./build/test_callbacks
@@ -52,12 +54,18 @@ test: build/test_engine build/test_win86_adapter build/test_callbacks build/rift
 	./build/test_process_format
 	./build/test_process_lstring
 	./build/test_process_locale
+	./build/test_process_ini
+	./build/test_window_instances
+	./build/test_window_input
+	./build/test_process_icons
+	./build/test_process_monitor
+	./build/test_process_folder
 	./build/test_process_startup
 	./build/test_process_local
 	./build/test_process_shell_disk
 	./build/test_process_shell
 	./build/test_process_shell_string
-	$(PYTHON) tests/test_pe_cli.py build/rift86-run build/test_pe_mapping
+	$(PYTHON) -B tests/test_pe_cli.py build/rift86-run build/test_pe_mapping
 	$(PYTHON) -B tests/test_pe_resources.py build/rift86-run
 	$(PYTHON) -B tests/test_file_cli.py build/rift86-run
 	$(PYTHON) -B tests/test_window_cli.py build/rift86-run
@@ -79,6 +87,12 @@ build/test_pe_mapping: tests/test_pe_mapping.c $(pe_sources) $(pe_headers) | bui
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -Isrc tests/test_pe_mapping.c \
 	  $(pe_sources) $(LDFLAGS) -o $@
 
+build/test_window_input: tests/test_window_input.c src/window_host.c src/window_host.h | build
+	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -Isrc $(filter %.c,$^) $(LDFLAGS) -o $@
+
+build/test_window_instances: tests/test_window_instances.c src/window_instance.c src/window_host.c src/window_bridge.c src/process.c $(runner_headers) | build
+	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -Isrc $(filter %.c,$^) $(LDFLAGS) -o $@
+
 build/test_bstr_free: tests/test_bstr_free.c src/bstr_bridge.c src/bstr_bridge.h src/pe32.h src/pe_bytes.h | build
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -Isrc tests/test_bstr_free.c \
 	  src/bstr_bridge.c $(LDFLAGS) -o $@
@@ -89,9 +103,11 @@ build/test_process_console: tests/test_process_console.c src/process_console.c s
 
 build/test_process_kernel: tests/test_process_kernel.c src/process_kernel.c
 build/test_process_find: src/process_find.c src/process_find_host.c
+build/test_process_folder: src/process_folder.c
+build/test_process_ini: src/process_ini.c src/process_ini_file.c
 build/test_process_locale: src/process_locale.c
 build/test_process_shell_disk: src/process_shell_disk.c src/process_local.c
-build/test_process_locale build/test_process_shell_disk build/test_process_system build/test_process_time build/test_process_find build/test_process_kernel build/test_platform_bridge: build/%: tests/%.c $(filter src/platform%.c,$(process_sources)) src/process_system.c src/process_time.c src/file_bridge.c \
+build/test_process_folder build/test_process_ini build/test_process_locale build/test_process_shell_disk build/test_process_system build/test_process_time build/test_process_find build/test_process_kernel build/test_platform_bridge: build/%: tests/%.c $(filter src/platform%.c,$(process_sources)) src/process_system.c src/process_time.c src/file_bridge.c \
                             src/file_host.c src/process.c src/process_args.c src/import_catalog.c $(process_headers) | build
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -Isrc $(filter %.c,$^) $(LDFLAGS) -o $@
 
@@ -104,12 +120,14 @@ build/test_process_gui: tests/test_process_gui.c src/process_gui.c src/process.c
 build/test_process_startup: tests/test_process_startup.c src/process_startup.c src/process.c src/platform_host.c $(process_headers) | build
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -Isrc $(filter %.c,$^) -pthread $(LDFLAGS) -o $@
 
+build/test_process_monitor: tests/test_process_monitor.c src/process_monitor.c
+build/test_process_icons: tests/test_process_icons.c src/process_icons.c src/pe_resources.c
 build/test_process_shell: tests/test_process_shell.c src/process_shell.c src/process_shell_string.c
 build/test_process_shell_string: tests/test_process_shell_string.c src/process_shell_string.c
 build/test_process_local: tests/test_process_local.c src/process_local.c
 build/test_process_format: tests/test_process_format.c src/process_format.c
 build/test_process_lstring: tests/test_process_lstring.c src/process_lstring.c
-build/test_process_format build/test_process_lstring build/test_process_shell build/test_process_shell_string build/test_process_local: src/process.c $(process_headers) | build
+build/test_process_monitor build/test_process_icons build/test_process_format build/test_process_lstring build/test_process_shell build/test_process_shell_string build/test_process_local: src/process.c $(process_headers) | build
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -Isrc $(filter %.c,$^) $(LDFLAGS) -o $@
 
 build/test_process_user: tests/test_process_user.c src/process.c src/process_user.c src/process.h src/process_user.h | build
@@ -150,7 +168,7 @@ device-sevenzip-test: runner-arm
 
 build/rift86-run.exe: $(runner_sources) $(runner_headers) build/libx86_emu.dll.a | build
 	$(ARM_CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -Isrc $(runner_sources) \
-	  -Lbuild -lx86_emu -luser32 -lole32 -lcomctl32 -lshlwapi -lbcrypt -municode -Wl,--subsystem,console:6.03 -o $@
+	  -Lbuild -lx86_emu -luser32 -lole32 -lcomctl32 -lgdi32 -lshlwapi -lbcrypt -municode -Wl,--subsystem,console:6.03 -o $@
 
 build/x86_emu.dll build/libx86_emu.dll.a &: src/win86_adapter.c $(engine) $(adapter_headers) | build
 	$(ARM_CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -DRIFT86_BUILD_DLL \

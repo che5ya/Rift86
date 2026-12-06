@@ -1,0 +1,170 @@
+#include "window_internal.h"
+#include "win86_adapter.h"
+#include "pe_bytes.h"
+
+#include <string.h>
+
+enum { WM_CREATE_GUEST = 1, WM_NCCREATE_GUEST = 0x81, CS32_BYTES = 48 };
+#define WS_CHILD_GUEST UINT32_C(0x40000000)
+
+static R86Window *lookup(R86WindowBridge *b, uint32_t id)
+{
+    if (!b->objects || !id) return NULL;
+    for (unsigned i = 0; i < R86_WINDOWS; ++i) {
+        R86Window *w = b->objects->windows+i;
+        if (w->hwnd == id && r86_window_host_live(&w->host)) return w;
+    }
+    return NULL;
+}
+
+static R86Window *unused(R86WindowBridge *b)
+{
+    for (unsigned i = 0; i < R86_WINDOWS; ++i) {
+        R86Window *w = b->objects->windows+i;
+        if (!w->callback_depth && !r86_window_host_live(&w->host)) return w;
+    }
+    return NULL;
+}
+
+static uint32_t callback(void *context, uint32_t message, uint32_t wp, uint32_t lp)
+{
+    R86Window *w = context;
+    R86WindowBridge *b = w->bridge;
+    if (b->callback_error.status != R86_RETURNED) return 0;
+    uint32_t args[] = {w->hwnd, message, wp, lp};
+    ++w->callback_depth;
+    R86Win86Outcome result = r86_win86_callback(w->wndproc, args);
+    --w->callback_depth;
+    if (result.result.status == R86_RETURNED) return result.cpu.eax;
+    if (b->callback_error.status == R86_RETURNED) b->callback_error = result.result;
+    return 0;
+}
+
+/* Native creation processes its own CREATESTRUCTW. The x86 WNDPROC sees
+ * only this separately marshalled 48-byte representation in guest memory. */
+static int create_messages(R86Window *w, const uint32_t *a)
+{
+    R86Process *p = w->bridge->process;
+    if (!p) return 1; /* The legacy callback smoke driver owns lifecycle messages on the host. */
+    uint32_t address = r86_process_alloc(p, CS32_BYTES);
+    if (!address) return 0;
+    uint8_t *cs = r86_process_span(p, address, CS32_BYTES, 1);
+    const unsigned field[] = {11,10,9,8,7,6,5,4,3,2,1,0};
+    for (unsigned i = 0; i < 12; ++i) r86_put_u32(cs+4*i, a[field[i]]);
+    uint32_t accepted = callback(w, WM_NCCREATE_GUEST, 0, address);
+    if (accepted && r86_window_host_live(&w->host))
+        accepted = callback(w, WM_CREATE_GUEST, 0, address) != UINT32_MAX;
+    r86_process_free(p, address);
+    return accepted && w->bridge->callback_error.status == R86_RETURNED &&
+           r86_window_host_live(&w->host);
+}
+
+static int create(R86WindowBridge *b, const uint32_t *a, uint32_t *value)
+{
+    if (a[10] != b->image->base || !b->next_hwnd) return 1;
+    R86WindowClass *wc;
+    if (r86_window_class(b, a[1], &wc, value) < 0) return -1;
+    if (!wc) return 1;
+    uint16_t title[1024];
+    if (a[2]) {
+        int read = r86_window_text(b, a[2], title, sizeof title/sizeof *title, value);
+        if (read < 1) return read < 0 ? -1 : 1;
+    }
+    R86Window *parent = lookup(b, a[8]);
+    if ((a[8] || (a[3] & WS_CHILD_GUEST)) && !parent) return 1;
+    if (a[9] && !(a[3] & WS_CHILD_GUEST)) return 1; /* Native guest menus require their own handle mapping. */
+    R86Window *w = unused(b);
+    if (!w) return 1;
+    *w = (R86Window){.bridge=b, .wc=wc, .wndproc=wc->wndproc, .hwnd=b->next_hwnd++,
+                     .parent=a[8], .id=a[9], .style=a[3], .ex_style=a[0]};
+    R86WindowPlacement place = {.ex_style=a[0], .style=a[3], .x=a[4], .y=a[5],
+        .width=a[6], .height=a[7], .title=a[2] ? title : NULL,
+        .parent=parent ? &parent->host : NULL, .child_id=a[9]};
+    if (!r86_window_host_create(&w->host, &wc->host, &place, callback, w)) return 1;
+    if (create_messages(w, a)) {
+        w->host.input_ready = r86_win86_callback_ready;
+        w->host.accept_input = b->process != NULL;
+        *value = w->hwnd;
+    } else r86_window_host_close(&w->host);
+    return 1;
+}
+
+/* Win32 notifies the parent of WM_DESTROY while its children still exist.
+ * Deliver the matching NC notification after child windows have closed. The
+ * underlying host owns its own message data and native destruction. */
+static int destroy(R86Window *w)
+{
+    if (!w->bridge->process) return r86_window_host_destroy(&w->host);
+    if (w->destroying) return 0;
+    w->destroying = 1;
+    w->host.accept_input = 0;
+    callback(w, 2, 0, 0); /* WM_DESTROY */
+    for (unsigned i = 0; i < R86_WINDOWS; ++i) {
+        R86Window *child = w->bridge->objects->windows+i;
+        if (child->parent == w->hwnd && r86_window_host_live(&child->host)) destroy(child);
+    }
+    callback(w, 0x82, 0, 0); /* WM_NCDESTROY */
+    return r86_window_host_destroy(&w->host);
+}
+
+static int window_long(R86Window *w, const uint32_t *a, int set, uint32_t *value)
+{
+    uint32_t index = a[1];
+    if (index < w->wc->extra && w->wc->extra-index >= 4) {
+        *value = pe_u32(w->extra+index);
+        if (set) r86_put_u32(w->extra+index, a[2]);
+        return 1;
+    }
+    switch ((int32_t)index) {
+    case -21: *value = w->userdata; if (set) w->userdata = a[2]; return 1;
+    case -4: *value = w->wndproc; break;
+    case -6: *value = w->wc->instance; break;
+    case -8: *value = w->parent; break;
+    case -12: *value = w->id; break;
+    case -16: *value = w->style; break;
+    case -20: *value = w->ex_style; break;
+    default: return 1;
+    }
+    return !set; /* Report an unsupported operation when a setter needs more host translation. */
+}
+
+int r86_window_instance(R86WindowBridge *b, const char *name, const uint32_t *a, uint32_t *value)
+{
+    if (!strcmp(name, "CreateWindowExW")) {
+        int handled = create(b, a, value);
+        if (b->callback_error.status == R86_RETURNED) return handled;
+    } else {
+        R86Window *w = lookup(b, a[0]);
+        if (!w) return 1;
+        if (!strcmp(name, "GetDlgCtrlID")) { *value = w->id; return 1; }
+        if (!strcmp(name, "GetParent")) {
+            if (w->style & (WS_CHILD_GUEST | UINT32_C(0x80000000))) *value = w->parent;
+            return 1;
+        }
+        if (!strcmp(name, "IsWindow")) { *value = 1; return 1; }
+        if (!strcmp(name, "IsChild")) {
+            R86Window *child = lookup(b, a[1]);
+            while (child && (child->style & WS_CHILD_GUEST)) {
+                if (child->parent == w->hwnd) { *value = 1; break; }
+                child = lookup(b, child->parent);
+            }
+            return 1;
+        }
+        if (!strcmp(name, "GetWindowLongW") || !strcmp(name, "SetWindowLongW"))
+            return window_long(w, a, name[0] == 'S', value);
+        if (!strcmp(name, "DefWindowProcW")) {
+            if (a[1] == WM_NCCREATE_GUEST) *value = 1;
+            else if (a[1] != WM_CREATE_GUEST && a[1] != 2 && a[1] != 0x82) return 0;
+            return 1;
+        }
+        if (!strcmp(name, "DestroyWindow")) {
+            *value = destroy(w) != 0;
+        } else if (a[1] >= 0x8000 && a[1] <= 0xbfff)
+            *value = r86_window_host_send(&w->host, a[1], a[2], a[3]);
+        else if (b->process)
+            *value = callback(w, a[1], a[2], a[3]); /* Owned guest-to-guest message; VAs stay in guest RAM. */
+        if (b->callback_error.status == R86_RETURNED) return 1;
+    }
+    *value = b->callback_error.instruction_address;
+    return -1;
+}

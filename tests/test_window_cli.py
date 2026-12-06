@@ -126,12 +126,18 @@ def window_fixture(*, inner_ret=RET16, inner_w=INNER_W):
 
 
 class WindowTests(unittest.TestCase):
-    def invoke(self, image):
+    def invoke(self, image, *options):
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp, "window-callback.exe")
             exe.write_bytes(image)
-            return subprocess.run([runner, str(exe)], cwd=tmp, capture_output=True,
+            return subprocess.run([runner, *options, str(exe)], cwd=tmp, capture_output=True,
                                   text=True, check=False, timeout=10)
+
+    def test_process_creation_and_nested_callback(self):
+        run = self.invoke(window_fixture(), "--trace", "--process")
+        self.assertEqual(run.returncode, SUCCESS, run.stderr)
+        self.assertIn("stage=entry status=pass guest_exit=42", run.stderr)
+        self.assertEqual(run.stdout, "")
 
     def test_nested_callback(self):
         run = self.invoke(window_fixture())

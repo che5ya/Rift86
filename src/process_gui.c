@@ -21,12 +21,14 @@
 #include <wctype.h>
 #endif
 
-typedef enum { UNKNOWN, OLE_INIT, OLE_CLOSE, CONTROLS, REGISTER_MESSAGE } GuiOp;
+typedef enum { UNKNOWN, OLE_INIT, OLE_CLOSE, CONTROLS, REGISTER_MESSAGE, REGISTER_FORMAT, CARET_BLINK, DOUBLE_CLICK_TIME } GuiOp;
 static const struct { const char *dll, *name; GuiOp op; } exports[] = {
     {"OLE32.dll", "OleInitialize", OLE_INIT},
     {"OLE32.dll", "OleUninitialize", OLE_CLOSE},
     {"COMCTL32.dll", "InitCommonControlsEx", CONTROLS},
-    {"USER32.dll", "RegisterWindowMessageW", REGISTER_MESSAGE}
+    {"USER32.dll", "RegisterWindowMessageW", REGISTER_MESSAGE},
+    {"USER32.dll", "RegisterClipboardFormatW", REGISTER_FORMAT},
+    {"USER32.dll", "GetCaretBlinkTime", CARET_BLINK}, {"USER32.dll", "GetDoubleClickTime", DOUBLE_CLICK_TIME}
 };
 
 static GuiOp operation(const R86ProcessImport *s)
@@ -135,7 +137,7 @@ static int register_message(R86GuiBridge *b, uint16_t *name, size_t units, uint3
 }
 #endif
 
-static int read_message(R86GuiBridge *b, uint32_t va, uint32_t *value)
+static int registered_name(R86GuiBridge *b, GuiOp op, uint32_t va, uint32_t *value)
 {
     uint16_t name[256]; /* MAX_ATOM_LEN + NUL, in UTF-16 code units. */
     if (!va) return fail(b, 87, value);
@@ -148,9 +150,10 @@ static int read_message(R86GuiBridge *b, uint32_t va, uint32_t *value)
 #ifdef _WIN32
             WCHAR native[256];
             for (size_t j = 0; j <= i; ++j) native[j] = (WCHAR)name[j];
-            *value = RegisterWindowMessageW(native);
+            *value = op == REGISTER_FORMAT ? RegisterClipboardFormatW(native) : RegisterWindowMessageW(native);
             return *value ? 1 : fail(b, GetLastError(), value);
 #else
+            (void)op;
             return register_message(b, name, i, value);
 #endif
         }
@@ -165,6 +168,15 @@ int r86_gui_dispatch(R86GuiBridge *b, const R86ProcessImport *symbol, uint32_t a
 {
     GuiOp op = operation(symbol);
     if (op == UNKNOWN) return 0;
+    if (op == CARET_BLINK || op == DOUBLE_CLICK_TIME) {
+        *argc = 0;
+#ifdef _WIN32
+        *value = op == CARET_BLINK ? GetCaretBlinkTime() : GetDoubleClickTime();
+#else
+        *value = op == CARET_BLINK ? 530 : 500; /* Headless desktop defaults, milliseconds. */
+#endif
+        return 1;
+    }
     if (op == OLE_CLOSE) {
         ole_uninitialize(b);
         *argc = 0;
@@ -177,7 +189,7 @@ int r86_gui_dispatch(R86GuiBridge *b, const R86ProcessImport *symbol, uint32_t a
     *argc = 1;
     uint32_t arg = pe_u32(frame);
     if (op == CONTROLS) return init_controls(b, arg, value);
-    if (op == REGISTER_MESSAGE) return read_message(b, arg, value);
+    if (op == REGISTER_MESSAGE || op == REGISTER_FORMAT) return registered_name(b, op, arg, value);
     *value = ole_initialize(b, arg);
     return 1;
 }

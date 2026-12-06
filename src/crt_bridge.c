@@ -24,7 +24,13 @@ static const CrtExport exports[] = {
     {"??2@YAPAXI@Z", CRT_MALLOC, 1}, {"??3@YAXPAX@Z", CRT_FREE, 1}, /* VC6 new/delete */
     {"memset", CRT_MEMSET, 3}, {"memmove", CRT_MEMMOVE, 3}, {"memcpy", CRT_MEMMOVE, 3},
     {"memcmp", CRT_MEMCMP, 3}, {"strlen", CRT_STRLEN, 1}, {"strcmp", CRT_STRCMP, 2},
+    {"strcpy", CRT_STRCPY, 2}, {"strncpy", CRT_STRNCPY, 3}, {"strncat", CRT_STRNCAT, 3},
+    {"strncmp", CRT_STRNCMP, 3}, {"strchr", CRT_STRCHR, 2}, {"strstr", CRT_STRSTR, 2},
     {"wcscmp", CRT_WCSCMP, 2}, {"wcsstr", CRT_WCSSTR, 2},
+    {"isalnum", CRT_ISALNUM, 1}, {"isalpha", CRT_ISALPHA, 1}, {"isdigit", CRT_ISDIGIT, 1},
+    {"isupper", CRT_ISUPPER, 1}, {"islower", CRT_ISLOWER, 1}, {"ispunct", CRT_ISPUNCT, 1},
+    {"isspace", CRT_ISSPACE, 1}, {"iscntrl", CRT_ISCNTRL, 1},
+    {"tolower", CRT_TOLOWER, 1}, {"toupper", CRT_TOUPPER, 1},
     {"_isatty", CRT_ISATTY, 1}, {"_get_osfhandle", CRT_OSFHANDLE, 1},
     {"fputs", CRT_FPUTS, 2}, {"fputc", CRT_FPUTC, 2},
     {"fflush", CRT_FFLUSH, 1}, {"fgetc", CRT_FGETC, 1}
@@ -233,7 +239,7 @@ int r86_crt_dispatch(R86CrtBridge *bridge, const char *name, uint32_t args_va,
         *value = 0;
         if (call.op <= CRT_QUICK_EXIT)
             return startup(&call);
-        if (call.op <= CRT_WCSSTR)
+        if (call.op <= CRT_TOUPPER)
             return r86_crt_memory(&call);
         return r86_crt_stdio(&call);
     }

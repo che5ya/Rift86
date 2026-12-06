@@ -66,6 +66,7 @@ static int dispatch(void *context, uint32_t target, uint32_t args_va, uint32_t *
 {
     Fixture *f = context;
     ++f->entered;
+    if (target != RECURSE_IMPORT) CHECK(r86_win86_callback_ready());
     if (target == WIDE_IMPORT) {
         CHECK(*argc == 12);
         *value = 12;
@@ -123,6 +124,7 @@ static void *worker(void *unused)
 {
     (void)unused;
     uint32_t args[4] = {0};
+    CHECK(!r86_win86_callback_ready());
     CHECK(r86_win86_callback(BASE, args).result.status == R86_INVALID_ARGUMENT);
     Fixture f = {.cookie = 0x1234, .proc = OUTER};
     bind_fixture(&f);
@@ -136,8 +138,10 @@ int main(void)
 {
     Fixture f = {.cookie = 5678, .proc = OUTER, .spawn_worker = 1};
     uint32_t args[4] = {0};
+    CHECK(!r86_win86_callback_ready());
     CHECK(r86_win86_callback(BASE, args).result.status == R86_INVALID_ARGUMENT);
     bind_fixture(&f);
+    CHECK(!r86_win86_callback_ready());
     CHECK(r86_win86_callback(BASE, args).result.status == R86_INVALID_ARGUMENT);
     positive(&f);
     CHECK(f.entered == 2);

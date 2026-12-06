@@ -1,5 +1,5 @@
 /* Notepad2's code-page checks and Scintilla's input-language query use these
- * Win86emu kernel32/user32 stdcall signatures. All buffers stay in guest RAM. */
+ * Win86emu kernel32/user32/gdi32 stdcall signatures. */
 #include "process_locale.h"
 #include "pe_bytes.h"
 #include "platform_internal.h"
@@ -14,12 +14,13 @@
 #include <windows.h>
 #endif
 
-typedef enum { CP_INFO, CP_VALID, LEAD_BYTE, INFO_A, INFO_W, KEYBOARD } LocaleOp;
+typedef enum { CP_INFO, CP_VALID, LEAD_BYTE, INFO_A, INFO_W, KEYBOARD, CHARSET } LocaleOp;
 static const struct { const char *dll, *name; LocaleOp op; unsigned n; } exports[] = {
     {"KERNEL32.dll", "GetCPInfo", CP_INFO, 2}, {"KERNEL32.dll", "IsValidCodePage", CP_VALID, 1},
     {"KERNEL32.dll", "IsDBCSLeadByteEx", LEAD_BYTE, 2},
     {"KERNEL32.dll", "GetLocaleInfoA", INFO_A, 4}, {"KERNEL32.dll", "GetLocaleInfoW", INFO_W, 4},
-    {"USER32.dll", "GetKeyboardLayout", KEYBOARD, 1}
+    {"USER32.dll", "GetKeyboardLayout", KEYBOARD, 1},
+    {"GDI32.dll", "TranslateCharsetInfo", CHARSET, 3}
 };
 
 typedef struct {
@@ -82,6 +83,41 @@ static int cp_info(LocaleCall *c)
 #endif
     *c->value = 1;
     return copy_out(c, c->a[1], data, sizeof data);
+}
+
+static int charset_info(LocaleCall *c)
+{
+    enum { FROM_CHARSET = 1, FROM_PAGE, FROM_SIGNATURE, FROM_LOCALE = 0x1000 };
+    uint32_t source = c->a[0], dst = c->a[1], kind = c->a[2];
+    uint32_t bits[2] = {0};
+    if (!dst) return fail(c, 87);
+    if (kind == FROM_SIGNATURE) {
+        if (!source) return fail(c, 87);
+        const uint8_t *p = r86_process_span(c->b->process, source, 8, 0);
+        if (!p) { *c->value = source; return -1; }
+        bits[0] = pe_u32(p);
+        bits[1] = pe_u32(p + 4);
+    } else if (kind != FROM_CHARSET && kind != FROM_PAGE && kind != FROM_LOCALE) return fail(c, 87);
+#ifdef _WIN32
+    CHARSETINFO ci = {0};
+    _Static_assert(sizeof ci == 32, "CHARSETINFO contains eight 32-bit fields");
+    DWORD signature[] = {bits[0], bits[1]};
+    DWORD *input = kind == FROM_SIGNATURE ? signature : (DWORD *)(uintptr_t)source;
+    SetLastError(c->b->last_error);
+    if (!TranslateCharsetInfo(input, &ci, kind)) return fail(c, GetLastError());
+    *c->value = 1;
+    return copy_out(c, dst, &ci, sizeof ci);
+#else
+    /* The headless locale models ANSI_CHARSET and its Latin-1 fsCsb bit. */
+    bool latin = (kind == FROM_CHARSET && source == 0) || (kind == FROM_PAGE && source == 1252) ||
+                 (kind == FROM_SIGNATURE && bits[0] == 1 && bits[1] == 0);
+    if (!latin) return fail(c, 87);
+    uint8_t ci[32] = {0};
+    r86_put_u32(ci + 4, 1252);
+    r86_put_u32(ci + 24, 1);
+    *c->value = 1;
+    return copy_out(c, dst, ci, sizeof ci);
+#endif
 }
 
 #ifdef _WIN32
@@ -172,6 +208,7 @@ int r86_locale_dispatch(R86PlatformBridge *b, const R86ProcessImport *symbol,
     *argc = n;
     LocaleOp op = exports[i].op;
     if (op == CP_INFO) return cp_info(&c);
+    if (op == CHARSET) return charset_info(&c);
     if (op == INFO_A || op == INFO_W) return locale_info(&c, op == INFO_W);
     return scalar(&c, op);
 }

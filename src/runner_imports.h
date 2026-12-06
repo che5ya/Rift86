@@ -1,0 +1,39 @@
+#ifndef RIFT86_RUNNER_IMPORTS_H
+#define RIFT86_RUNNER_IMPORTS_H
+
+#include "bstr_bridge.h"
+#include "crt_bridge.h"
+#include "file_bridge.h"
+#include "platform_bridge.h"
+#include "process_console.h"
+#include "process_find.h"
+#include "process_gui.h"
+#include "process_icons.h"
+#include "process_local.h"
+#include "process_monitor.h"
+#include "process_token.h"
+#include "variant_bridge.h"
+#include "window_bridge.h"
+
+typedef struct {
+    R86BstrBridge bstr;
+    R86FileBridge files;
+    R86WindowBridge window;
+    R86VariantBridge variant;
+    R86Process process;
+    R86CrtBridge crt;
+    R86PlatformBridge platform;
+    R86TokenBridge tokens;
+    R86GuiBridge gui;
+    R86MonitorBridge monitor;
+    R86IconBridge icons;
+    R86LocalBridge local;
+    R86Console console;
+    R86FindBridge find;
+    unsigned char called[512]; /* One bit per reserved process import slot. */
+    int trace;
+} RunnerImports;
+
+int r86_runner_dispatch(void *context, uint32_t target, uint32_t args_va,
+                        uint32_t *argc, uint32_t *value);
+#endif

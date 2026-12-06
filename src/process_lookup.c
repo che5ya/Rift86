@@ -4,6 +4,8 @@
 #include "process_find.h"
 #include "process_kernel.h"
 #include "process_gui.h"
+#include "process_icons.h"
+#include "process_monitor.h"
 #include "process_user.h"
 #include "process_format.h"
 #include "process_lstring.h"
@@ -11,6 +13,8 @@
 #include "process_shell.h"
 #include "process_shell_disk.h"
 #include "process_local.h"
+#include "process_ini.h"
+#include "process_folder.h"
 #include "process_startup.h"
 #include "process_token.h"
 #include "pe_bytes.h"
@@ -18,7 +22,7 @@
 #include <string.h>
 
 static const char *const modules[] = {"kernel32.dll", "msvcrt.dll", "user32.dll", "oleaut32.dll", "advapi32.dll",
-                                      "ole32.dll", "comctl32.dll", "shlwapi.dll"};
+                                      "ole32.dll", "comctl32.dll", "shlwapi.dll", "shell32.dll", "gdi32.dll"};
 _Static_assert(sizeof modules / sizeof modules[0] == sizeof(((R86PlatformBridge *)0)->module_refs) / sizeof(uint32_t),
                "one reference counter per system module");
 /* Opaque IDs cannot alias a 64-KiB-aligned PE base. */
@@ -89,18 +93,20 @@ static int supported(const char *dll, const char *name)
 {
     if (r86_locale_supported(&(R86ProcessImport){dll, name})) return 1;
     if (r86_gui_supported(&(R86ProcessImport){dll, name})) return 1;
+    if (r86_same_dll(dll, "shell32.dll")) return r86_folder_supported(name);
     if (r86_same_dll(dll, "shlwapi.dll")) return r86_shell_file_supported(name) || r86_shell_supported(name);
     if (r86_same_dll(dll, "kernel32.dll")) {
         for (size_t i = 0; i < sizeof apis / sizeof apis[0]; ++i)
             if (!strcmp(name, apis[i].name)) return 1;
-        return r86_lstring_supported(name) || r86_local_supported(name) || r86_startup_supported(name) || r86_platform_supported(name) || r86_kernel_supported(name) ||
+        return r86_ini_supported(name) || r86_lstring_supported(name) || r86_local_supported(name) || r86_startup_supported(name) || r86_platform_supported(name) || r86_kernel_supported(name) ||
                r86_find_supported(name) || !strcmp(name, "SetConsoleCtrlHandler");
     }
     if (r86_same_dll(dll, "advapi32.dll")) return r86_token_supported(name);
     if (r86_same_dll(dll, "msvcrt.dll"))
         return r86_crt_supported(name) || !strcmp(name, "_iob") || !strcmp(name, "_adjust_fdiv");
     if (r86_same_dll(dll, "user32.dll"))
-        return r86_format_supported(name) || r86_user_supported(name);
+        return r86_monitor_supported(name) || r86_icons_supported(name) ||
+               r86_format_supported(name) || r86_user_supported(name);
     return 0;
 }
 

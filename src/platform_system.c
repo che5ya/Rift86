@@ -165,17 +165,20 @@ static uint32_t expand_environment(R86PlatformCall *c)
      * environment mutation API. Every %name% therefore remains literal. */
     uint32_t source = c->a[0], dest = c->a[1], units = 0;
     if (!source) { c->bridge->last_error = 87; return 0; }
-    const uint8_t *ch;
-    do {
+    const uint8_t *in = r86_platform_range(c, source, 2, false);
+    if (!in) return 0;
+    const uint8_t *ch = in;
+    while (pe_u16(ch)) {
+        ++units;
         ch = r86_platform_range(c, source + 2 * units, 2, false);
         if (!ch) return 0;
-        ++units;
-    } while (pe_u16(ch));
+    }
+    ++units;
     if (!dest || c->a[2] < units) return units;
     size_t bytes = 2u * units;
     uint8_t *out = r86_platform_range(c, dest, bytes, true);
     if (!out) return 0;
-    memmove(out, ch + 2 - bytes, bytes);
+    memmove(out, in, bytes);
     return units; /* Includes the terminating WCHAR. */
 }
 

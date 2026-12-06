@@ -102,6 +102,59 @@ static void cpp_startup(const R86Process *process)
     assert(pe_u32(ram + table - BASE) == BASE + CODE && pe_u32(ram + table - BASE + 4) == args[0]);
 }
 
+static void editor_strings(void)
+{
+    enum { SRC = 0x510, DST = 0x560 };
+    uint32_t src = BASE + SRC, dest = BASE + DST, end = BASE + sizeof ram;
+    memcpy(ram + SRC, "font", 5);
+    assert(call("strcpy", (uint32_t[]){dest,src}, 2) == 1 && value == dest);
+    assert(!strcmp((const char *)ram + DST, "font"));
+    memcpy(ram + SRC, "x", 2);
+    memset(ram + DST, 42, 8);
+    assert(call("strncpy", (uint32_t[]){dest,src,4}, 3) == 1 && value == dest);
+    assert(!memcmp(ram + DST, "x\0\0\0*", 5));
+    memcpy(ram + sizeof ram - 2, "YZ", 2); /* No NUL in the requested range. */
+    assert(call("strncpy", (uint32_t[]){dest+1,end-2,2}, 3) == 1 && value == dest+1);
+    assert(!memcmp(ram+DST, "xYZ\0*", 5));
+    assert(call("strncat", (uint32_t[]){dest,end-2,1}, 3) == 1 && value == dest);
+    assert(!strcmp((const char *)ram + DST, "xYZY"));
+    assert(call("strncmp", (uint32_t[]){dest+1,end-2,2}, 3) == 1 && value == 0);
+    assert(call("strncmp", (uint32_t[]){src,dest,8}, 3) == 1 && (int32_t)value < 0);
+    assert(call("strchr", (uint32_t[]){dest,'Y'}, 2) == 1 && value == dest+1);
+    assert(call("strchr", (uint32_t[]){dest,0}, 2) == 1 && value == dest+4);
+    memcpy(ram+SRC, "ZY", 3);
+    assert(call("strstr", (uint32_t[]){dest,src}, 2) == 1 && value == dest+2);
+    assert(call("strstr", (uint32_t[]){src,dest}, 2) == 1 && value == 0);
+    assert(call("strstr", (uint32_t[]){dest,src+2}, 2) == 1 && value == dest);
+    assert(call("strcpy", (uint32_t[]){BASE+CODE,src}, 2) == -1 && value == BASE+CODE);
+    assert(call("strncpy", (uint32_t[]){dest,end-2,3}, 3) == -1 && value == end);
+    assert(call("strncpy", (uint32_t[]){dest,0,0}, 3) == 1 && value == dest);
+    assert(call("strncat", (uint32_t[]){end-2,src,2}, 3) == -1 && value == end);
+}
+
+static void editor_ctype(void)
+{
+    const char *tests[] = {"isalnum", "isalpha", "isdigit", "isupper", "islower",
+                           "ispunct", "isspace", "iscntrl"};
+    enum { ALNUM=1, ALPHA=2, DIGIT=4, UPPER=8, LOWER=16, PUNCT=32, SPACE=64, CTRL=128 };
+    static const struct { uint32_t input, matches, lower, upper; } cases[] = {
+        {'A', ALNUM|ALPHA|UPPER, 'a', 'A'}, {'z', ALNUM|ALPHA|LOWER, 'z', 'Z'},
+        {'9', ALNUM|DIGIT, '9', '9'}, {'_', PUNCT, '_', '_'}, {'~', PUNCT, '~', '~'},
+        {' ', SPACE, ' ', ' '}, {'\t', SPACE|CTRL, '\t', '\t'}, {'\v', SPACE|CTRL, '\v', '\v'},
+        {'\r', SPACE|CTRL, '\r', '\r'}, {0, CTRL, 0, 0}, {127, CTRL, 127, 127},
+        {0x80, 0, 0x80, 0x80}, {0xff, 0, 0xff, 0xff}, {UINT32_MAX, 0, UINT32_MAX, UINT32_MAX},
+        {UINT32_MAX-1, 0, UINT32_MAX-1, UINT32_MAX-1}, {0x141, 0, 0x141, 0x141}
+    };
+    for (unsigned i = 0; i < sizeof cases / sizeof *cases; ++i) {
+        for (unsigned bit = 0; bit < sizeof tests / sizeof *tests; ++bit) {
+            assert(call(tests[bit], &cases[i].input, 1) == 1);
+            assert((value != 0) == !!(cases[i].matches & (1u << bit)));
+        }
+        assert(call("tolower", &cases[i].input, 1) == 1 && value == cases[i].lower);
+        assert(call("toupper", &cases[i].input, 1) == 1 && value == cases[i].upper);
+    }
+}
+
 int main(void)
 {
     R86PeImage image = {.bytes = ram, .size = sizeof ram, .base = BASE, .image_size = 0x1000,
@@ -116,6 +169,8 @@ int main(void)
         assert(pe_u16(module_w + 2*i) == (unsigned char)module[i]);
     assert(r86_crt_init(&bridge, &process));
     cpp_startup(&process);
+    editor_strings();
+    editor_ctype();
     assert(!pe_u32(ram + 0x2000 + R86_CRT_ADJUST_FDIV));
     assert(pe_u32(ram + 0x2000 + R86_CRT_IOB + 32 + 16) == 1);
     assert(call("__getmainargs", (uint32_t[]){BASE+OUT, BASE+OUT+4, BASE+OUT+8, 0, BASE+OUT+12}, 5) == 1);

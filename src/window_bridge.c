@@ -1,10 +1,11 @@
-/* Win86emu's yact_RegisterClassW substitutes a native WindowProc and saves
- * the guest procedure (user32_impl.cpp, 71c723f). Here the guest WNDCLASSW
- * stays in mapped memory, and the bridge owns the class and its window. */
-#include "window_bridge.h"
+/* Win86emu's yact_RegisterClassW translates the guest class into a host
+ * WNDPROC trampoline. The host never receives guest function or data pointers. */
+#include "window_internal.h"
 #include "window_imports.h"
-#include "win86_adapter.h"
+#include "pe_bytes.h"
 
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 void r86_window_bridge_init(R86WindowBridge *b, const R86PeImage *image)
@@ -14,23 +15,22 @@ void r86_window_bridge_init(R86WindowBridge *b, const R86PeImage *image)
 
 void r86_window_bridge_close(R86WindowBridge *b)
 {
-    r86_window_host_close(&b->host);
-    b->hwnd = b->atom = b->wndproc = 0;
+    if (!b->objects) return;
+    /* Closing one HWND can pump messages for others. Disable guest input first. */
+    for (unsigned i = 0; i < R86_WINDOWS; ++i) b->objects->windows[i].host.accept_input = 0;
+    for (unsigned i = R86_WINDOWS; i--;) r86_window_host_close(&b->objects->windows[i].host);
+    for (unsigned i = 0; i < R86_WINDOW_CLASSES; ++i)
+        if (b->objects->classes[i].atom) r86_window_host_unregister(&b->objects->classes[i].host);
+    free(b->objects);
+    b->objects = NULL;
 }
 
-static const uint8_t *span(const R86PeImage *image, uint32_t address, size_t length)
+const uint8_t *r86_window_span(const R86PeImage *image, uint32_t va, size_t bytes)
 {
-    if (address < image->base)
-        return NULL;
-    size_t offset = address - image->base;
-    if (offset >= image->size || length > image->size - offset)
-        return NULL;
+    if (!va || va < image->base) return NULL;
+    size_t offset = va - image->base;
+    if (offset >= image->size || bytes > image->size - offset) return NULL;
     return image->bytes + offset;
-}
-
-static uint32_t dword(const uint8_t *p)
-{
-    return p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
 }
 
 static int fault(uint32_t *value, uint32_t address)
@@ -39,166 +39,164 @@ static int fault(uint32_t *value, uint32_t address)
     return -1;
 }
 
-/* Return 1 for a complete nonempty UTF-16 name, 0 for an invalid name,
- * and -1 on an unmapped read. Store a copy independent of mutable guest RAM. */
-static int read_name(const R86PeImage *image, uint32_t address, uint16_t *name, uint32_t *value)
+/* Copy a complete UTF-16 string, including its terminator, into host-owned storage. */
+int r86_window_text(R86WindowBridge *b, uint32_t va, uint16_t *out, size_t cap, uint32_t *value)
 {
-    int needs_low = 0;
-    for (size_t i = 0; i <= R86_CLASS_NAME_UNITS; ++i) {
-        const uint8_t *p = span(image, address, 2);
-        if (!p)
-            return fault(value, address);
-        unsigned unit = p[0] | ((unsigned)p[1] << 8);
-        name[i] = (uint16_t)unit;
-        if (!unit)
-            return i != 0 && !needs_low;
-        if (needs_low != (unit >= 0xdc00 && unit <= 0xdfff))
-            return 0;
-        needs_low = unit >= 0xd800 && unit <= 0xdbff;
-        /* A valid two-byte span is below the exclusive guest mapping end,
-         * which itself fits in 32 bits. */
-        address += 2;
+    int low = 0;
+    for (size_t i = 0; i < cap; ++i) {
+        const uint8_t *p = r86_window_span(b->image, va, 2);
+        if (!p) return fault(value, va);
+        uint16_t unit = out[i] = pe_u16(p);
+        if (!unit) return !low;
+        if (low != (unit >= 0xdc00 && unit <= 0xdfff)) return 0;
+        low = unit >= 0xd800 && unit <= 0xdbff;
+        va += 2;
     }
     return 0;
 }
 
-static uint16_t fold_ascii(uint16_t unit)
+static uint16_t fold(uint16_t c)
 {
-    return unit >= 'A' && unit <= 'Z' ? (uint16_t)(unit + 'a' - 'A') : unit;
+    return c >= 'A' && c <= 'Z' ? (uint16_t)(c + ('a' - 'A')) : c;
 }
 
-static int matches_class(const R86WindowBridge *b, uint32_t class_id, uint32_t *value)
+static int same_name(const uint16_t *a, const uint16_t *b)
 {
-    if (!b->atom)
-        return 0;
-    if (class_id <= UINT16_MAX)
-        return class_id == b->atom;
-    uint16_t name[R86_CLASS_NAME_UNITS + 1];
-    int ok = read_name(b->image, class_id, name, value);
-    if (ok != 1)
-        return ok;
-    for (size_t i = 0; name[i] || b->name[i]; ++i)
-        if (fold_ascii(name[i]) != fold_ascii(b->name[i]))
-            return 0;
+    while (*a && fold(*a) == fold(*b)) { ++a; ++b; }
+    return fold(*a) == fold(*b);
+}
+
+int r86_window_class(R86WindowBridge *b, uint32_t id, R86WindowClass **out, uint32_t *value)
+{
+    uint16_t text[R86_CLASS_NAME_UNITS + 1];
+    *out = NULL;
+    if (!b->objects) return 1;
+    if (id > UINT16_MAX) {
+        int ok = r86_window_text(b, id, text, R86_CLASS_NAME_UNITS + 1, value);
+        if (ok <= 0) return ok;
+    }
+    for (unsigned i = 0; i < R86_WINDOW_CLASSES; ++i) {
+        R86WindowClass *wc = b->objects->classes+i;
+        if (wc->atom && (id <= UINT16_MAX ? (id == wc->atom) : same_name(text, wc->name))) {
+            *out = wc;
+            break;
+        }
+    }
     return 1;
 }
 
-static uint32_t on_message(void *context, uint32_t message, uint32_t wparam, uint32_t lparam)
+static R86WindowClass *new_class_slot(R86WindowBridge *b, const uint16_t *name)
 {
-    R86WindowBridge *b = context;
-    if (!b->hwnd || message < 0x8000 || message > 0xbfff ||
-        b->callback_error.status != R86_RETURNED)
-        return 0;
-    uint32_t args[] = {b->hwnd, message, wparam, lparam};
-    R86Win86Outcome outcome = r86_win86_callback(b->wndproc, args);
-    if (outcome.result.status == R86_RETURNED)
-        return outcome.cpu.eax;
-    if (b->callback_error.status == R86_RETURNED)
-        b->callback_error = outcome.result;
-    return 0;
+    R86WindowClass *slot = NULL;
+    for (unsigned i = 0; i < R86_WINDOW_CLASSES; ++i) {
+        R86WindowClass *wc = b->objects->classes+i;
+        if (wc->atom && same_name(wc->name, name)) return NULL;
+        if (!wc->atom && !slot) slot = wc;
+    }
+    return slot;
 }
 
-static int register_class(R86WindowBridge *b, uint32_t address, uint32_t *value)
+static int class_decor(R86WindowBridge *b, const uint8_t *raw, int ex, R86WindowDecor *decor)
 {
-    if (!address || b->atom || b->next_atom > UINT16_MAX)
-        return 1;
-    const uint8_t *wc = span(b->image, address, 40);
-    if (!wc)
-        return fault(value, address);
-    /* IA-32 WNDCLASSW: lpfnWndProc, hInstance and lpszClassName are the
-     * only fields supported by this private class. */
-    for (unsigned i = 0; i < 10; ++i)
-        if (i != 1 && i != 4 && i != 9 && dword(wc + 4 * i))
-            return 1;
-    uint32_t proc = dword(wc + 4), class_name = dword(wc + 36);
-    if (dword(wc + 16) != b->image->base || !proc || !class_name)
-        return 1;
+    decor->color_brush = pe_u32(raw+28);
+    return decor->color_brush <= 31 &&
+        r86_icons_host(b->icons, pe_u32(raw+20), 0, &decor->icon) &&
+        r86_icons_host(b->icons, ex ? pe_u32(raw+40) : 0, 0, &decor->small_icon) &&
+        r86_icons_host(b->icons, pe_u32(raw+24), 1, &decor->cursor);
+}
+
+static int register_class(R86WindowBridge *b, uint32_t address, int ex, uint32_t *value)
+{
+    if (!address || b->next_atom > UINT16_MAX) return 1;
+    const uint8_t *raw = r86_window_span(b->image, address, ex ? 48 : 40);
+    if (!raw) return fault(value, address);
+    if (ex) {
+        if (pe_u32(raw) != 48) return 1;
+        raw += 4;
+    }
+    uint32_t proc = pe_u32(raw + 4), name = pe_u32(raw + 36);
+    if (!name || !proc || pe_u32(raw + 16) != b->image->base) return 1;
     uint32_t code = b->image->base + b->image->code_rva;
-    if (proc < code || proc - code >= b->image->code_size)
-        return fault(value, proc);
-    uint16_t name[R86_CLASS_NAME_UNITS + 1] = {0};
-    int ok = read_name(b->image, class_name, name, value);
-    if (ok < 1)
-        return ok < 0 ? -1 : 1;
-    if (r86_window_host_register(&b->host, on_message, b)) {
-        memcpy(b->name, name, sizeof name);
-        b->wndproc = proc;
-        *value = b->atom = b->next_atom++;
+    if (proc < code || proc - code >= b->image->code_size) return fault(value, proc);
+    if (pe_u32(raw + 8) || pe_u32(raw + 12) > R86_WINDOW_EXTRA) return 1;
+    if (!b->objects) b->objects = calloc(1, sizeof *b->objects);
+    if (!b->objects) return 1;
+    uint16_t text[R86_CLASS_NAME_UNITS+1];
+    int ok = r86_window_text(b, name, text, R86_CLASS_NAME_UNITS+1, value);
+    if (ok != 1 || !text[0]) return ok < 0 ? -1 : 1;
+    R86WindowClass *slot = new_class_slot(b, text);
+    if (!slot) return 1;
+    uint32_t menu = pe_u32(raw+32);
+    if (menu > UINT16_MAX) {
+        ok = r86_window_text(b, menu, slot->menu_name, R86_CLASS_NAME_UNITS+1, value);
+        if (ok != 1) return ok < 0 ? -1 : 1;
     }
-    return 1;
-}
-
-static int create_window(R86WindowBridge *b, const uint32_t *a, uint32_t *value)
-{
-    if (b->hwnd || !b->next_hwnd || a[0] || a[2] ||
-        a[3] != UINT32_C(0x80000000) || a[10] != b->image->base || a[11])
-        return 1;
-    for (unsigned i = 4; i <= 9; ++i)
-        if (a[i]) return 1;
-    int match = matches_class(b, a[1], value);
-    if (match == 1 && r86_window_host_create(&b->host))
-        *value = b->hwnd = b->next_hwnd++;
-    return match < 0 ? -1 : 1;
-}
-
-static int send_message(R86WindowBridge *b, const uint32_t *a, uint32_t *value)
-{
-    if (b->hwnd && a[0] == b->hwnd && a[1] >= 0x8000 && a[1] <= 0xbfff)
-        *value = r86_window_host_send(&b->host, a[1], a[2], a[3]);
-    if (b->callback_error.status != R86_RETURNED)
-        return fault(value, b->callback_error.instruction_address);
+    uint32_t style = pe_u32(raw);
+    R86WindowDecor decor;
+    if (!class_decor(b, raw, ex, &decor)) return 1;
+    if (!r86_window_host_register(&slot->host, text, style, &decor)) return 1;
+    size_t len = 0;
+    while (text[len]) ++len;
+    memcpy(slot->name, text, (len+1) * sizeof *text);
+    slot->wndproc = proc; slot->style = style; slot->instance = b->image->base;
+    slot->extra = pe_u32(raw+12); slot->menu_id = menu <= UINT16_MAX ? menu : 0;
+    slot->icon = pe_u32(raw+20); slot->cursor = pe_u32(raw+24);
+    slot->background = decor.color_brush; slot->small_icon = ex ? pe_u32(raw+40) : 0;
+    *value = slot->atom = b->next_atom++;
+    if (b->trace) {
+        fputs("stage=window status=registered class=", stderr);
+        for (size_t i = 0; i < len; ++i) {
+            if (text[i] >= 33 && text[i] <= 126 && text[i] != '\\') fputc(text[i], stderr);
+            else fprintf(stderr, "\\u%04x", (unsigned)text[i]);
+        }
+        fputc('\n', stderr);
+    }
     return 1;
 }
 
 static int unregister_class(R86WindowBridge *b, const uint32_t *a, uint32_t *value)
 {
-    if (b->hwnd || a[1] != b->image->base)
-        return 1;
-    int match = matches_class(b, a[0], value);
-    if (match == 1 && r86_window_host_unregister(&b->host)) {
-        b->wndproc = b->atom = 0;
-        *value = 1;
-    }
-    return match < 0 ? -1 : 1;
+    if (a[1] != b->image->base) return 1;
+    R86WindowClass *wc;
+    int found = r86_window_class(b, a[0], &wc, value);
+    if (found < 0) return -1;
+    if (wc && r86_window_host_unregister(&wc->host)) { *wc = (R86WindowClass){0}; *value = 1; }
+    return 1;
 }
 
-static unsigned arg_count(uint32_t target)
+static const struct { const char *name; unsigned words; uint32_t token; } exports[] = {
+    {"RegisterClassW", 1, R86_API_REGISTER_CLASS_W}, {"RegisterClassExW", 1, 0},
+    {"CreateWindowExW", 12, R86_API_CREATE_WINDOW_EX_W},
+    {"SendMessageW", 4, R86_API_SEND_MESSAGE_W}, {"DestroyWindow", 1, R86_API_DESTROY_WINDOW},
+    {"UnregisterClassW", 2, R86_API_UNREGISTER_CLASS_W}, {"DefWindowProcW", 4, 0},
+    {"GetDlgCtrlID", 1, 0}, {"GetParent", 1, 0}, {"IsWindow", 1, 0}, {"IsChild", 2, 0},
+    {"GetWindowLongW", 2, 0}, {"SetWindowLongW", 3, 0}
+};
+
+int r86_window_named_dispatch(R86WindowBridge *b, const char *name, uint32_t args_va,
+                              uint32_t *argc, uint32_t *value)
 {
-    switch (target) {
-    case R86_API_REGISTER_CLASS_W: return 1;
-    case R86_API_CREATE_WINDOW_EX_W: return 12;
-    case R86_API_SEND_MESSAGE_W: return 4;
-    case R86_API_DESTROY_WINDOW: return 1;
-    case R86_API_UNREGISTER_CLASS_W: return 2;
-    default: return 0;
+    for (unsigned i = 0; i < sizeof exports / sizeof exports[0]; ++i) {
+        if (strcmp(name, exports[i].name)) continue;
+        unsigned n = exports[i].words;
+        const uint8_t *frame = r86_window_span(b->image, args_va, 4*n);
+        if (*argc < n || !frame) return fault(value, args_va);
+        uint32_t a[12];
+        for (unsigned j = 0; j < n; ++j) a[j] = pe_u32(frame+4*j);
+        *argc = n; *value = 0;
+        if (!strcmp(name, "RegisterClassW") || !strcmp(name, "RegisterClassExW"))
+            return register_class(b, a[0], !strcmp(name,"RegisterClassExW"), value);
+        if (!strcmp(name, "UnregisterClassW")) return unregister_class(b, a, value);
+        return r86_window_instance(b, name, a, value);
     }
+    return 0;
 }
 
 int r86_window_dispatch(void *context, uint32_t target, uint32_t args_va,
                         uint32_t *argc, uint32_t *value)
 {
-    R86WindowBridge *b = context;
-    unsigned n = arg_count(target);
-    if (!n)
-        return 0;
-    const uint8_t *frame = span(b->image, args_va, 4 * n);
-    if (*argc < n || !frame)
-        return fault(value, args_va);
-    uint32_t a[12];
-    for (unsigned i = 0; i < n; ++i)
-        a[i] = dword(frame + 4 * i);
-    *argc = n;
-    *value = 0;
-    switch (target) {
-    case R86_API_REGISTER_CLASS_W: return register_class(b, a[0], value);
-    case R86_API_CREATE_WINDOW_EX_W: return create_window(b, a, value);
-    case R86_API_SEND_MESSAGE_W: return send_message(b, a, value);
-    case R86_API_UNREGISTER_CLASS_W: return unregister_class(b, a, value);
-    default: /* DestroyWindow, established by arg_count. */
-        if (b->hwnd && a[0] == b->hwnd && r86_window_host_destroy(&b->host)) {
-            b->hwnd = 0;
-            *value = 1;
-        }
-        return 1;
-    }
+    for (unsigned i = 0; target && i < sizeof exports / sizeof exports[0]; ++i)
+        if (target == exports[i].token)
+            return r86_window_named_dispatch(context, exports[i].name, args_va, argc, value);
+    return 0;
 }

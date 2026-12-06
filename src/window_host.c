@@ -3,9 +3,38 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-static bool private_message(uint32_t message)
+enum { INPUT_NONE, INPUT_SCINTILLA, INPUT_NOTEPAD2 };
+
+static bool same_name(const uint16_t *wide, const char *name)
 {
-    return message >= 0x8000 && message <= 0xbfff;
+    while (*name && *wide == (unsigned char)*name) { ++wide; ++name; }
+    return !*name && !*wide;
+}
+
+static unsigned input_class(const uint16_t *name)
+{
+    if (same_name(name, "Scintilla")) return INPUT_SCINTILLA;
+    if (same_name(name, "Notepad2") || same_name(name, "Notepad2U") ||
+        same_name(name, "Notepad2B") || same_name(name, "Notepad2UB")) return INPUT_NOTEPAD2;
+    return INPUT_NONE;
+}
+
+/* Clear our bookkeeping even if the OS destroys a child with its parent. */
+static void detach(R86WindowHost *host)
+{
+    if (host->parent) {
+        R86WindowHost **link = &host->parent->first_child;
+        while (*link && *link != host) link = &(*link)->next_sibling;
+        if (*link) *link = host->next_sibling;
+    }
+    while (host->first_child) {
+        R86WindowHost *child = host->first_child;
+        host->first_child = child->next_sibling;
+        child->parent = NULL;
+        child->next_sibling = NULL;
+    }
+    --host->cls->windows;
+    *host = (R86WindowHost){0};
 }
 
 #ifdef _WIN32
@@ -20,69 +49,82 @@ typedef struct {
     bool pending;
 } NativeSend;
 
-/* SendMessageW enters a same-thread WNDPROC synchronously. Each nested send
- * installs its own record and restores the interrupted one when it returns. */
+/* Match same-thread guest WM_APP calls separately from external scalar messages. */
 static _Thread_local NativeSend *active_send;
+static _Thread_local R86WindowHost *attached_windows;
 
-static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
+static uintptr_t current_thread(void) { return GetCurrentThreadId(); }
+
+static bool owns_window(const R86WindowHost *host)
+{
+    HWND window = host->window;
+    return GetWindowThreadProcessId(window, NULL) == (DWORD)host->cls->owner_thread &&
+           GetClassLongW(window, GCW_ATOM) == host->cls->atom &&
+           GetWindowLongPtrW(window, 0) == (LONG_PTR)host;
+}
+
+static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wp, LPARAM lp)
 {
     NativeSend *send = active_send;
     if (send && send->pending && send->host->window == window && send->message == message &&
-        send->wparam == wparam && send->lparam == lparam && InSendMessageEx(NULL) == ISMEX_NOSEND) {
+        send->wparam == wp && send->lparam == lp && InSendMessageEx(NULL) == ISMEX_NOSEND &&
+        GetWindowLongPtrW(window, 0) == (LONG_PTR)send->host) {
         send->pending = false;
-        uint32_t result = send->host->callback(send->host->context, message,
-                                               (uint32_t)wparam, (uint32_t)lparam);
-        return (LRESULT)(int32_t)result;
+        return (LRESULT)(int32_t)send->host->callback(send->host->context, message, (uint32_t)wp, (uint32_t)lp);
     }
-    return DefWindowProcW(window, message, wparam, lparam);
-}
-
-static uintptr_t current_thread(void)
-{
-    return GetCurrentThreadId();
-}
-
-static uint16_t register_class(void)
-{
-    /* The local class belongs to the runner's module. An unrelated class
-     * with the same name makes registration fail and is never adopted. */
-    static volatile LONG serial;
-    DWORD number = (DWORD)InterlockedIncrement(&serial);
-    WCHAR name[] = L"Rift86.Hidden.00000000";
-    for (unsigned i = 0; i < 8; ++i) {
-        name[(sizeof name / sizeof name[0]) - 2 - i] = L"0123456789ABCDEF"[number & 0xf];
-        number >>= 4;
+    R86WindowHost **link = &attached_windows;
+    while (*link && (*link)->window != window) link = &(*link)->next_attached;
+    R86WindowHost *host = *link;
+    if (host) {
+        if (message == WM_NCDESTROY) {
+            *link = host->next_attached;
+            if (GetWindowLongPtrW(window, 0) == (LONG_PTR)host)
+                SetWindowLongPtrW(window, 0, 0);
+            detach(host);
+        } else {
+            uint32_t value;
+            if (r86_window_host_input(host, message, (uintptr_t)wp, (uintptr_t)lp, &value))
+                return (LRESULT)(int32_t)value;
+            /* DefWindowProc would destroy an editor/main window even with an
+             * invalid WM_CLOSE shape or before its guest WNDPROC is ready. */
+            if (message == WM_CLOSE && host->cls->input_class != INPUT_NONE) return 0;
+        }
     }
-    WNDCLASSW wc = {0};
-    wc.lpfnWndProc = window_proc;
-    wc.hInstance = GetModuleHandleW(NULL);
-    wc.lpszClassName = name;
-    wc.cbWndExtra = (int)sizeof(LONG_PTR);
-    return RegisterClassW(&wc);
+    return DefWindowProcW(window, message, wp, lp);
 }
 
-static void *create_window(R86WindowHost *host)
+static uint16_t register_class(const uint16_t *name, uint32_t style, const R86WindowDecor *decor)
 {
-    HWND window = CreateWindowExW(0, MAKEINTRESOURCEW(host->class_atom), NULL, WS_POPUP,
-                                  0, 0, 0, 0, NULL, NULL, GetModuleHandleW(NULL), NULL);
-    if (!window)
-        return NULL;
-    /* Native creation messages run through DefWindowProcW; no guest data
-     * or pointer is attached until CreateWindowExW has succeeded. */
+    WNDCLASSEXW cls = {0};
+    cls.cbSize = sizeof cls;
+    cls.style = style;
+    cls.lpfnWndProc = window_proc;
+    cls.cbWndExtra = (int)sizeof(LONG_PTR);
+    cls.hInstance = GetModuleHandleW(NULL);
+    cls.lpszClassName = (const WCHAR *)name;
+    if (decor) {
+        cls.hIcon = (HICON)decor->icon;
+        cls.hIconSm = (HICON)decor->small_icon;
+        cls.hCursor = (HCURSOR)decor->cursor;
+        cls.hbrBackground = (HBRUSH)(uintptr_t)decor->color_brush;
+    }
+    return RegisterClassExW(&cls);
+}
+
+static void *create_window(R86WindowHost *host, R86WindowHostClass *cls, const R86WindowPlacement *p)
+{
+    HWND parent = p->parent ? (HWND)p->parent->window : NULL;
+    HMENU menu = (HMENU)(uintptr_t)p->child_id;
+    HWND window = CreateWindowExW(p->ex_style, MAKEINTRESOURCEW(cls->atom), (const WCHAR *)p->title,
+                                  p->style, (int)p->x, (int)p->y, (int)p->width, (int)p->height,
+                                  parent, menu, GetModuleHandleW(NULL), NULL);
+    if (!window) return NULL;
     SetLastError(ERROR_SUCCESS);
     if (!SetWindowLongPtrW(window, 0, (LONG_PTR)host) && GetLastError() != ERROR_SUCCESS) {
         DestroyWindow(window);
         return NULL;
     }
     return window;
-}
-
-static bool owns_window(const R86WindowHost *host)
-{
-    HWND w = host->window;
-    return w && GetWindowThreadProcessId(w, NULL) == (DWORD)host->owner_thread &&
-           GetClassLongW(w, GCW_ATOM) == host->class_atom &&
-           GetWindowLongPtrW(w, 0) == (LONG_PTR)host;
 }
 
 static uint32_t send_message(R86WindowHost *host, uint32_t message, uint32_t wp, uint32_t lp)
@@ -95,111 +137,159 @@ static uint32_t send_message(R86WindowHost *host, uint32_t message, uint32_t wp,
     return (uint32_t)result;
 }
 
-static int destroy_window(R86WindowHost *host)
+static int destroy_window(R86WindowHost *host) { return DestroyWindow(host->window) != 0; }
+static int unregister_class(R86WindowHostClass *cls)
 {
-    return DestroyWindow(host->window) != 0;
-}
-
-static int unregister_class(R86WindowHost *host)
-{
-    return UnregisterClassW(MAKEINTRESOURCEW(host->class_atom), GetModuleHandleW(NULL)) != 0;
+    return UnregisterClassW(MAKEINTRESOURCEW(cls->atom), GetModuleHandleW(NULL)) != 0;
 }
 
 #else
-
+/* This backend exercises guest ownership and synchronous delivery on Linux. */
 static uintptr_t current_thread(void)
 {
     static _Thread_local char identity;
     return (uintptr_t)&identity;
 }
-
-static uint16_t register_class(void)
+static uint16_t register_class(const uint16_t *name, uint32_t style, const R86WindowDecor *decor)
 {
-    return 1;
+    (void)name; (void)style; (void)decor;
+    return 1; /* Private live marker; only the bridge issues guest-visible class atoms. */
 }
-
-static void *create_window(R86WindowHost *host)
+static void *create_window(R86WindowHost *host, R86WindowHostClass *cls, const R86WindowPlacement *p)
 {
+    (void)cls; (void)p;
     return host;
 }
-
-static bool owns_window(const R86WindowHost *host)
-{
-    return host->window == host;
-}
-
+static bool owns_window(const R86WindowHost *host) { return host->window == host; }
 static uint32_t send_message(R86WindowHost *host, uint32_t message, uint32_t wp, uint32_t lp)
 {
     return host->callback(host->context, message, wp, lp);
 }
-
 static int destroy_window(R86WindowHost *host)
 {
-    (void)host;
-    return 1;
+    R86WindowHost *w = host;
+    for (;;) {
+        while (w->first_child) w = w->first_child;
+        R86WindowHost *parent = w->parent;
+        bool complete = w == host;
+        detach(w);
+        if (complete) return 1;
+        w = parent;
+    }
 }
-
-static int unregister_class(R86WindowHost *host)
-{
-    (void)host;
-    return 1;
-}
-
+static int unregister_class(R86WindowHostClass *cls) { (void)cls; return 1; }
 #endif
 
-static bool owns_class(const R86WindowHost *host)
+static bool owns_class(const R86WindowHostClass *cls)
 {
-    return host && host->class_atom && host->owner_thread == current_thread();
+    return cls && cls->atom && cls->owner_thread == current_thread();
 }
 
-int r86_window_host_register(R86WindowHost *host, R86WindowCallback callback, void *context)
+int r86_window_host_register(R86WindowHostClass *cls, const uint16_t *name, uint32_t style,
+                             const R86WindowDecor *decor)
 {
-    if (!host || host->class_atom || !callback)
-        return 0;
-    uint16_t atom = register_class();
-    if (!atom)
-        return 0;
-    *host = (R86WindowHost){.callback = callback, .context = context, .class_atom = atom,
-                            .owner_thread = current_thread()};
+    if (!cls || cls->atom || !name || !name[0] || (decor && decor->color_brush > 31)) return 0;
+    uint16_t atom = register_class(name, style, decor);
+    if (!atom) return 0;
+    *cls = (R86WindowHostClass){.atom = atom, .owner_thread = current_thread(), .input_class = input_class(name)};
     return 1;
 }
 
-int r86_window_host_create(R86WindowHost *host)
+int r86_window_host_live(const R86WindowHost *host)
 {
-    if (!owns_class(host) || owns_window(host))
-        return 0;
-    host->window = create_window(host);
-    return host->window != NULL;
+    return host && host->window && owns_class(host->cls) && owns_window(host);
 }
 
-uint32_t r86_window_host_send(R86WindowHost *host, uint32_t message,
-                              uint32_t wparam, uint32_t lparam)
+int r86_window_host_create(R86WindowHost *host, R86WindowHostClass *cls,
+                           const R86WindowPlacement *p, R86WindowCallback callback, void *context)
 {
-    if (!owns_class(host) || !private_message(message) || !owns_window(host))
-        return 0;
+    if (!host || host->window || !owns_class(cls) || !p || !callback) return 0;
+    if (p->parent && !r86_window_host_live(p->parent)) return 0;
+    bool child = (p->style & UINT32_C(0x40000000)) != 0; /* WS_CHILD */
+    if ((child && !p->parent) || (!child && p->child_id)) return 0;
+    void *window = create_window(host, cls, p);
+    if (!window) return 0;
+    *host = (R86WindowHost){.callback = callback, .context = context, .cls = cls,
+                            .parent = p->parent, .child = child, .window = window};
+    if (host->parent) {
+        host->next_sibling = host->parent->first_child;
+        host->parent->first_child = host;
+    }
+#ifdef _WIN32
+    host->next_attached = attached_windows;
+    attached_windows = host;
+#endif
+    ++cls->windows;
+    return 1;
+}
+
+/* Scintilla 2.24 messages used by the driver have scalar arguments only. */
+static bool editor_message(uint32_t message, uintptr_t wp, uintptr_t lp)
+{
+    if (message == 0x0102) return wp <= UINT16_MAX && lp == 1; /* WM_CHAR, one UTF-16 unit */
+    if (lp) return false;
+    switch (message) {
+    case 2007: /* SCI_GETCHARAT */
+    case 2024: /* SCI_GOTOLINE */
+        return wp <= INT32_MAX;
+    case 2006: /* SCI_GETLENGTH */
+    case 2137: /* SCI_GETCODEPAGE */
+    case 2143: /* SCI_GETSELECTIONSTART */
+    case 2145: /* SCI_GETSELECTIONEND */
+    case 2312: /* SCI_HOME */
+    case 2315: /* SCI_LINEENDEXTEND */
+        return !wp;
+    default:
+        return false;
+    }
+}
+
+static bool editor_owner(R86WindowHost *host)
+{
+    while (host->child) {
+        host = host->parent;
+        if (!r86_window_host_live(host) || !host->accept_input) return false;
+    }
+    return !host->parent && host->cls->input_class == INPUT_NOTEPAD2;
+}
+
+int r86_window_host_input(R86WindowHost *host, uint32_t message, uintptr_t wp, uintptr_t lp,
+                          uint32_t *result)
+{
+    static _Thread_local bool delivering;
+    if (!result || !r86_window_host_live(host) || !host->accept_input) return 0;
+    if (host->cls->input_class == INPUT_SCINTILLA) {
+        if (!editor_message(message, wp, lp) || !editor_owner(host)) return 0;
+    } else if (host->cls->input_class == INPUT_NOTEPAD2 && !host->parent) {
+        bool save = message == 0x0111 && wp == 40004; /* WM_COMMAND: IDM_FILESAVE */
+        bool close = message == 0x0010 && wp == 0; /* WM_CLOSE */
+        if (lp || (!save && !close)) return 0;
+    } else return 0;
+    *result = 0;
+    if (!delivering && host->input_ready && host->input_ready()) {
+        delivering = true;
+        *result = host->callback(host->context, message, (uint32_t)wp, (uint32_t)lp);
+        delivering = false;
+    }
+    return 1;
+}
+
+uint32_t r86_window_host_send(R86WindowHost *host, uint32_t message, uint32_t wparam, uint32_t lparam)
+{
+    if (message < 0x8000 || message > 0xbfff || !r86_window_host_live(host)) return 0;
     return send_message(host, message, wparam, lparam);
 }
 
 int r86_window_host_destroy(R86WindowHost *host)
 {
-    if (!owns_class(host) || !owns_window(host) || !destroy_window(host))
-        return 0;
-    host->window = NULL;
+    return r86_window_host_live(host) && destroy_window(host);
+}
+
+int r86_window_host_unregister(R86WindowHostClass *cls)
+{
+    if (!owns_class(cls) || cls->windows || !unregister_class(cls)) return 0;
+    *cls = (R86WindowHostClass){0};
     return 1;
 }
 
-int r86_window_host_unregister(R86WindowHost *host)
-{
-    if (!owns_class(host) || owns_window(host) || !unregister_class(host))
-        return 0;
-    *host = (R86WindowHost){0};
-    return 1;
-}
-
-void r86_window_host_close(R86WindowHost *host)
-{
-    if (owns_class(host)) {
-        r86_window_host_destroy(host);
-        r86_window_host_unregister(host);
-    }
-}
+void r86_window_host_close(R86WindowHost *host) { r86_window_host_destroy(host); }

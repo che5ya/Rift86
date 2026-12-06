@@ -18,6 +18,7 @@ static R86PlatformBridge bridge = {.process = &process};
 static uint32_t call(const char *name, unsigned n, int status)
 {
     const char *dll = !strcmp(name, "GetKeyboardLayout") ? "user32.dll" : "kernel32.dll";
+    if (!strcmp(name, "TranslateCharsetInfo")) dll = "gdi32.dll";
     R86ProcessImport s = {dll, name};
     uint32_t argc = 4, result = 0;
     assert(r86_locale_supported(&s));
@@ -87,10 +88,54 @@ static void check_locale(void)
     assert(r86_locale_dispatch(&bridge, &s, BASE, &argc, &value) == -1 && value == BASE);
 }
 
+static void check_charset(void)
+{
+    const uint32_t source_rva = 169;
+    r86_put_u32(ram + source_rva, 1);
+    r86_put_u32(ram + source_rva + 4, 0);
+    const uint32_t source[] = {0, 1252, BASE + source_rva};
+    for (uint32_t flag = 1; flag <= 3; ++flag) {
+        memset(ram + BUFFER_RVA - 1, 0xcc, 34);
+        r86_put_u32(ram, source[flag - 1]);
+        r86_put_u32(ram + 4, BASE + BUFFER_RVA);
+        r86_put_u32(ram + 8, flag);
+        assert(call("TranslateCharsetInfo", 3, 1));
+        assert(pe_u32(ram + BUFFER_RVA) == 0 && pe_u32(ram + BUFFER_RVA + 4) == 1252);
+        assert(pe_u32(ram + BUFFER_RVA + 24) == 1 && !pe_u32(ram + BUFFER_RVA + 28));
+        assert(ram[BUFFER_RVA - 1] == 0xcc && ram[BUFFER_RVA + 32] == 0xcc);
+#ifdef _WIN32
+        CHARSETINFO native = {0};
+        DWORD bits[2] = {1, 0};
+        DWORD *input = flag == 3 ? bits : (DWORD *)(uintptr_t)source[flag - 1];
+        assert(TranslateCharsetInfo(input, &native, flag));
+        assert(sizeof native == 32 && !memcmp(&native, ram + BUFFER_RVA, 32));
+#endif
+    }
+    r86_put_u32(ram, BASE + sizeof ram - 4);
+    assert(call("TranslateCharsetInfo", 3, -1) == BASE + sizeof ram - 4);
+    r86_put_u32(ram, 1252);
+    r86_put_u32(ram + 8, 2);
+    r86_put_u32(ram + 4, BASE + 216);
+    assert(call("TranslateCharsetInfo", 3, -1) == BASE + 216);
+    r86_put_u32(ram + 4, BASE + BUFFER_RVA);
+    r86_put_u32(ram + 8, 0xabcdef);
+    memset(ram + BUFFER_RVA, 0xaa, 32);
+    assert(!call("TranslateCharsetInfo", 3, 1) && ram[BUFFER_RVA] == 0xaa);
+    r86_put_u32(ram, 0);
+    r86_put_u32(ram + 8, 2);
+#ifdef _WIN32
+    CHARSETINFO control = {0};
+    assert(call("TranslateCharsetInfo", 3, 1) == (TranslateCharsetInfo(NULL, &control, TCI_SRCCODEPAGE) != 0));
+#else
+    assert(!call("TranslateCharsetInfo", 3, 1) && ram[BUFFER_RVA] == 0xaa);
+#endif
+}
+
 int main(void)
 {
     check_pages();
     check_locale();
-    puts("PASS: guest code-page tables, keyboard layout, locale data and buffer sizes");
+    check_charset();
+    puts("PASS: guest code-page tables, keyboard layout, locale data and GDI charset translation");
     return 0;
 }
