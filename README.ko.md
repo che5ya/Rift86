@@ -8,7 +8,7 @@ Rift86은 ARM32 Windows에서 기존 x86용 Windows 데스크톱 앱을 실행�
 
 첫 시험 환경은 타사 데스크톱 프로그램을 실행할 수 있도록 설정된 1세대 Surface RT(Tegra 3)와 Windows RT 8.1입니다. 32비트 x86 Windows 실행 파일을 불러와 명령어를 해석하고, 지원하는 Win32 호출을 기기의 Windows RT에 전달하는 구조를 목표로 합니다. 게스트 Windows를 별도로 설치할 필요가 없습니다.
 
-Surface RT에서 x86 시험 프로그램으로 `42` 반환, 파일 생성과 쓰기, 창 메시지 중첩 처리, 매핑된 PE 리소스 값 읽기를 확인했습니다. 첫 실제 앱 시험 대상은 7-Zip 25.01의 독립 실행형 x86 버전입니다. 이후 시험 후보로는 Notepad2에서 한글 문서를 편집하는 작업이 있습니다. [로드맵](ROADMAP.ko.md)
+Surface RT에서 x86 시험 프로그램으로 `42` 반환, 파일 생성과 쓰기, 창 메시지 중첩 처리, 매핑된 PE 리소스 값 읽기를 확인했습니다. 같은 기기에서 독립 실행형 x86용 7-Zip 25.01로 한글 이름의 파일과 하위 폴더의 파일을 압축하고 해제했습니다. 이후 시험 후보로는 Notepad2에서 한글 문서를 편집하는 작업이 있습니다. [로드맵](ROADMAP.ko.md)
 
 ## 기반 코드와 실행 엔진 교체
 
@@ -65,9 +65,11 @@ Windows RT 8.1(6.3.9600)을 설치한 Surface RT에서 커밋 `3e7dba2`를 clang
 
 ## 7-Zip 25.01 압축과 해제
 
+**Surface RT 실기 검증 결과.** Windows RT 8.1(ARM, 빌드 6.3.9600)에서 clang 23.1.3으로 빌드한 `5d26d56` 실행기로 대조 프로그램 일곱 개를 실행했습니다. 각각 `42`부터 `48`까지 출력하고 종료 코드 `0`으로 통과했습니다. 공식 i386용 7-Zip 25.01은 `i`, `a`, `l`, `t`, `x`를 모두 코드 `0`으로 마쳤으며, 생성한 `corpus.7z`는 457바이트였습니다. 독립적으로 만든 기준 아카이브도 목록 조회·무결성 검사·해제를 통과했습니다. 두 아카이브 모두 복원한 `한글.txt`와 `nested/payload.bin`의 경로, 바이트, SHA-256이 입력과 일치했습니다. 실기 보고서의 최종 판정은 `Rift86 archive workflow: PASS`였습니다. 회수한 `result.txt`의 SHA-256은 `6330d3c2989020a38cb06e589dd1467c70e4a86692e9b8069f68891d1710894d`입니다.
+
 **Linux x86-64 검증 결과.** Rift86가 공식 i386용 `7za.exe`의 임포트 144개를 연결하고 진입점 `0x004a6ae4`를 실행했습니다. 정보 조회·압축 생성·목록 조회·무결성 검사·해제가 모두 코드 `0`으로 끝났고, 추출한 상대 경로와 파일 두 개의 SHA-256이 원본과 일치했습니다. Rift86는 독립적으로 만든 기준 아카이브의 목록 조회·검사·해제도 통과했습니다. 네이티브 Linux용 7-Zip 25.01로 게스트가 만든 아카이브를 풀었을 때도 같은 파일 두 개를 확인했습니다.
 
-Windows Server 2022 x64(10.0.20348.5870)의 Rift86 실행기로도 다섯 명령을 실행하고 두 아카이브의 복원 결과를 확인했습니다. 이번 통합 시험의 Surface RT 실기 결과는 아직 없습니다.
+Windows Server 2022 x64(10.0.20348.5870)의 Rift86 실행기로도 다섯 명령을 실행하고 두 아카이브의 복원 결과를 확인했습니다.
 
 공식 7-Zip 25.01 Extra 아카이브 최상위의 i386용 `7za.exe`를 그대로 사용합니다. 프로세스 모드에서는 게스트에 명령줄을 전달하고 게스트의 종료 코드를 반환합니다. 예를 들어 `build/rift86-run --trace --process /path/to/7za.exe i`는 7-Zip의 정보 조회 명령을 실행합니다. 표준 오류에는 PE 로드, 게스트 진입, 임포트 함수 호출 기록이 남습니다. [릴리스와 입력 파일 해시](tests/sevenzip_release.json)
 
@@ -83,7 +85,7 @@ Surface RT용 패키지를 만들려면 공식 아카이브 최상위의 `7za.ex
 make device-sevenzip-test SEVENZIP_DIR=/path/to/extra SEVENZIP_SOURCE=/path/to/7z2501-src.tar.xz ARM_CC=/path/to/armv7-w64-mingw32-clang
 ```
 
-태블릿에서 `build/Rift86-SurfaceRT-7zip-workflow.zip`을 풀고 `run-test.cmd`를 실행한 뒤 최상위의 `result.txt`를 회수합니다. 패키지는 대조 프로그램 일곱 개(기대 출력 `42`~`48`)를 확인한 후 실제 앱을 실행합니다. 아래의 최신 실기 결과는 이전 커밋 `e459ec2`의 기동 시험입니다. 새 압축·해제 시험은 아직 실기에서 실행하지 않았습니다.
+태블릿에서 `build/Rift86-SurfaceRT-7zip-workflow.zip`을 풀고 `run-test.cmd`를 실행한 뒤 최상위의 `result.txt`를 회수합니다. 패키지는 대조 프로그램 일곱 개(기대 출력 `42`~`48`)를 확인한 후 실제 앱을 실행합니다.
 
 같은 x86 게스트를 Windows에서 직접 대조하려면 저장소 루트의 PowerShell에서 실행합니다.
 
@@ -91,11 +93,11 @@ make device-sevenzip-test SEVENZIP_DIR=/path/to/extra SEVENZIP_SOURCE=/path/to/7
 ./tests/sevenzip_reference.ps1 -SevenZipPath ./7za.exe -ExpectedSha256 26817725650583d99ca3e617a618dd75c0f71bd316b5761780b7361f5f824cad
 ```
 
-## 7-Zip 25.01 기동 시험
+## 7-Zip 25.01 기동 시험 이력
 
 시험 게스트는 공식 `7z2501-extra.7z` 최상위의 i386용 `7za.exe`(858,112바이트)입니다. 커밋 `eb100c4`에서 Linux 실행기(런타임 소스는 `3e7dba2`와 동일)에 `./build/rift86-run /path/to/7za.exe`로 파일을 전달했을 때 게스트 진입점에 도달하기 전에 종료 코드 `1`로 끝났습니다. 진단 메시지는 `PE32 load: unsupported nonempty PE data directory`였습니다. 당시 로더가 처음 거부한 항목은 2번 리소스 디렉터리(RVA `0xd8000`, 크기 `0x7d0`)였습니다. 당시 실행기는 실행 파일 경로만 인수로 받았습니다. [시험에 사용한 릴리스 파일](tests/sevenzip_release.json)
 
-Windows RT 8.1(ARM, 빌드 6.3.9600)을 실행하는 Surface RT에서 clang 23.1.3으로 빌드한 `053eb00` 실행기는 표준 출력 없이 코드 `1`로 종료했습니다. 오류 메시지는 위 Linux 결과와 일치했고, 실기 기록은 게스트 진입 전 `BLOCKED`였습니다. Surface RT에서 압축과 해제는 아직 실행하지 못했습니다. [실기 결과 기록 c861fae](https://github.com/che5ya/Rift86/commit/c861fae1891b9ee711d8a5272feb4963097684a8)
+Windows RT 8.1(ARM, 빌드 6.3.9600)을 실행하는 Surface RT에서 clang 23.1.3으로 빌드한 `053eb00` 실행기는 표준 출력 없이 코드 `1`로 종료했습니다. 오류 메시지는 위 Linux 결과와 일치했고, 실기 기록은 게스트 진입 전 `BLOCKED`였습니다. [실기 결과 기록 c861fae](https://github.com/che5ya/Rift86/commit/c861fae1891b9ee711d8a5272feb4963097684a8)
 
 Windows Server 2022(빌드 20348)에서 네이티브 i386용 7-Zip 25.01로 압축(`a`)과 해제(`x`)를 실행했고, 두 명령 모두 종료 코드 `0`을 반환했습니다. 복원한 두 파일 `한글.txt`와 `nested/payload.bin`의 상대 경로와 SHA-256 해시가 원본과 일치했습니다. [네이티브 Windows 대조 결과](https://github.com/che5ya/Rift86/actions/runs/47542610556)
 
@@ -109,19 +111,19 @@ Surface RT(Windows RT 8.1 ARM, 빌드 6.3.9600)에서 clang 23.1.3으로 빌드�
 
 브리지는 `OLEAUT32.dll!#10`을 `VariantCopy`로 연결하며 같은 함수를 이름으로도 찾습니다. 원본과 초기화된 대상의 형식이 각각 `VT_EMPTY` 또는 `VT_I4`일 때 16바이트 x86 VARIANT를 복사합니다. 커밋 `c5bb2dd`의 Linux 및 Windows Server 2022 x64(10.0.20348.5870) 실행기는 세 대조 프로그램에서 차례로 `42`, `43`, `44`를 출력했고 모두 표준 오류 없이 코드 `0`으로 종료했습니다. 같은 Windows에서 i386 대조 프로그램을 직접 실행하면 출력 없이 각각 종료 코드 `42`, `43`, `44`를 반환했습니다. 같은 7-Zip은 게스트 진입 전에 `PE32 load: unresolved PE import: OLEAUT32.dll!#4`(`SysAllocStringLen`)에서 멈췄습니다. 종료 코드는 `1`이었고 표준 출력은 비어 있었습니다. [VariantCopy 대조 프로그램](tests/test_variant_cli.py) · [Windows 대조 결과](https://github.com/che5ya/Rift86/actions/runs/47611267721)
 
-Surface RT(Windows RT 8.1 ARM, 빌드 6.3.9600)에서 clang 23.1.3으로 빌드한 `c5bb2dd` 실행기는 리소스, 재배치, `VariantCopy` 대조 프로그램에서 각각 `42`, `43`, `44`를 출력했습니다. 세 번 모두 표준 오류 없이 코드 `0`으로 종료했습니다. 원본 `7za.exe`는 게스트 진입 전 `OLEAUT32.dll!#4`(`SysAllocStringLen`) 임포트에서 멈췄고, 실행기는 표준 출력 없이 코드 `1`로 종료했습니다. 실기 판정은 대조 프로그램 3건 `PASS`, 7-Zip 기동 `BLOCKED`였으며 압축·해제는 미시험입니다.
+Surface RT(Windows RT 8.1 ARM, 빌드 6.3.9600)에서 clang 23.1.3으로 빌드한 `c5bb2dd` 실행기는 리소스, 재배치, `VariantCopy` 대조 프로그램에서 각각 `42`, `43`, `44`를 출력했습니다. 세 번 모두 표준 오류 없이 코드 `0`으로 종료했습니다. 원본 `7za.exe`는 게스트 진입 전 `OLEAUT32.dll!#4`(`SysAllocStringLen`) 임포트에서 멈췄고, 실행기는 표준 출력 없이 코드 `1`로 종료했습니다. 실기 판정은 대조 프로그램 3건 `PASS`, 7-Zip 기동 `BLOCKED`였습니다.
 
 브리지는 `OLEAUT32.dll!#4`를 `SysAllocStringLen`으로 연결하며 이름으로도 찾습니다. 요청한 개수만큼 UTF-16 코드 단위를 게스트 메모리에 복사하므로 중간의 NUL도 보존합니다. BSTR은 4바이트 길이 필드 바로 다음 주소를 가리킵니다. 길이는 바이트 단위이며 끝에 NUL이 붙습니다. 로더는 이미지와 스택 사이에 문자열용으로 최대 64 KiB를 확보합니다. 해제된 공간은 다시 할당할 수 있으며, 이미지를 해제하면 이 영역 전체를 반환합니다. 커밋 `ab32de8`의 Linux 및 Windows Server 2022 x64(10.0.20348.5870) 실행기는 네 대조 프로그램에서 차례로 `42`, `43`, `44`, `45`를 출력했고 모두 표준 오류 없이 코드 `0`으로 종료했습니다. Windows에서 i386 대조 프로그램을 직접 실행하면 출력 없이 각각 종료 코드 `42`, `43`, `44`, `45`를 반환했습니다. 두 실행기에서 같은 7-Zip은 게스트 진입 전 `PE32 load: unresolved PE import: OLEAUT32.dll!#2`(`SysAllocString`)에서 멈췄습니다. 종료 코드는 `1`이었고 표준 출력은 비어 있었습니다. [BSTR 대조 프로그램](tests/test_bstr_cli.py) · [Windows 대조 결과](https://github.com/che5ya/Rift86/actions/runs/47612619943)
 
-Surface RT(Windows RT 8.1 ARM, 빌드 6.3.9600)에서 `ab32de8` 실행기는 같은 네 대조 프로그램에서 차례로 `42`, `43`, `44`, `45`를 출력했고 모두 표준 오류 없이 코드 `0`으로 종료했습니다. BSTR 대조 프로그램은 `한`, U+0000, `글`을 복사한 뒤 원본을 바꿔도 복사본의 길이(6바이트), 내용, 끝의 NUL이 유지되는지 확인했습니다. 7-Zip 25.01을 불러올 때 실행기는 게스트 진입 전 `OLEAUT32.dll!#2`(`SysAllocString`)에서 멈췄고 표준 출력 없이 코드 `1`로 종료했습니다. 실기에서 압축과 해제는 미시험입니다.
+Surface RT(Windows RT 8.1 ARM, 빌드 6.3.9600)에서 `ab32de8` 실행기는 같은 네 대조 프로그램에서 차례로 `42`, `43`, `44`, `45`를 출력했고 모두 표준 오류 없이 코드 `0`으로 종료했습니다. BSTR 대조 프로그램은 `한`, U+0000, `글`을 복사한 뒤 원본을 바꿔도 복사본의 길이(6바이트), 내용, 끝의 NUL이 유지되는지 확인했습니다. 7-Zip 25.01을 불러올 때 실행기는 게스트 진입 전 `OLEAUT32.dll!#2`(`SysAllocString`)에서 멈췄고 표준 출력 없이 코드 `1`로 종료했습니다.
 
 브리지는 `SysAllocString`을 이름 또는 `OLEAUT32.dll!#2`로 연결합니다. 이 함수는 인수 하나를 받아 UTF-16 문자열의 첫 NUL 앞까지 복사합니다. 입력이 널 포인터면 NULL을 반환합니다. 빈 문자열의 주소를 전달하면 할당 성공 시 바이트 길이가 0인 BSTR을 반환합니다. 다섯 번째 대조 프로그램 `sysalloc-control.exe`는 두 경우와 UTF-16 코드 단위 세 개(U+0100, 한, A)로 된 문자열의 복사본이 원본과 독립적인지 확인합니다. 커밋 `09469f5`의 Linux 및 Windows Server 2022 x64(10.0.20348.5870) 실행기는 다섯 대조 프로그램에서 차례로 `42`, `43`, `44`, `45`, `46`을 출력했고 모두 표준 오류 없이 코드 `0`으로 종료했습니다. 두 실행기에서 같은 7-Zip은 게스트 진입 전 `PE32 load: unresolved PE import: OLEAUT32.dll!#6`(`SysFreeString`)에서 멈췄습니다. 종료 코드는 `1`이었고 표준 출력은 비어 있었습니다. Windows에서 i386 대조 프로그램을 직접 실행하면 출력 없이 각각 종료 코드 `42`부터 `46`까지 반환했고, 7-Zip은 압축(`a`)과 해제(`x`)에 성공했습니다. [대조 프로그램 생성 코드](tests/test_bstr_cli.py) · [Windows 대조 결과](https://github.com/che5ya/Rift86/actions/runs/47616153574)
 
-Surface RT(Windows RT 8.1 ARM, 빌드 6.3.9600)에서 clang 23.1.3으로 빌드한 `09469f5` 실행기는 다섯 대조 프로그램에서 차례로 `42`, `43`, `44`, `45`, `46`을 출력했습니다. 다섯 시험 모두 표준 오류 없이 종료 코드 `0`으로 통과했습니다. 원본 `7za.exe`는 게스트 진입 전 `OLEAUT32.dll!#6`(`SysFreeString`)에서 멈췄고, 실행기는 표준 출력 없이 코드 `1`로 종료했습니다. 실기에서 압축과 해제는 미시험입니다.
+Surface RT(Windows RT 8.1 ARM, 빌드 6.3.9600)에서 clang 23.1.3으로 빌드한 `09469f5` 실행기는 다섯 대조 프로그램에서 차례로 `42`, `43`, `44`, `45`, `46`을 출력했습니다. 다섯 시험 모두 표준 오류 없이 종료 코드 `0`으로 통과했습니다. 원본 `7za.exe`는 게스트 진입 전 `OLEAUT32.dll!#6`(`SysFreeString`)에서 멈췄고, 실행기는 표준 출력 없이 코드 `1`로 종료했습니다.
 
 브리지는 `SysFreeString`을 이름 또는 `OLEAUT32.dll!#6`으로 연결합니다. 여섯 번째 대조 프로그램 `sysfree-control.exe`는 먼저 NULL을 전달합니다. 이어 UTF-16 코드 단위 20,000개를 할당한 뒤 해제하고 같은 크기로 다시 할당합니다. 그동안 별도로 유지한 BSTR의 바이트 길이와 내용도 확인합니다. 두 할당의 누적 요청량은 실행기의 64 KiB BSTR 영역보다 큽니다. 커밋 `e459ec2`의 Linux 및 Windows Server 2022 x64(10.0.20348.5870) 실행기는 여섯 대조 프로그램에서 차례로 `42`부터 `47`까지 출력했고 모두 표준 오류 없이 코드 `0`으로 종료했습니다. 두 실행기에서 원본 7-Zip은 게스트 진입 전 표준 출력 없이 코드 `1`로 종료했고, 진단은 `PE32 load: unresolved PE import: OLEAUT32.dll!#7`(`SysStringLen`)이었습니다. Windows에서 i386 대조 프로그램을 직접 실행하면 출력 없이 각각 종료 코드 `42`부터 `47`까지 반환했습니다. 네이티브 7-Zip의 압축과 해제는 모두 코드 `0`으로 끝났고, 복원된 경로와 파일 해시가 원본과 일치했습니다. [SysFreeString 대조 프로그램](tests/test_sysfree_cli.py) · [Windows 대조 결과](https://github.com/che5ya/Rift86/actions/runs/47624284516)
 
-Surface RT(Windows RT 8.1 ARM, 빌드 6.3.9600)에서 clang 23.1.3으로 빌드한 `e459ec2` 실행기는 여섯 대조 프로그램에서 차례로 `42`부터 `47`까지 출력했습니다. 여섯 시험 모두 표준 오류 없이 종료 코드 `0`으로 통과했습니다. 원본 7-Zip 25.01은 게스트 진입 전 `OLEAUT32.dll!#7`(`SysStringLen`)에서 멈췄고, 실행기는 표준 출력 없이 코드 `1`로 종료했습니다. 실기에서 압축과 해제는 미시험입니다.
+Surface RT(Windows RT 8.1 ARM, 빌드 6.3.9600)에서 clang 23.1.3으로 빌드한 `e459ec2` 실행기는 여섯 대조 프로그램에서 차례로 `42`부터 `47`까지 출력했습니다. 여섯 시험 모두 표준 오류 없이 종료 코드 `0`으로 통과했습니다. 원본 7-Zip 25.01은 게스트 진입 전 `OLEAUT32.dll!#7`(`SysStringLen`)에서 멈췄고, 실행기는 표준 출력 없이 코드 `1`로 종료했습니다.
 
 ## 호스트 어댑터 빌드와 테스트
 
