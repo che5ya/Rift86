@@ -7,6 +7,7 @@
 #include "pe_imports.h"
 #include "pe_reloc.h"
 #include "file_imports.h"
+#include "import_catalog.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -232,11 +233,11 @@ static R86PeStatus map_sections(const uint8_t *file, const Layout *layout, R86Pe
                                          (s.flags & UINT32_C(0x20000000)) != 0};
         memcpy(image->bytes + s.rva, file + s.file_offset, s.copy_size);
     }
-    return r86_pe_bind_imports(&layout->dirs, regions, count, image->bytes, error);
+    return r86_pe_bind_imports(&layout->dirs, regions, count, image, error);
 }
 
-R86PeStatus r86_pe_load_ex(const uint8_t *file, size_t length, R86PeImage *out,
-                           R86PeImportError *error)
+static R86PeStatus load(const uint8_t *file, size_t length, R86PeImage *out,
+                        R86PeImportError *error, int process)
 {
     if (error)
         *error = (R86PeImportError){0};
@@ -256,6 +257,14 @@ R86PeStatus r86_pe_load_ex(const uint8_t *file, size_t length, R86PeImage *out,
     uint32_t heap_size = spare < MAX_HEAP_BYTES ? spare & ~UINT32_C(3) : MAX_HEAP_BYTES;
     R86PeImage image = {.size = (size_t)layout.image_size + heap_size + STACK_BYTES,
                         .image_size = layout.image_size, .heap_size = heap_size, .base = layout.base};
+    if (process) {
+        /* Bounded general heap, CRT data and a separate 1 MiB guest stack. */
+        image.process_rva = image.image_size + heap_size;
+        image.process_size = 64u * 1024 * 1024;
+        image.size = (size_t)image.process_rva + image.process_size + 1024u * 1024;
+        if ((uint64_t)image.base + image.size > R86_PROCESS_IMPORT_BASE)
+            return R86_PE_LAYOUT;
+    }
     status = inspect_sections(&layout, length, &image);
     if (status != R86_PE_OK)
         return status;
@@ -273,6 +282,18 @@ R86PeStatus r86_pe_load_ex(const uint8_t *file, size_t length, R86PeImage *out,
     }
     *out = image;
     return R86_PE_OK;
+}
+
+R86PeStatus r86_pe_load_process(const uint8_t *file, size_t length, R86PeImage *out,
+                                R86PeImportError *error)
+{
+    return load(file, length, out, error, 1);
+}
+
+R86PeStatus r86_pe_load_ex(const uint8_t *file, size_t length, R86PeImage *out,
+                           R86PeImportError *error)
+{
+    return load(file, length, out, error, 0);
 }
 
 R86PeStatus r86_pe_load(const uint8_t *file, size_t length, R86PeImage *out)

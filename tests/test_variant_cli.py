@@ -82,10 +82,10 @@ class VariantTests(unittest.TestCase):
         self.assert_pass(variant_fixture())
 
     def test_replace_i4_and_copy_empty(self):
-        for tag, value in [(VT_I4, 0), (VT_EMPTY, 0)]:
+        for tag, value in [(VT_I4, 0), (VT_EMPTY, 0), (19, 0xfedc1234), (11, 0xffff)]:
             with self.subTest(tag=tag):
                 code = _call() + guard(S_OK, 1) + _check_dword(DEST, tag, 2)
-                if tag == VT_I4:
+                if tag != VT_EMPTY:
                     code += _check_dword(DEST + 8, value, 3)
                 image = oleaut_fixture(code + return_value(SUCCESS), scalar(tag, value),
                                scalar(VT_I4, VALUE), symbol="VariantCopy")
@@ -104,14 +104,14 @@ class VariantTests(unittest.TestCase):
                 self.assert_pass(oleaut_fixture(code + return_value(SUCCESS), scalar(src, 9), scalar(dst, 17)))
 
     def test_unsupported_variant(self):
-        # VT_I2 is valid Automation, outside the scalar pair Rift86 supports.
-        for src, dst, operand in [(2, VT_I4, "source"), (VT_I4, 2, "destination")]:
+        # VT_DISPATCH requires a COM interface reference.
+        for src, dst, operand in [(9, VT_I4, "source"), (VT_I4, 9, "destination")]:
             with self.subTest(operand=operand):
                 run = self.invoke(oleaut_fixture(_call() + b"\xc3", scalar(src, 9), scalar(dst, 17)))
                 self.assertGreater(run.returncode, 0)
                 self.assertIn("variantcopy", run.stderr.lower())
                 self.assertIn(operand, run.stderr.lower())
-                self.assertIn("0x0002", run.stderr.lower())
+                self.assertIn("0x0009", run.stderr.lower())
 
     def test_ordinal_binding_scope(self):
         for dll, symbol, diagnostic in [

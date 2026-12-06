@@ -22,7 +22,7 @@ static const uint8_t code[IMAGE_SIZE] = {
     0x8b, 0x44, 0x24, 0x04, 0x03, 0x44, 0x24, 0x08, 0xc3, /* add(a,b) */
     0xc3,                                               /* return */
     0x8b, 0x44, 0x24, 0x20, 0xc3,                       /* return arg 8 */
-    0x90, 0x8b                                          /* unsupported, truncated */
+    0xcc, 0x8b                                          /* unsupported, truncated */
 };
 
 static const uint32_t image_base = 0x401003; /* Deliberately unaligned. */
@@ -77,7 +77,7 @@ static void check_diagnostics(void)
     R86Win86Outcome out = r86_win86_last();
     CHECK(out.result.status == R86_UNSUPPORTED);
     CHECK(out.result.instruction_address == image_base + UNKNOWN);
-    CHECK(out.result.byte_count == 1 && out.result.bytes[0] == 0x90);
+    CHECK(out.result.byte_count == 1 && out.result.bytes[0] == 0xcc);
     CHECK(EmuExecute(image_base + SHORT_MOV, 0) == 0);
     out = r86_win86_last();
     CHECK(out.result.status == R86_TRUNCATED);
@@ -159,6 +159,47 @@ static void check_import_faults(void)
     r86_win86_unbind();
 }
 
+typedef struct {
+    const uint8_t *ram;
+    int stop;
+} StartupCall;
+
+static int startup_import(void *context, uint32_t token, uint32_t args_va,
+                          uint32_t *argc, uint32_t *value)
+{
+    StartupCall *call = context;
+    CHECK(token == 0xfff00080 && *argc >= 1);
+    CHECK(load32(call->ram + args_va - 0x1000) == 42);
+    R86Win86Outcome inner = r86_win86_cdecl_callback(0x1030);
+    CHECK(inner.result.status == R86_RETURNED && inner.cpu.eax == 1);
+    *argc = 0;  /* cdecl caller pops its own arguments after the import thunk. */
+    *value = inner.cpu.eax;
+    if (call->stop) r86_win86_exit(77);
+    return 1;
+}
+
+static void check_startup_thunk(void)
+{
+    uint8_t ram[160] = {
+        0x64,0xa1,0,0,0,0, 0x50,                   /* Save previous FS:[0]. */
+        0x64,0x89,0x25,0,0,0,0, 0x6a,42,
+        0xe8,19,0,0,0, 0x59,0x03,0xc1,             /* CALL thunk; POP ECX; ADD EAX,ECX. */
+        0x5a,0x64,0x89,0x15,0,0,0,0,0xc3,
+        [40]=0xff,0x25,0x40,0x10,0,0,               /* Tail JMP via IAT. */
+        [48]=0x64,0xa1,0,0,0,0,0x8b,0x00,0x83,0xc0,2,0xc3,
+        [64]=0x80,0x00,0xf0,0xff
+    };
+    StartupCall call = {.ram=ram};
+    CHECK(r86_win86_bind_section(0x1000, ram, sizeof ram, 80, (R86CodeRange){0,60}));
+    r86_win86_set_imports(startup_import, &call);
+    CHECK(EmuExecute(0x1000,0) == 43);
+    CHECK(r86_win86_last().result.status == R86_RETURNED);
+    call.stop = 1;
+    CHECK(EmuExecute(0x1000,0) == 77);
+    CHECK(r86_win86_last().result.status == R86_PROCESS_EXIT);
+    r86_win86_unbind();
+}
+
 int main(void)
 {
     uint8_t ram[RAM_SIZE] = {0};
@@ -167,6 +208,7 @@ int main(void)
     CHECK(EmuExecute(image_base, 0) == 0 && r86_win86_last().result.status == R86_INVALID_ARGUMENT);
     check_bind_limits();
     check_import_faults();
+    check_startup_thunk();
     CHECK(r86_win86_bind(image_base, ram, sizeof ram, IMAGE_SIZE));
     CHECK(EmuInitialize());
     check_call_and_frame(ram);
@@ -175,6 +217,6 @@ int main(void)
     check_thread_state();
     r86_win86_unbind();
     CHECK(EmuExecute(image_base, 0) == 0 && r86_win86_last().result.status == R86_INVALID_ARGUMENT);
-    puts("PASS: Win86emu adapter exports, mapped calls, diagnostics and thread isolation");
+    puts("PASS: Win86emu adapter exports, mapped calls, diagnostics, cdecl thunk, SEH chain and thread isolation");
     return EXIT_SUCCESS;
 }

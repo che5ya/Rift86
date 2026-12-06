@@ -1,0 +1,187 @@
+#ifndef _WIN32
+#define _GNU_SOURCE
+#endif
+#include "platform_internal.h"
+#include "process_system.h"
+#include "pe_bytes.h"
+
+#include <string.h>
+
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#else
+#include <time.h>
+#include <unistd.h>
+#endif
+
+static uint32_t win_version(void)
+{
+#ifdef _WIN32
+    return GetVersion();
+#else
+    /* The portable host models the project's Windows RT 8.1 target. */
+    return (UINT32_C(9600) << 16) | 0x0306;
+#endif
+}
+
+static uint32_t version_ex(R86PlatformCall *c)
+{
+    const uint8_t *first = r86_platform_range(c, c->a[0], 4, false);
+    if (!first)
+        return 0;
+    uint32_t bytes = pe_u32(first);
+    if (bytes != 276 && bytes != 284) {
+        c->bridge->last_error = 122; /* ERROR_INSUFFICIENT_BUFFER */
+        return 0;
+    }
+    uint8_t *p = r86_platform_range(c, c->a[0], bytes, true);
+    if (!p)
+        return 0;
+#ifdef _WIN32
+    OSVERSIONINFOEXW info = {0};
+    info.dwOSVersionInfoSize = bytes;
+    if (!GetVersionExW((OSVERSIONINFOW *)&info)) {
+        c->bridge->last_error = GetLastError();
+        return 0;
+    }
+    memcpy(p, &info, bytes);
+#else
+    memset(p + 4, 0, bytes - 4);
+    r86_put_u32(p + 4, 6);
+    r86_put_u32(p + 8, 3);
+    r86_put_u32(p + 12, 9600);
+    r86_put_u32(p + 16, 2); /* VER_PLATFORM_WIN32_NT */
+    if (bytes == 284)
+        p[282] = 1; /* VER_NT_WORKSTATION */
+#endif
+    return 1;
+}
+
+static uint64_t count_ticks(bool frequency)
+{
+#ifdef _WIN32
+    LARGE_INTEGER n = {0};
+    if (frequency)
+        QueryPerformanceFrequency(&n);
+    else
+        QueryPerformanceCounter(&n);
+    return (uint64_t)n.QuadPart;
+#else
+    if (frequency)
+        return UINT64_C(1000000000);
+    struct timespec ts;
+    if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0)
+        return 0;
+    return (uint64_t)ts.tv_sec * UINT64_C(1000000000) + (uint32_t)ts.tv_nsec;
+#endif
+}
+
+static uint32_t tick_count(void)
+{
+#ifdef _WIN32
+    return GetTickCount();
+#else
+    return (uint32_t)(count_ticks(false) / UINT64_C(1000000));
+#endif
+}
+
+uint64_t r86_platform_wall_filetime(void)
+{
+#ifdef _WIN32
+    FILETIME ft;
+    GetSystemTimeAsFileTime(&ft);
+    return (uint64_t)ft.dwHighDateTime << 32 | ft.dwLowDateTime;
+#else
+    struct timespec ts;
+    if (clock_gettime(CLOCK_REALTIME, &ts) != 0)
+        return 0;
+    return UINT64_C(116444736000000000) + (uint64_t)ts.tv_sec * UINT64_C(10000000)
+           + (uint32_t)ts.tv_nsec / 100;
+#endif
+}
+
+static uint32_t write_time(R86PlatformCall *c)
+{
+    uint8_t *p = r86_platform_range(c, c->a[0], 8, true);
+    if (!p)
+        return 0;
+    bool filetime = c->operation == R86P_GetSystemTimeAsFileTime;
+    uint64_t n = filetime ? r86_platform_wall_filetime() : count_ticks(c->operation == R86P_QueryPerformanceFrequency);
+    r86_put_u32(p, (uint32_t)n);
+    r86_put_u32(p + 4, (uint32_t)(n >> 32));
+    return !filetime;
+}
+
+static uint32_t compare_time(R86PlatformCall *c)
+{
+    const uint8_t *a = r86_platform_range(c, c->a[0], 8, false);
+    const uint8_t *b = r86_platform_range(c, c->a[1], 8, false);
+    if (!a || !b)
+        return 0;
+    uint64_t x = (uint64_t)pe_u32(a + 4) << 32 | pe_u32(a);
+    uint64_t y = (uint64_t)pe_u32(b + 4) << 32 | pe_u32(b);
+    return x == y ? 0 : (x < y ? UINT32_MAX : 1);
+}
+
+static uint32_t file_name(R86PlatformCall *c)
+{
+    if (c->a[0] && c->a[0] != c->bridge->image->base) {
+        c->bridge->last_error = 126; /* ERROR_MOD_NOT_FOUND */
+        return 0;
+    }
+    uint32_t source = c->bridge->process->module_name_w;
+    uint32_t n = 0, limit = c->a[2];
+    while (n < limit) {
+        const uint8_t *p = r86_platform_range(c, source + 2 * n, 2, false);
+        if (!p) return 0;
+        if (!pe_u16(p)) break;
+        ++n;
+    }
+    if (n == limit) c->bridge->last_error = 122;
+    uint32_t units = n == limit ? n : n + 1;
+    if (!units) return 0;
+    uint8_t *out = r86_platform_range(c, c->a[1], 2u * units, true);
+    if (!out) return 0;
+    const uint8_t *in = r86_platform_range(c, source, 2u * units, false);
+    if (!in) return 0;
+    memmove(out, in, 2u * (units - 1));
+    out[units * 2 - 2] = out[units * 2 - 1] = 0;
+    return n;
+}
+
+uint32_t r86_platform_current_id(bool thread)
+{
+#ifdef _WIN32
+    return thread ? GetCurrentThreadId() : GetCurrentProcessId();
+#else
+    return (uint32_t)(thread ? gettid() : getpid());
+#endif
+}
+
+uint32_t r86_platform_system(R86PlatformCall *c)
+{
+    switch (c->operation) {
+    case R86P_GetSystemInfo: case R86P_GetProcessAffinityMask:
+    case R86P_GlobalMemoryStatus: case R86P_GetProcessTimes:
+    case R86P_SetFileApisToOEM:
+        return r86_process_system(c);
+    case R86P_GetCurrentProcess: return UINT32_MAX;
+    case R86P_GetCurrentProcessId: return r86_platform_current_id(false);
+    case R86P_GetCurrentThreadId: return r86_platform_current_id(true);
+    case R86P_GetLastError: return c->bridge->last_error;
+    case R86P_SetLastError: c->bridge->last_error = c->a[0]; return 0;
+    case R86P_GetTickCount: return tick_count();
+    case R86P_QueryPerformanceCounter: case R86P_QueryPerformanceFrequency:
+    case R86P_GetSystemTimeAsFileTime: return write_time(c);
+    case R86P_CompareFileTime: return compare_time(c);
+    case R86P_IsProcessorFeaturePresent:
+        /* The guest CPU implements integer instructions, no SIMD/XSAVE. */
+        return 0;
+    case R86P_GetVersion: return win_version();
+    case R86P_GetVersionExW: return version_ex(c);
+    case R86P_GetCommandLineW: return c->bridge->process->command_line_w;
+    case R86P_GetModuleFileNameW: return file_name(c);
+    default: return 0;
+    }
+}

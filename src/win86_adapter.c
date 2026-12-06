@@ -17,9 +17,10 @@ typedef struct {
     R86ImportHandler imports;
     void *import_context;
     uint32_t callback_top;
-    uint32_t steps_left;
+    uint32_t steps_left, step_limit;
     unsigned callback_depth;
-    bool running;
+    bool running, exiting;
+    uint32_t exit_code, seh_chain;
 } Win86Thread;
 
 /* The loader binds its buffer on each calling thread. All guest CPU state is
@@ -51,7 +52,7 @@ int r86_win86_bind_section(uint32_t base, uint8_t *bytes, size_t size,
     thread = (Win86Thread){
         .ram = {.bytes = bytes, .size = size, .base = base, .code_size = code.rva + code.size},
         .binding = {.code_rva = code.rva, .stack_min = stack_min, .protect_code = true},
-        .stack_top = top,
+        .stack_top = top, .seh_chain = UINT32_MAX, .step_limit = 65536,
         .last.result.status = R86_INVALID_ARGUMENT
     };
     return 1;
@@ -73,6 +74,12 @@ static int dispatch(void *unused, uint32_t target, uint32_t args_va, uint32_t *a
     int handled = thread.imports(thread.import_context, target, args_va, argc, value);
     thread.callback_top = previous;
     return handled;
+}
+
+void r86_win86_set_step_limit(uint32_t limit)
+{
+    if (!thread.running)
+        thread.step_limit = limit;
 }
 
 void r86_win86_set_imports(R86ImportHandler handler, void *context)
@@ -115,16 +122,19 @@ static void run(R86Win86Outcome *out, const uint32_t *args, size_t count, bool s
     R86Binding binding = thread.binding;
     binding.callee_cleanup = stdcall;
     binding.remaining_steps = &thread.steps_left;
+    binding.seh_chain = &thread.seh_chain;
+    binding.exiting = &thread.exiting;
+    binding.exit_code = &thread.exit_code;
     R86Call call = {.args = args, .arg_count = count,
-                    .return_address = UINT32_MAX, .step_limit = 65536};
+                    .return_address = UINT32_MAX, .step_limit = thread.step_limit};
     out->result = r86_call_mapped_from(&out->cpu, thread.ram, &call, binding);
 }
 
-R86Win86Outcome r86_win86_callback(uint32_t proc, const uint32_t args[4])
+static R86Win86Outcome callback(uint32_t proc, const uint32_t *args, size_t count, bool stdcall)
 {
     uint32_t top = thread.callback_top;
     R86Win86Outcome out = initial(proc, top);
-    if (!thread.running || !top || !args)
+    if (!thread.running || !top || (stdcall && !args))
         return out;
     if (thread.callback_depth >= 8) {
         out.result.status = R86_CALLBACK_LIMIT;
@@ -132,10 +142,33 @@ R86Win86Outcome r86_win86_callback(uint32_t proc, const uint32_t args[4])
     }
     thread.callback_depth++;
     thread.callback_top = 0;
-    run(&out, args, 4, true);
+    run(&out, args, count, stdcall);
     thread.callback_top = top;
     thread.callback_depth--;
     return out;
+}
+
+R86Win86Outcome r86_win86_callback(uint32_t proc, const uint32_t args[4])
+{
+    return callback(proc, args, 4, true);
+}
+
+R86Win86Outcome r86_win86_cdecl_callback(uint32_t proc)
+{
+    return callback(proc, NULL, 0, false);
+}
+
+R86Win86Outcome r86_win86_stdcall_callback(uint32_t proc, uint32_t arg)
+{
+    return callback(proc, &arg, 1, true);
+}
+
+void r86_win86_exit(uint32_t value)
+{
+    if (thread.running) {
+        thread.exiting = true;
+        thread.exit_code = value;
+    }
 }
 
 DWORD R86_CDECL EmuExecute(DWORD Addr, int NParams, ...)
@@ -155,9 +188,11 @@ DWORD R86_CDECL EmuExecute(DWORD Addr, int NParams, ...)
     va_end(ap);
 
     thread.running = true;
-    thread.steps_left = 65536;
+    thread.exiting = false;
+    thread.steps_left = thread.step_limit;
     run(&outcome, args, (size_t)NParams, false);
     thread.running = false;
     thread.last = outcome;
-    return outcome.result.status == R86_RETURNED ? outcome.cpu.eax : 0;
+    return (outcome.result.status == R86_RETURNED || outcome.result.status == R86_PROCESS_EXIT)
+           ? outcome.cpu.eax : 0;
 }

@@ -57,6 +57,20 @@ int main(void)
     CHECK(memcmp(bytes + (live - image.base), source, sizeof source) == 0);
     CHECK(allocate(&bridge, 0) == 0);       /* Failed releases did not reclaim it. */
 
+    uint32_t argc = 1, length = 0;
+    put32(bytes, live);
+    CHECK(r86_sys_string_len(&bridge, image.base, &argc, &length) == 1);
+    CHECK(length == 5 && argc == 1);
+    put32(bytes + (live - image.base - 4), UINT32_MAX); /* Forged guest prefix. */
+    CHECK(r86_sys_string_len(&bridge, image.base, &argc, &length) == -1 && length == live);
+    uint32_t copy = UINT32_MAX;
+    CHECK(r86_bstr_clone(&bridge, live, &copy) == -1 && copy == 0);
+    argc = 0;
+    CHECK(r86_sys_string_len(&bridge, image.base, &argc, &length) == -1 && length == image.base);
+    argc = 1;
+    CHECK(r86_sys_string_len(&bridge, image.base + 63, &argc, &length) == -1 &&
+          length == image.base + 63);
+
     release(&bridge, live, 1);
     release(&bridge, live, -1);             /* A second release must be rejected. */
     uint32_t next = allocate(&bridge, 5);

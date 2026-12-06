@@ -41,9 +41,9 @@ static void prepare(Fixture *f)
 {
     /* Entry makes ZF=1. Outer checks the message and depends on its ZF=1
      * surviving the nested call. Inner deliberately returns with ZF=0. */
-    const uint8_t entry[] = {0x3d,0,0,0,0, 0,0,0,0,0,0, 0x75,1, 0xc3, 0x90};
+    const uint8_t entry[] = {0x3d,0,0,0,0, 0,0,0,0,0,0, 0x75,1, 0xc3, 0xcc};
     const uint8_t outer[] = {0x8b,0x44,0x24,8, 0x3d,1,4,0,0, 0x75,11,
-                             0,0,0,0,0,0, 0x75,3, 0xc2,16,0, 0x90};
+                             0,0,0,0,0,0, 0x75,3, 0xc2,16,0, 0xcc};
     const uint8_t inner[] = {0x8b,0x44,0x24,16, 0x3d,0,0,0,0, 0xc2,16,0};
     memcpy(f->ram + ENTRY, entry, sizeof entry);
     memcpy(f->ram + OUTER, outer, sizeof outer);

@@ -26,7 +26,7 @@ python3 tests/test_pe_cli.py --write-fixture build/return42.exe
 ./build/rift86-run build/return42.exe
 ```
 
-기대 출력은 `42`입니다. 실행기는 PE 헤더와 섹션을 범위가 제한된 게스트 버퍼에 배치합니다. 게스트 주소는 PE에 기록된 기본 이미지 주소에서 시작합니다. 진입점이 실행 가능한 섹션에 있는지 확인한 뒤 `EmuExecute(entry, 0)`을 호출합니다. 해석기는 게스트 메모리의 `MOV EAX, 42`와 `RET`를 실행하고, 실행기는 EAX 값을 출력합니다. 로더는 i386 PE32 콘솔·GUI 실행 파일을 기본 게스트 주소에 매핑합니다. 아래 설명한 파일·창 API를 이름으로 가져올 수 있습니다. OLEAUT32에서는 `SysAllocString`(서수 2), `SysAllocStringLen`(서수 4), `SysFreeString`(서수 6), `VariantCopy`(서수 10)를 지원합니다. 파일 크기와 매핑된 이미지 크기는 각각 64 MiB로 제한됩니다. 이 테스트는 게스트 함수를 직접 호출합니다. 일반적인 Win32 프로세스 초기화는 이후 단계입니다. PE 파일, 어댑터, CPU 테스트는 `make test`로 실행합니다.
+기대 출력은 `42`입니다. 실행기는 PE 헤더와 섹션을 범위가 제한된 게스트 버퍼에 배치합니다. 게스트 주소는 PE에 기록된 기본 이미지 주소에서 시작합니다. 진입점이 실행 가능한 섹션에 있는지 확인한 뒤 `EmuExecute(entry, 0)`을 호출합니다. 해석기는 게스트 메모리의 `MOV EAX, 42`와 `RET`를 실행하고, 실행기는 EAX 값을 출력합니다. 로더는 i386 PE32 콘솔·GUI 실행 파일을 기본 게스트 주소에 매핑합니다. 아래 설명한 파일·창 API를 이름으로 가져올 수 있습니다. OLEAUT32에서는 `SysAllocString`(서수 2), `SysAllocStringLen`(서수 4), `SysFreeString`(서수 6), `SysStringLen`(7), `VariantClear`(9), `VariantCopy`(10)를 지원합니다. 파일 크기와 매핑된 이미지 크기는 각각 64 MiB로 제한됩니다. 이 테스트는 게스트 함수를 직접 호출합니다. 아래의 7-Zip 시험에서는 별도의 `--process` 모드로 명령줄을 전달합니다. PE 파일, 어댑터, CPU 테스트는 `make test`로 실행합니다.
 
 ## Win32 파일 호출 테스트
 
@@ -63,9 +63,35 @@ Windows RT 8.1(6.3.9600)을 설치한 Surface RT에서 커밋 `3e7dba2`를 clang
 
 패키지를 다시 빌드하려면 아래의 ARM 도구로 `make device-window-test`를 실행합니다. 태블릿에서 `build/Rift86-SurfaceRT-window-test.zip`을 압축 해제한 뒤 `run-test.cmd`를 실행하고 최상위 폴더의 `result.txt`를 회수합니다. 실행기의 기대 출력은 `42`, 종료 코드는 `0`입니다. 네이티브 x86 Windows 대조용 패키지는 `make windows-window-reference`로 생성합니다. `build/Rift86-Windows-window-reference.zip`을 압축 해제하고 `run-reference.cmd`를 실행한 뒤 `result.txt`를 회수합니다. 네이티브 게스트는 표준 출력 없이 종료 코드 `42`로 끝나야 합니다.
 
+## 7-Zip 25.01 압축과 해제
+
+**Linux x86-64 검증 결과.** Rift86가 공식 i386용 `7za.exe`의 임포트 144개를 연결하고 진입점 `0x004a6ae4`를 실행했습니다. 정보 조회·압축 생성·목록 조회·무결성 검사·해제가 모두 코드 `0`으로 끝났고, 추출한 상대 경로와 파일 두 개의 SHA-256이 원본과 일치했습니다. Rift86는 독립적으로 만든 기준 아카이브의 목록 조회·검사·해제도 통과했습니다. 네이티브 Linux용 7-Zip 25.01로 게스트가 만든 아카이브를 풀었을 때도 같은 파일 두 개를 확인했습니다.
+
+공식 7-Zip 25.01 Extra 아카이브 최상위의 i386용 `7za.exe`를 그대로 사용합니다. 프로세스 모드에서는 게스트에 명령줄을 전달하고 게스트의 종료 코드를 반환합니다. 예를 들어 `build/rift86-run --trace --process /path/to/7za.exe i`는 7-Zip의 정보 조회 명령을 실행합니다. 표준 오류에는 PE 로드, 게스트 진입, 임포트 함수 호출 기록이 남습니다. [릴리스와 입력 파일 해시](tests/sevenzip_release.json)
+
+```sh
+make test-sevenzip-workflow SEVENZIP_DIR=/path/to/extra
+```
+
+Linux 시험은 7-Zip의 정보 조회(`i`)와 압축 생성(`a`)을 실행한 뒤, 생성한 아카이브의 목록을 조회하고(`l`), 무결성을 검사하고(`t`), 압축을 풉니다(`x`). 추출한 `한글.txt`와 `nested/payload.bin`의 이름과 SHA-256을 확인합니다. 생성 시험의 결과와 관계없이, 공식 Linux용 25.01 도구로 만든 457바이트 기준 아카이브로 목록 조회·검사·해제를 별도로 실행합니다. `build/sevenzip-workflow/trial-*/result.txt`에서 각 명령과 종료 코드, 판정을 확인할 수 있습니다. 같은 디렉터리에 표준 출력과 오류 기록도 보관합니다. [압축 시험](tests/test_sevenzip_workflow.py) · [기준 아카이브 생성 코드](tests/fixtures/make_sevenzip_reference.py)
+
+Surface RT용 패키지를 만들려면 공식 아카이브 최상위의 `7za.exe`와 `License.txt`를 `SEVENZIP_DIR`에 풀고 같은 버전의 소스 아카이브를 받습니다. [7-Zip 공식 릴리스](https://github.com/ip7z/7zip/releases/tag/25.01)
+
+```sh
+make device-sevenzip-test SEVENZIP_DIR=/path/to/extra SEVENZIP_SOURCE=/path/to/7z2501-src.tar.xz ARM_CC=/path/to/armv7-w64-mingw32-clang
+```
+
+태블릿에서 `build/Rift86-SurfaceRT-7zip-workflow.zip`을 풀고 `run-test.cmd`를 실행한 뒤 최상위의 `result.txt`를 회수합니다. 패키지는 대조 프로그램 일곱 개(기대 출력 `42`~`48`)를 확인한 후 실제 앱을 실행합니다. 아래의 최신 실기 결과는 이전 커밋 `e459ec2`의 기동 시험입니다. 새 압축·해제 시험은 아직 실기에서 실행하지 않았습니다.
+
+같은 x86 게스트를 Windows에서 직접 대조하려면 저장소 루트의 PowerShell에서 실행합니다.
+
+```powershell
+./tests/sevenzip_reference.ps1 -SevenZipPath ./7za.exe -ExpectedSha256 26817725650583d99ca3e617a618dd75c0f71bd316b5761780b7361f5f824cad
+```
+
 ## 7-Zip 25.01 기동 시험
 
-시험 게스트는 공식 `7z2501-extra.7z` 최상위의 i386용 `7za.exe`(858,112바이트)입니다. 커밋 `eb100c4`에서 Linux 실행기(런타임 소스는 `3e7dba2`와 동일)에 `./build/rift86-run /path/to/7za.exe`로 파일을 전달했을 때 게스트 진입점에 도달하기 전에 종료 코드 `1`로 끝났습니다. 진단 메시지는 `PE32 load: unsupported nonempty PE data directory`였습니다. 당시 로더가 처음 거부한 항목은 2번 리소스 디렉터리(RVA `0xd8000`, 크기 `0x7d0`)였습니다. 현재 실행기는 실행 파일 경로만 인수로 받습니다. [시험에 사용한 릴리스 파일](tests/sevenzip_release.json)
+시험 게스트는 공식 `7z2501-extra.7z` 최상위의 i386용 `7za.exe`(858,112바이트)입니다. 커밋 `eb100c4`에서 Linux 실행기(런타임 소스는 `3e7dba2`와 동일)에 `./build/rift86-run /path/to/7za.exe`로 파일을 전달했을 때 게스트 진입점에 도달하기 전에 종료 코드 `1`로 끝났습니다. 진단 메시지는 `PE32 load: unsupported nonempty PE data directory`였습니다. 당시 로더가 처음 거부한 항목은 2번 리소스 디렉터리(RVA `0xd8000`, 크기 `0x7d0`)였습니다. 당시 실행기는 실행 파일 경로만 인수로 받았습니다. [시험에 사용한 릴리스 파일](tests/sevenzip_release.json)
 
 Windows RT 8.1(ARM, 빌드 6.3.9600)을 실행하는 Surface RT에서 clang 23.1.3으로 빌드한 `053eb00` 실행기는 표준 출력 없이 코드 `1`로 종료했습니다. 오류 메시지는 위 Linux 결과와 일치했고, 실기 기록은 게스트 진입 전 `BLOCKED`였습니다. Surface RT에서 압축과 해제는 아직 실행하지 못했습니다. [실기 결과 기록 c861fae](https://github.com/che5ya/Rift86/commit/c861fae1891b9ee711d8a5272feb4963097684a8)
 
@@ -94,18 +120,6 @@ Surface RT(Windows RT 8.1 ARM, 빌드 6.3.9600)에서 clang 23.1.3으로 빌드�
 브리지는 `SysFreeString`을 이름 또는 `OLEAUT32.dll!#6`으로 연결합니다. 여섯 번째 대조 프로그램 `sysfree-control.exe`는 먼저 NULL을 전달합니다. 이어 UTF-16 코드 단위 20,000개를 할당한 뒤 해제하고 같은 크기로 다시 할당합니다. 그동안 별도로 유지한 BSTR의 바이트 길이와 내용도 확인합니다. 두 할당의 누적 요청량은 실행기의 64 KiB BSTR 영역보다 큽니다. 커밋 `e459ec2`의 Linux 및 Windows Server 2022 x64(10.0.20348.5870) 실행기는 여섯 대조 프로그램에서 차례로 `42`부터 `47`까지 출력했고 모두 표준 오류 없이 코드 `0`으로 종료했습니다. 두 실행기에서 원본 7-Zip은 게스트 진입 전 표준 출력 없이 코드 `1`로 종료했고, 진단은 `PE32 load: unresolved PE import: OLEAUT32.dll!#7`(`SysStringLen`)이었습니다. Windows에서 i386 대조 프로그램을 직접 실행하면 출력 없이 각각 종료 코드 `42`부터 `47`까지 반환했습니다. 네이티브 7-Zip의 압축과 해제는 모두 코드 `0`으로 끝났고, 복원된 경로와 파일 해시가 원본과 일치했습니다. [SysFreeString 대조 프로그램](tests/test_sysfree_cli.py) · [Windows 대조 결과](https://github.com/che5ya/Rift86/actions/runs/47624284516)
 
 Surface RT(Windows RT 8.1 ARM, 빌드 6.3.9600)에서 clang 23.1.3으로 빌드한 `e459ec2` 실행기는 여섯 대조 프로그램에서 차례로 `42`부터 `47`까지 출력했습니다. 여섯 시험 모두 표준 오류 없이 종료 코드 `0`으로 통과했습니다. 원본 7-Zip 25.01은 게스트 진입 전 `OLEAUT32.dll!#7`(`SysStringLen`)에서 멈췄고, 실행기는 표준 출력 없이 코드 `1`로 종료했습니다. 실기에서 압축과 해제는 미시험입니다.
-
-기동 시험을 재현하려면 아카이브 최상위의 `7za.exe`와 `License.txt`를 `SEVENZIP_DIR`에 풀고 같은 버전의 소스 아카이브를 받습니다. 패키지에는 게스트와 해당 소스 아카이브, 라이선스 고지가 포함됩니다. [7-Zip 공식 릴리스](https://github.com/ip7z/7zip/releases/tag/25.01)
-
-```sh
-make device-sevenzip-test SEVENZIP_DIR=/path/to/extra SEVENZIP_SOURCE=/path/to/7z2501-src.tar.xz ARM_CC=/path/to/armv7-w64-mingw32-clang
-```
-
-Surface RT에서 `build/Rift86-SurfaceRT-7zip-startup.zip`을 풀고 `run-test.cmd`를 실행한 뒤 최상위의 `result.txt`를 회수합니다. 스크립트는 리소스, 재배치, VariantCopy, SysAllocStringLen, SysAllocString, SysFreeString 대조 프로그램이 차례로 `42`부터 `47`까지 출력하는지 확인합니다. 여섯 시험이 모두 통과하면 7-Zip의 기동 진단을 확인합니다. 네이티브 x86 Windows에서 압축과 해제 결과를 대조하려면 Rift86 저장소에서 PowerShell을 열고 같은 게스트의 경로를 지정해 실행합니다.
-
-```powershell
-./tests/sevenzip_reference.ps1 -SevenZipPath ./7za.exe -ExpectedSha256 26817725650583d99ca3e617a618dd75c0f71bd316b5761780b7361f5f824cad
-```
 
 ## 호스트 어댑터 빌드와 테스트
 

@@ -139,30 +139,78 @@ int r86_sys_alloc_string_len(R86BstrBridge *bridge, uint32_t args_va,
     return allocate(bridge, pe_u32(args), pe_u32(args + 4), value);
 }
 
+static R86BstrBlock **find_string(R86BstrBridge *bridge, uint32_t address)
+{
+    const R86PeImage *image = bridge->image;
+    uint32_t heap = image->base + image->image_size;
+    R86BstrBlock **link = &bridge->live;
+    while (*link && heap + (*link)->prefix + 4 < address)
+        link = &(*link)->next;
+    return *link && heap + (*link)->prefix + 4 == address ? link : NULL;
+}
+
+int r86_bstr_length(R86BstrBridge *bridge, uint32_t address, uint32_t *units)
+{
+    *units = 0;
+    if (!address)
+        return 1;
+    R86BstrBlock **link = find_string(bridge, address);
+    if (!link)
+        return 0;
+    const R86BstrBlock *block = *link;
+    uint32_t bytes = block->end - block->prefix - 6;
+    /* BSTR metadata is owned by the allocator. Reject a modified prefix before
+     * it can control how much guest memory a variant copy reads. */
+    if (pe_u32(bridge->image->bytes + (address - bridge->image->base) - 4) != bytes)
+        return 0;
+    *units = bytes / 2;
+    return 1;
+}
+
+int r86_bstr_clone(R86BstrBridge *bridge, uint32_t address, uint32_t *copy)
+{
+    uint32_t units;
+    *copy = 0;
+    if (!r86_bstr_length(bridge, address, &units))
+        return -1;
+    return address ? allocate(bridge, address, units, copy) : 1;
+}
+
+int r86_bstr_release(R86BstrBridge *bridge, uint32_t address)
+{
+    if (!address)
+        return 1;
+    R86BstrBlock **link = find_string(bridge, address);
+    if (!link)
+        return 0;
+    R86BstrBlock *block = *link;
+    *link = block->next;
+    bridge->before_gap = NULL;
+    free(block);
+    return 1;
+}
+
+int r86_sys_string_len(R86BstrBridge *bridge, uint32_t args_va,
+                       uint32_t *argc, uint32_t *value)
+{
+    const uint8_t *args = span(bridge->image, args_va, 4);
+    if (!*argc || !args)
+        return fault(value, args_va);
+    *argc = 1;
+    uint32_t address = pe_u32(args);
+    return r86_bstr_length(bridge, address, value) ? 1 : fault(value, address);
+}
+
 int r86_sys_free_string(R86BstrBridge *bridge, uint32_t args_va,
                         uint32_t *argc, uint32_t *value)
 {
-    const R86PeImage *image = bridge->image;
-    const uint8_t *args = span(image, args_va, 4);
+    const uint8_t *args = span(bridge->image, args_va, 4);
     if (!*argc || !args)
         return fault(value, args_va);
     *argc = 1;
     *value = 0; /* SysFreeString is void; callers ignore EAX. */
     uint32_t address = pe_u32(args);
-    if (!address)
-        return 1;
-
-    uint32_t heap = image->base + image->image_size;
-    R86BstrBlock **link = &bridge->live;
-    while (*link && heap + (*link)->prefix + 4 < address)
-        link = &(*link)->next;
-    R86BstrBlock *block = *link;
-    if (!block || heap + block->prefix + 4 != address)
-        return fault(value, address);
-    *link = block->next;
-    bridge->before_gap = NULL; /* An earlier range may now be available. */
-    free(block);
-    return 1;
+    return r86_bstr_release(bridge, address) ? 1 : fault(value, address);
 }
 
 void r86_bstr_bridge_close(R86BstrBridge *bridge)

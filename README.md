@@ -26,7 +26,7 @@ python3 tests/test_pe_cli.py --write-fixture build/return42.exe
 ./build/rift86-run build/return42.exe
 ```
 
-The expected output is `42`. The runner maps the headers and sections into a bounded guest byte buffer at the image's preferred virtual address. It checks that the entry lies in an executable section, then calls `EmuExecute(entry, 0)`. The interpreter reads `MOV EAX, 42` and `RET` from guest memory. The printed value comes from EAX. The loader accepts i386 PE32 console or GUI executables at their preferred guest base. It resolves the file and window calls described below by name. OLEAUT32 imports include `SysAllocString` (ordinal 2), `SysAllocStringLen` (ordinal 4), `SysFreeString` (ordinal 6) and `VariantCopy` (ordinal 10). File size and mapped image size are each limited to 64 MiB. This test enters a guest function directly. General Win32 process startup is a later milestone. Run `make test` for the PE file, adapter and CPU tests.
+The expected output is `42`. The runner maps the headers and sections into a bounded guest byte buffer at the image's preferred virtual address. It checks that the entry lies in an executable section, then calls `EmuExecute(entry, 0)`. The interpreter reads `MOV EAX, 42` and `RET` from guest memory. The printed value comes from EAX. The loader accepts i386 PE32 console or GUI executables at their preferred guest base. It resolves the file and window calls described below by name. OLEAUT32 imports include `SysAllocString` (ordinal 2), `SysAllocStringLen` (ordinal 4), `SysFreeString` (6), `SysStringLen` (7), `VariantClear` (9) and `VariantCopy` (10). File size and mapped image size are each limited to 64 MiB. This test enters a guest function directly. The 7-Zip workflow below uses the separate `--process` entry path. Run `make test` for the PE file, adapter and CPU tests.
 
 ## Testing Win32 file calls
 
@@ -63,9 +63,35 @@ On Surface RT running Windows RT 8.1 (6.3.9600), the ARM32 runner built from `3e
 
 To repeat the test, use `make device-window-test` with the ARM toolchain below to build `build/Rift86-SurfaceRT-window-test.zip`. On Surface RT, extract the package, run `run-test.cmd` and return the top-level `result.txt`. The expected runner output is `42` with exit code `0`. For native x86 Windows comparison, extract the `build/Rift86-Windows-window-reference.zip` built by `make windows-window-reference`, run `run-reference.cmd` and collect its `result.txt`. The native guest should exit with code `42` and empty standard output.
 
+## 7-Zip 25.01 archive workflow
+
+**Verified on Linux x86-64.** Rift86 loaded all 144 imports of the official i386 `7za.exe` and executed its entry at `0x004a6ae4`. Information, archive creation, listing, integrity testing and extraction all exited with code `0`. The restored paths and both file hashes matched the inputs. Rift86 also listed, tested and extracted the independent reference archive. A native Linux build of 7-Zip 25.01 extracted the guest-created archive and reproduced the same two files.
+
+Use the unmodified i386 `7za.exe` from the root of the official 7-Zip 25.01 Extra archive. Process mode passes the guest a command line and returns its exit code. For example, `build/rift86-run --trace --process /path/to/7za.exe i` runs its information command. The trace records PE loading, guest entry and calls to imported functions on standard error. [Release and input hashes](tests/sevenzip_release.json)
+
+```sh
+make test-sevenzip-workflow SEVENZIP_DIR=/path/to/extra
+```
+
+The Linux test runs 7-Zip's information (`i`) and create (`a`) commands, then lists (`l`), tests (`t`) and extracts (`x`) the resulting archive. It checks the names and SHA-256 hashes of `한글.txt` and `nested/payload.bin`. A separate test always attempts to list, test and extract a 457-byte archive made with the official 25.01 Linux tool. Look in `build/sevenzip-workflow/trial-*/result.txt` for each command, exit code and outcome. The same directory contains the captured output and diagnostics. [Workflow test](tests/test_sevenzip_workflow.py) · [Reference archive generator](tests/fixtures/make_sevenzip_reference.py)
+
+For Surface RT, extract the release's root `7za.exe` and `License.txt` to `SEVENZIP_DIR` and obtain the matching official source archive. [Official 7-Zip release](https://github.com/ip7z/7zip/releases/tag/25.01)
+
+```sh
+make device-sevenzip-test SEVENZIP_DIR=/path/to/extra SEVENZIP_SOURCE=/path/to/7z2501-src.tar.xz ARM_CC=/path/to/armv7-w64-mingw32-clang
+```
+
+Extract `build/Rift86-SurfaceRT-7zip-workflow.zip` on the tablet, run `run-test.cmd` and collect the top-level `result.txt`. The package checks seven controls (expected values `42` through `48`) before running the application. The latest hardware result below is from the earlier startup test at `e459ec2`. The new workflow awaits a device run.
+
+To run the same x86 guest directly on Windows, use PowerShell from the repository root.
+
+```powershell
+./tests/sevenzip_reference.ps1 -SevenZipPath ./7za.exe -ExpectedSha256 26817725650583d99ca3e617a618dd75c0f71bd316b5761780b7361f5f824cad
+```
+
 ## 7-Zip 25.01 startup test
 
-The test guest is the root-level i386 `7za.exe` in the official `7z2501-extra.7z` archive (858,112 bytes). On Linux at `eb100c4` (runtime unchanged since `3e7dba2`), `./build/rift86-run /path/to/7za.exe` exited with code `1` before the guest entry point. The diagnostic was `PE32 load: unsupported nonempty PE data directory`. The first directory unsupported by that runner was #2, resources, at RVA `0xd8000` with size `0x7d0`. The runner accepts only the executable path. [Pinned release files](tests/sevenzip_release.json)
+The test guest is the root-level i386 `7za.exe` in the official `7z2501-extra.7z` archive (858,112 bytes). On Linux at `eb100c4` (runtime unchanged since `3e7dba2`), `./build/rift86-run /path/to/7za.exe` exited with code `1` before the guest entry point. The diagnostic was `PE32 load: unsupported nonempty PE data directory`. The first directory unsupported by that runner was #2, resources, at RVA `0xd8000` with size `0x7d0`. That runner accepted only the executable path. [Pinned release files](tests/sevenzip_release.json)
 
 On Surface RT running Windows RT 8.1 (ARM, build 6.3.9600), the `053eb00` runner built with clang 23.1.3 exited with code `1` and empty standard output. Its error matched the Linux diagnostic above. The device report recorded `BLOCKED` before guest entry. Archive creation and extraction remain untested on Surface RT. [Device report recorded at c861fae](https://github.com/che5ya/Rift86/commit/c861fae1891b9ee711d8a5272feb4963097684a8)
 
@@ -94,18 +120,6 @@ On Surface RT (Windows RT 8.1, ARM, build 6.3.9600), the `09469f5` runner built 
 The bridge accepts `SysFreeString` by name or as `OLEAUT32.dll!#6`. The sixth control, `sysfree-control.exe`, passes NULL, then releases a 20,000-code-unit allocation and makes another of the same size. It checks that a second, still-live BSTR retains its byte length and contents throughout. The two large requests together exceed the runner’s 64 KiB BSTR allocation area. At `e459ec2`, the Linux and Windows Server 2022 x64 (10.0.20348.5870) runners printed `42` through `47` for the six controls. Each exited with code `0` and empty standard error. On both runners the unchanged 7-Zip exited with code `1` and empty standard output before guest entry. Its diagnostic was `PE32 load: unresolved PE import: OLEAUT32.dll!#7` (`SysStringLen`). Run directly on Windows, the i386 controls exited with codes `42` through `47` and no output. Native 7-Zip returned `0` for archive creation and extraction, and the restored paths and file hashes matched the inputs. [SysFreeString control](tests/test_sysfree_cli.py) · [Windows comparison](https://github.com/che5ya/Rift86/actions/runs/47624284516)
 
 On Surface RT (Windows RT 8.1, ARM, build 6.3.9600), the `e459ec2` runner built with clang 23.1.3 printed `42` through `47` for the six controls. Each exited with code `0` and empty standard error. The original 7-Zip 25.01 stopped before guest entry at `OLEAUT32.dll!#7` (`SysStringLen`), with exit code `1` and empty standard output. Archive creation and extraction remain untested on the device.
-
-To reproduce the startup test, extract the archive's root `7za.exe` and `License.txt` into `SEVENZIP_DIR` and download the matching source archive. The package includes the guest, its source archive and its notice. [Official 7-Zip release](https://github.com/ip7z/7zip/releases/tag/25.01)
-
-```sh
-make device-sevenzip-test SEVENZIP_DIR=/path/to/extra SEVENZIP_SOURCE=/path/to/7z2501-src.tar.xz ARM_CC=/path/to/armv7-w64-mingw32-clang
-```
-
-On Surface RT, extract `build/Rift86-SurfaceRT-7zip-startup.zip`, run `run-test.cmd` and collect the top-level `result.txt`. The script expects `42` through `47` from the resource, relocation, VariantCopy, SysAllocStringLen, SysAllocString and SysFreeString controls in that order. If all six pass, it checks the 7-Zip startup diagnostic. To compare archive creation and extraction on native x86 Windows, run the following in PowerShell from the Rift86 repository and supply the path to the same guest.
-
-```powershell
-./tests/sevenzip_reference.ps1 -SevenZipPath ./7za.exe -ExpectedSha256 26817725650583d99ca3e617a618dd75c0f71bd316b5761780b7361f5f824cad
-```
 
 ## Building and testing the host adapter
 

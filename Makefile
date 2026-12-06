@@ -5,33 +5,53 @@ NATIVE_CC ?= $(CC)
 ARM_CC ?= armv7-w64-mingw32-clang
 PYTHON ?= python3
 
-engine := src/rift86.c src/rift86_decode.c
+engine := src/rift86.c src/rift86_decode.c src/rift86_data.c src/rift86_alu.c
 test_headers := src/rift86.h src/rift86_internal.h tests/add_fixture.h
 
 adapter_headers := src/win86_adapter.h src/x86emul.h src/rift86.h src/rift86_internal.h
 adapter_library := build/libx86_emu.so
-pe_sources := src/pe32.c src/pe_imports.c src/pe_reloc.c
-pe_headers := src/pe32.h src/pe_bytes.h src/pe_imports.h src/pe_reloc.h \
+pe_sources := src/import_catalog.c src/pe32.c src/pe_imports.c src/pe_reloc.c
+pe_headers := src/import_catalog.h src/pe32.h src/pe_bytes.h src/pe_imports.h src/pe_reloc.h \
               src/file_imports.h src/window_imports.h src/oleaut_imports.h
-runner_sources := src/run_pe.c $(pe_sources) src/file_bridge.c src/file_host.c \
+process_sources := src/process.c src/process_args.c src/process_user.c src/crt_bridge.c \
+                   src/crt_memory.c src/crt_stdio.c src/platform_bridge.c src/platform_system.c \
+                   src/platform_file.c src/platform_host.c src/platform_path.c src/platform_disk.c src/platform_mutate.c \
+                   src/process_lookup.c src/process_codepage.c src/process_system.c src/process_time.c src/process_console.c src/process_kernel.c \
+                   src/process_find.c src/process_find_host.c src/process_token.c
+runner_sources := src/runner_cli.c src/run_pe.c $(process_sources) $(pe_sources) src/file_bridge.c src/file_host.c \
                   src/window_bridge.c src/window_host.c src/variant_bridge.c src/bstr_bridge.c
-runner_headers := $(pe_headers) src/file_bridge.h src/file_host.h src/window_bridge.h \
+process_headers := src/process.h src/process_user.h src/crt_bridge.h src/crt_internal.h src/platform_bridge.h \
+                   src/platform_internal.h src/platform_disk_internal.h src/process_system.h src/process_token.h src/process_kernel.h src/process_console.h src/process_find.h src/process_find_host.h \
+                   src/platform_handles.h src/platform_host.h src/platform_path.h src/process_lookup.h src/platform_apis.inc src/runner_cli.h
+runner_headers := $(process_headers) $(pe_headers) src/file_bridge.h src/file_host.h src/window_bridge.h \
                   src/window_host.h src/variant_bridge.h src/bstr_bridge.h $(adapter_headers)
 
 .PHONY: test test-native adapter adapter-arm runner runner-arm device-file-test windows-file-reference
 .PHONY: device-window-test windows-window-reference device-sevenzip-test
 test: build/test_engine build/test_win86_adapter build/test_callbacks build/rift86-run \
-      build/test_pe_mapping build/test_bstr_free
+      build/test_pe_mapping build/test_bstr_free build/test_process_user build/test_crt_bridge build/test_platform_bridge \
+      build/test_process_kernel build/test_process_console build/test_process_find build/test_process_time build/test_process_system build/test_process_token
 	./build/test_engine
 	./build/test_win86_adapter
 	./build/test_callbacks
 	./build/test_bstr_free
+	./build/test_process_user
+	./build/test_crt_bridge
+	./build/test_platform_bridge
+	./build/test_process_kernel
+	./build/test_process_console
+	./build/test_process_find
+	./build/test_process_time
+	./build/test_process_system
+	./build/test_process_token
 	$(PYTHON) tests/test_pe_cli.py build/rift86-run build/test_pe_mapping
 	$(PYTHON) -B tests/test_file_cli.py build/rift86-run
 	$(PYTHON) -B tests/test_window_cli.py build/rift86-run
 	$(PYTHON) -B tests/test_variant_cli.py build/rift86-run
 	$(PYTHON) -B tests/test_bstr_cli.py build/rift86-run
 	$(PYTHON) -B tests/test_sysfree_cli.py build/rift86-run
+	$(PYTHON) -B tests/test_automation_cli.py build/rift86-run
+	$(PYTHON) -B tests/test_process_lookup_cli.py build/rift86-run
 
 adapter: $(adapter_library)
 
@@ -48,6 +68,27 @@ build/test_pe_mapping: tests/test_pe_mapping.c $(pe_sources) $(pe_headers) | bui
 build/test_bstr_free: tests/test_bstr_free.c src/bstr_bridge.c src/bstr_bridge.h src/pe32.h src/pe_bytes.h | build
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -Isrc tests/test_bstr_free.c \
 	  src/bstr_bridge.c $(LDFLAGS) -o $@
+
+build/test_process_console: tests/test_process_console.c src/process_console.c src/process.c $(process_headers) $(adapter_library) | build
+	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -Isrc $(filter %.c,$^) \
+	  -Lbuild -lx86_emu -Wl,-rpath,'$$ORIGIN' $(LDFLAGS) -o $@
+
+build/test_process_kernel: tests/test_process_kernel.c src/process_kernel.c
+build/test_process_find: src/process_find.c src/process_find_host.c
+build/test_process_system build/test_process_time build/test_process_find build/test_process_kernel build/test_platform_bridge: build/%: tests/%.c $(filter src/platform%.c,$(process_sources)) src/process_system.c src/process_time.c src/file_bridge.c \
+                            src/file_host.c src/process.c src/process_args.c src/import_catalog.c $(process_headers) | build
+	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -Isrc $(filter %.c,$^) $(LDFLAGS) -o $@
+
+build/test_process_token: tests/test_process_token.c src/process_token.c src/process.c src/import_catalog.c $(process_headers) | build
+	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -Isrc $(filter %.c,$^) $(LDFLAGS) -o $@
+
+build/test_process_user: tests/test_process_user.c src/process.c src/process_user.c src/process.h src/process_user.h | build
+	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -Isrc $(filter %.c,$^) $(LDFLAGS) -o $@
+
+build/test_crt_bridge: tests/test_crt_bridge.c src/process.c src/process_args.c src/crt_bridge.c \
+                       src/crt_memory.c src/crt_stdio.c src/process.h src/crt_bridge.h $(adapter_library) | build
+	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -Isrc $(filter %.c,$^) \
+	  -Lbuild -lx86_emu -Wl,-rpath,'$$ORIGIN' $(LDFLAGS) -o $@
 
 # PE32/ARMNT for Windows 8.1. LLVM-MinGW must be on PATH (or set ARM_CC).
 adapter-arm: build/x86_emu.dll build/libx86_emu.dll.a
@@ -72,7 +113,7 @@ device-sevenzip-test: runner-arm
 
 build/rift86-run.exe: $(runner_sources) $(runner_headers) build/libx86_emu.dll.a | build
 	$(ARM_CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -Isrc $(runner_sources) \
-	  -Lbuild -lx86_emu -luser32 -Wl,--subsystem,console:6.03 -o $@
+	  -Lbuild -lx86_emu -luser32 -municode -Wl,--subsystem,console:6.03 -o $@
 
 build/x86_emu.dll build/libx86_emu.dll.a &: src/win86_adapter.c $(engine) $(adapter_headers) | build
 	$(ARM_CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -DRIFT86_BUILD_DLL \
@@ -101,3 +142,7 @@ build/native_i386: tests/native_i386.S tests/native_compare.c $(engine) $(test_h
 
 build:
 	mkdir -p $@
+
+.PHONY: test-sevenzip-workflow
+test-sevenzip-workflow: runner
+	$(PYTHON) -B tests/test_sevenzip_workflow.py --runner build/rift86-run --guest "$(SEVENZIP_DIR)/7za.exe"

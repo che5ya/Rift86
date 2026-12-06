@@ -17,16 +17,33 @@ typedef struct {
 } GuestMemory;
 
 typedef enum {
-    INVALID, MOV_STACK, ADD_STACK, MOV_IMMEDIATE, NEAR_RET, PUSH_EAX,
-    PUSH_IMMEDIATE, LOAD_ABSOLUTE, LOAD_INDIRECT, STORE_ABSOLUTE, IMPORT_CALL,
-    CMP_IMMEDIATE, SHORT_BRANCH
+    INVALID, NOP, MOV, MOVZX, MOVSX, LEA, PUSH, POP, PUSHF, POPF, LEAVE,
+    ADD, OR, ADC, SBB, AND, SUB, XOR, CMP, TEST, INC, DEC, NEGATE, COMPLEMENT,
+    SHIFT_LEFT, SHIFT_RIGHT, SHIFT_ARITH, IMUL, XCHG, SETCC, CMOV,
+    BT, BTS, BTR, BTC, SHLD, SHRD, CPUID, STRING,
+    ROL, ROR, RCL, RCR, BSF, BSR, BSWAP, SIGN_ACC, SIGN_PAIR,
+    WIDE_MUL, WIDE_IMUL, WIDE_DIV, WIDE_IDIV,
+    CALL_DIRECT, CALL_INDIRECT, JMP_DIRECT, JMP_INDIRECT, CONDITIONAL, NEAR_RET
 } Operation;
+
+typedef enum { NO_OPERAND, REGISTER, MEMORY, IMMEDIATE } OperandKind;
+enum { NO_REG = 8 };
+typedef struct {
+    OperandKind kind;
+    uint8_t reg, index, scale, width;
+    uint32_t value;
+    bool fs;
+} Operand;
 
 typedef struct {
     uint32_t address;
-    uint8_t bytes[6]; /* FF 15 disp32 is the longest supported encoding. */
-    uint8_t length;
+    uint8_t bytes[15], length, condition;
+    bool fs;
+    uint8_t repeat;
     R86Status status;
+    Operand dst, src;
+    uint32_t extra; /* Third immediate in three-operand IMUL. */
+    bool third;
 } Instruction;
 
 typedef struct {
@@ -36,7 +53,9 @@ typedef struct {
     void *context;
     bool protect_code;
     bool callee_cleanup;
-    uint32_t *remaining_steps;
+    uint32_t *remaining_steps, *seh_chain;
+    bool *exiting;
+    uint32_t *exit_code;
 } R86Binding;
 
 static inline bool contains(GuestMemory memory, uint32_t address, size_t width)
@@ -48,8 +67,37 @@ static inline bool contains(GuestMemory memory, uint32_t address, size_t width)
 }
 
 R86_LOCAL Operation r86_decode(GuestMemory code, Instruction *instruction);
-R86_LOCAL void r86_add_eax(R86Cpu *cpu, uint32_t operand);
-R86_LOCAL void r86_compare_eax(R86Cpu *cpu, uint32_t operand);
+typedef struct {
+    GuestMemory ram, code;
+    uint8_t *writable;
+    uint32_t frame_start, caller_esp;
+    R86Binding binding;
+} Machine;
+
+R86_LOCAL uint32_t r86_address(const R86Context *cpu, Operand op);
+R86_LOCAL bool r86_read(const Machine *m, const R86Context *cpu, Operand op,
+                        uint32_t *value, uint32_t *fault);
+R86_LOCAL bool r86_write(const Machine *m, R86Context *cpu, Operand op,
+                         uint32_t value, uint32_t *fault);
+R86_LOCAL bool r86_data_step(const Machine *m, R86Context *cpu, const Instruction *ins,
+                             Operation op, uint32_t *fault);
+R86_LOCAL bool r86_string_step(const Machine *m, R86Context *cpu, const Instruction *ins, uint32_t *fault);
+R86_LOCAL uint32_t r86_double_shift(Operation op, uint32_t dst, uint32_t src, uint32_t count, uint32_t *flags);
+R86_LOCAL R86Status r86_wide(R86Context *cpu, Operation op, unsigned width, uint32_t operand);
+R86_LOCAL uint32_t r86_rotate(Operation op, uint32_t x, uint32_t count, unsigned width, uint32_t *flags);
+R86_LOCAL uint32_t r86_alu(Operation op, uint32_t left, uint32_t right, unsigned width,
+                           uint32_t *flags);
+R86_LOCAL bool r86_condition(uint32_t flags, uint8_t condition);
+
+static inline Operand r86_mem(uint32_t address, unsigned width)
+{
+    return (Operand){MEMORY, NO_REG, NO_REG, 0, (uint8_t)width, address, false};
+}
+static inline uint32_t r86_sign_extend(uint32_t v, unsigned width)
+{
+    uint32_t sign = UINT32_C(1) << (width * 8 - 1);
+    return (v ^ sign) - sign;
+}
 
 /* memory.code_size is the exclusive end RVA of the instruction window. */
 R86_LOCAL R86Result r86_call_mapped_from(R86Cpu *cpu, R86Memory memory,

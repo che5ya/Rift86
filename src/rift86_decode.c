@@ -1,126 +1,264 @@
+/* Original IA-32 decoder. Intel SDM Vol. 2, Ch. 2: opcode, ModR/M and SIB. */
 #include "rift86_internal.h"
 
-static bool fetch_byte(GuestMemory memory, Instruction *instruction)
-{
-    uint32_t start = instruction->address;
-    uint8_t index = instruction->length;
-    if (index > UINT32_MAX - start || !contains(memory, start + index, 1))
-        return false;
+typedef struct {
+    GuestMemory code;
+    Instruction *ins;
+    uint8_t width, sub;
+    bool failed;
+} Decoder;
 
-    instruction->bytes[index] = memory.bytes[start + index - memory.base];
-    instruction->length++;
-    return true;
-}
-
-static bool match_byte(GuestMemory memory, Instruction *instruction, uint8_t expected)
+static uint32_t take(Decoder *d, unsigned n)
 {
-    if (!fetch_byte(memory, instruction))
-        return false;
-    if (instruction->bytes[instruction->length - 1] == expected)
-        return true;
-    instruction->status = R86_UNSUPPORTED;
-    return false;
-}
-
-static Operation finish(GuestMemory code, Instruction *instruction,
-                        uint8_t length, Operation operation)
-{
-    while (instruction->length < length) {
-        if (!fetch_byte(code, instruction))
-            return INVALID;
+    uint32_t value = 0;
+    Instruction *ins = d->ins;
+    for (unsigned i = 0; i < n; ++i) {
+        unsigned at = ins->length;
+        if (at >= sizeof ins->bytes || at > UINT32_MAX - ins->address ||
+            !contains(d->code, ins->address + at, 1)) {
+            d->failed = true;
+            break;
+        }
+        uint8_t b = d->code.bytes[ins->address + at - d->code.base];
+        ins->bytes[ins->length++] = b;
+        value |= (uint32_t)b << (8 * i);
     }
-    return operation;
+    return value;
 }
 
-/* Intel SDM Vol. 2, Ch. 2, ModR/M and SIB tables. The MOV forms 00 and
- * 40 use [EAX] and [EAX + signed disp8]. For MOV and ADD, 44 24 uses ESP. */
-static Operation decode_memory_operand(GuestMemory code, Instruction *ins)
+static Operand reg(unsigned id, unsigned width)
 {
-    if (!fetch_byte(code, ins))
-        return INVALID;
-    bool mov = ins->bytes[0] == 0x8b;
-    uint8_t modrm = ins->bytes[1];
-    if (mov && modrm == 0x00)
-        return LOAD_INDIRECT;
-    if (mov && modrm == 0x40)
-        return finish(code, ins, 3, LOAD_INDIRECT);
-    if (modrm != 0x44) {
-        ins->status = R86_UNSUPPORTED;
-        return INVALID;
+    return (Operand){.kind=REGISTER, .reg=(uint8_t)id, .width=(uint8_t)width};
+}
+
+static Operand imm(uint32_t value)
+{
+    return (Operand){.kind=IMMEDIATE, .value=value};
+}
+
+static Operand modrm(Decoder *d, uint8_t width)
+{
+    uint32_t b = take(d, 1), mode = b >> 6, base = b & 7;
+    d->sub = (b >> 3) & 7;
+    if (mode == 3)
+        return reg(base, width);
+    Operand rm = r86_mem(0, width);
+    rm.fs = d->ins->fs;
+    if (base == 4) {
+        uint32_t sib = take(d, 1), index = (sib >> 3) & 7;
+        rm.scale = (uint8_t)(sib >> 6);
+        if (index != 4) rm.index = (uint8_t)index;
+        base = sib & 7;
     }
-    if (!match_byte(code, ins, 0x24))
-        return INVALID;
-    return finish(code, ins, 4, mov ? MOV_STACK : ADD_STACK);
+    if (base == 5 && mode == 0)
+        rm.value = take(d, 4);
+    else
+        rm.reg = (uint8_t)base;
+    if (mode == 1) rm.value = r86_sign_extend(take(d, 1), 1);
+    if (mode == 2) rm.value = take(d, 4);
+    return rm;
 }
 
-Operation r86_decode(GuestMemory code, Instruction *instruction)
+static Operation pair(Decoder *d, Operation op, unsigned width, bool reverse)
 {
-    if (!fetch_byte(code, instruction))
-        return INVALID;
-    switch (instruction->bytes[0]) {
-    case 0xc3: return NEAR_RET;
-    case 0xc2: return finish(code, instruction, 3, NEAR_RET);
-    case 0x3d: return finish(code, instruction, 5, CMP_IMMEDIATE);
-    case 0x74:
-    case 0x75:
-    case 0xeb: return finish(code, instruction, 2, SHORT_BRANCH);
-    case 0x50: return PUSH_EAX;
-    case 0x68: return finish(code, instruction, 5, PUSH_IMMEDIATE);
-    case 0xb8: return finish(code, instruction, 5, MOV_IMMEDIATE);
-    case 0xa1: return finish(code, instruction, 5, LOAD_ABSOLUTE);
-    case 0xa3: return finish(code, instruction, 5, STORE_ABSOLUTE);
-    case 0xff:
-        if (!match_byte(code, instruction, 0x15))
-            return INVALID;
-        return finish(code, instruction, 6, IMPORT_CALL);
-    case 0x8b:
-    case 0x03:
-        return decode_memory_operand(code, instruction);
-    default:
-        instruction->status = R86_UNSUPPORTED;
-        return INVALID;
+    Operand rm = modrm(d, (uint8_t)width), r = reg(d->sub, width);
+    d->ins->dst = reverse ? r : rm;
+    d->ins->src = reverse ? rm : r;
+    return op;
+}
+
+static const Operation arithmetic[] = {ADD, OR, ADC, SBB, AND, SUB, XOR, CMP};
+
+static Operation binary(Decoder *d, uint8_t b)
+{
+    unsigned width = (b & 1) ? d->width : 1;
+    Operation op = arithmetic[b >> 3];
+    if ((b & 7) < 4)
+        return pair(d, op, width, (b & 2) != 0);
+    d->ins->dst = reg(0, width);
+    d->ins->src = imm(take(d, width));
+    return op;
+}
+
+static Operation extended(Decoder *d)
+{
+    uint8_t b = (uint8_t)take(d, 1);
+    Instruction *ins = d->ins;
+    ins->condition = b & 15;
+    if ((b & 0xf0) == 0x80 && d->width == 4) {
+        ins->src = imm(take(d, 4));
+        return CONDITIONAL;
+    }
+    if ((b & 0xf0) == 0x90) {
+        ins->dst = modrm(d, 1);
+        return SETCC;
+    }
+    if ((b & 0xf0) == 0x40) return pair(d, CMOV, d->width, true);
+    if (b == 0x1f) {
+        (void)modrm(d, d->width);
+        return d->sub == 0 ? NOP : INVALID;
+    }
+    if (b == 0xa2) return CPUID;
+    if (b == 0xbc || b == 0xbd) return pair(d, b == 0xbc ? BSF : BSR, d->width, true);
+    if (b >= 0xc8 && b <= 0xcf && d->width == 4) {
+        ins->dst = ins->src = reg(b & 7, 4);
+        return BSWAP;
+    }
+    if (b == 0xba && d->width == 4) {
+        ins->dst = modrm(d, 4);
+        if (d->sub < 4) return INVALID;
+        ins->src = imm(take(d, 1));
+        static const Operation bits[] = {BT, BTS, BTR, BTC};
+        return bits[d->sub - 4];
+    }
+    if ((b == 0xa4 || b == 0xa5 || b == 0xac || b == 0xad) && d->width == 4) {
+        Operation shift = (b & 8) ? SHRD : SHLD;
+        pair(d, shift, 4, false);
+        ins->third = !(b & 1);
+        if (ins->third) ins->extra = take(d, 1);
+        return shift;
+    }
+    if (b == 0xaf) return pair(d, IMUL, d->width, true);
+    if (b == 0xb6 || b == 0xb7 || b == 0xbe || b == 0xbf) {
+        ins->src = modrm(d, (b & 1) ? 2 : 1);
+        ins->dst = reg(d->sub, d->width);
+        return (b & 8) ? MOVSX : MOVZX;
+    }
+    return INVALID;
+}
+
+static Operation group(Decoder *d, uint8_t b)
+{
+    Instruction *ins = d->ins;
+    uint8_t width = (b & 1) ? d->width : 1;
+    ins->dst = modrm(d, width);
+    uint8_t sub = d->sub;
+    if (b == 0x80 || b == 0x81 || b == 0x83) {
+        ins->src = imm(b == 0x83 ? r86_sign_extend(take(d, 1), 1) : take(d, width));
+        return arithmetic[sub];
+    }
+    if (b == 0xfe || b == 0xff) {
+        if (sub < 2) { ins->src = imm(1); return sub ? DEC : INC; }
+        if (width != 4) return INVALID;
+        ins->src = ins->dst;
+        if (sub == 2) return CALL_INDIRECT;
+        if (sub == 4) return JMP_INDIRECT;
+        return sub == 6 ? PUSH : INVALID;
+    }
+    if (b == 0xf6 || b == 0xf7) {
+        if (sub == 0) { ins->src = imm(take(d, width)); return TEST; }
+        if (sub == 2) return COMPLEMENT;
+        if (sub == 3) return NEGATE;
+        if (sub < 4) return INVALID;
+        ins->src = ins->dst;
+        static const Operation wide[] = {WIDE_MUL, WIDE_IMUL, WIDE_DIV, WIDE_IDIV};
+        return wide[sub-4];
+    }
+    if (b == 0xc6 || b == 0xc7) {
+        if (sub) return INVALID;
+        ins->src = imm(take(d, width));
+        return MOV;
+    }
+    if ((b & 0xfe) == 0xc0) ins->src = imm(take(d, 1));
+    else if (b & 2) ins->src = reg(R86_ECX, 1);
+    else ins->src = imm(1);
+    if (sub < 4) {
+        static const Operation rotate[] = {ROL, ROR, RCL, RCR};
+        return rotate[sub];
+    }
+    return sub == 4 ? SHIFT_LEFT : sub == 5 ? SHIFT_RIGHT : sub == 7 ? SHIFT_ARITH : INVALID;
+}
+
+static Operation simple(Decoder *d, uint8_t b)
+{
+    Instruction *ins = d->ins;
+    unsigned w = d->width;
+    if (b < 0x40 && (b & 7) < 6) return binary(d, b);
+    if (b >= 0x40 && b < 0x50) {
+        ins->dst = reg(b & 7, w); ins->src = imm(1);
+        return b < 0x48 ? INC : DEC;
+    }
+    if (b >= 0x50 && b < 0x60 && w == 4) {
+        ins->src = ins->dst = reg(b & 7, w);
+        return b < 0x58 ? PUSH : POP;
+    }
+    if (b >= 0x70 && b <= 0x7f) {
+        ins->src = imm(r86_sign_extend(take(d, 1), 1)); ins->condition = b & 15;
+        return CONDITIONAL;
+    }
+    if (b >= 0x90 && b <= 0x97) {
+        ins->dst = reg(0, w); ins->src = reg(b & 7, w);
+        return b == 0x90 ? NOP : XCHG;
+    }
+    if (b >= 0xb0 && b <= 0xbf) {
+        if (b < 0xb8) w = 1;
+        ins->dst = reg(b & 7, w); ins->src = imm(take(d, w));
+        return MOV;
+    }
+    if ((b >= 0xa4 && b <= 0xa7) || (b >= 0xaa && b <= 0xaf)) {
+        ins->condition = b;
+        ins->dst.width = (uint8_t)((b & 1) ? w : 1);
+        return STRING;
+    }
+    if (b >= 0xa0 && b <= 0xa3) {
+        if (!(b & 1)) w = 1;
+        Operand rm = r86_mem(take(d, 4), w), r = reg(0, w);
+        rm.fs = ins->fs; ins->dst = (b & 2) ? rm : r; ins->src = (b & 2) ? r : rm;
+        return MOV;
+    }
+    switch (b) {
+    case 0x0f: return extended(d);
+    case 0x98: case 0x99:
+        ins->dst = reg(b == 0x98 ? R86_EAX : R86_EDX, w);
+        ins->src = reg(R86_EAX, b == 0x98 ? w / 2 : w);
+        return b == 0x98 ? SIGN_ACC : SIGN_PAIR;
+    case 0x84: case 0x85: return pair(d, TEST, (b & 1) ? w : 1, false);
+    case 0x86: case 0x87: return pair(d, XCHG, (b & 1) ? w : 1, false);
+    case 0x88: case 0x89: case 0x8a: case 0x8b:
+        return pair(d, MOV, (b & 1) ? w : 1, (b & 2) != 0);
+    case 0x8d:
+        pair(d, LEA, w, true);
+        return ins->src.kind == MEMORY ? LEA : INVALID;
+    case 0xa8: case 0xa9:
+        w = (b & 1) ? w : 1; ins->dst = reg(0, w); ins->src = imm(take(d,w));
+        return TEST;
+    case 0x69: case 0x6b:
+        pair(d, IMUL, w, true);
+        ins->third = true; ins->extra = b == 0x69 ? take(d,w) : r86_sign_extend(take(d,1),1);
+        return IMUL;
+    case 0x80: case 0x81: case 0x83: case 0xc0: case 0xc1: case 0xc6: case 0xc7:
+    case 0xd0: case 0xd1: case 0xd2: case 0xd3: case 0xf6: case 0xf7: case 0xfe: case 0xff:
+        return group(d, b);
+    case 0x68: case 0x6a:
+        ins->src = imm(b == 0x68 ? take(d,w) : r86_sign_extend(take(d,1),1));
+        return w == 4 ? PUSH : INVALID;
+    case 0xc2: case 0xc3:
+        ins->src = imm(b == 0xc2 ? take(d,2) : 0);
+        return w == 4 ? NEAR_RET : INVALID;
+    case 0xc9: return w == 4 ? LEAVE : INVALID;
+    case 0x9c: return w == 4 ? PUSHF : INVALID;
+    case 0x9d: return w == 4 ? POPF : INVALID;
+    case 0xe8: case 0xe9: case 0xeb:
+        if (w != 4) return INVALID;
+        ins->src = imm(b == 0xeb ? r86_sign_extend(take(d,1),1) : take(d,4));
+        return b == 0xe8 ? CALL_DIRECT : JMP_DIRECT;
+    default: return INVALID;
     }
 }
 
-enum {
-    CF = 1u << 0, PF = 1u << 2, AF = 1u << 4,
-    ZF = 1u << 6, SF = 1u << 7, OF = 1u << 11
-};
-
-/* Intel SDM Vol. 2: ADD and CMP (subtraction without storing the result).
- * Both update AF, PF, ZF and SF from their result in the same way. */
-static uint32_t arithmetic_flags(R86Cpu *cpu, uint32_t operand, uint32_t result)
+Operation r86_decode(GuestMemory code, Instruction *ins)
 {
-    uint32_t flags = cpu->eflags & ~(uint32_t)(CF | PF | AF | ZF | SF | OF);
-    uint8_t parity = (uint8_t)result;
-    parity ^= parity >> 4;
-    parity ^= parity >> 2;
-    parity ^= parity >> 1;
-
-    if (!(parity & 1)) flags |= PF;
-    if ((result ^ cpu->eax ^ operand) & 0x10u) flags |= AF;
-    if (result == 0) flags |= ZF;
-    if (result >> 31) flags |= SF;
-    return flags;
-}
-
-void r86_add_eax(R86Cpu *cpu, uint32_t operand)
-{
-    uint32_t left = cpu->eax;
-    uint32_t sum = left + operand;
-    uint32_t flags = arithmetic_flags(cpu, operand, sum);
-    if (sum < left) flags |= CF;
-    if ((~(left ^ operand) & (left ^ sum)) >> 31) flags |= OF;
-    cpu->eax = sum;
-    cpu->eflags = flags;
-}
-
-void r86_compare_eax(R86Cpu *cpu, uint32_t operand)
-{
-    uint32_t left = cpu->eax;
-    uint32_t difference = left - operand;
-    uint32_t flags = arithmetic_flags(cpu, operand, difference);
-    if (left < operand) flags |= CF;
-    if (((left ^ operand) & (left ^ difference)) >> 31) flags |= OF;
-    cpu->eflags = flags;
+    Decoder d = {.code=code, .ins=ins, .width=4};
+    uint8_t b = (uint8_t)take(&d, 1);
+    while (!d.failed && (b == 0x64 || b == 0x66 || b == 0xf2 || b == 0xf3)) {
+        if (b == 0x64) ins->fs = true;
+        else if (b == 0x66) d.width = 2;
+        else ins->repeat = b;
+        b = (uint8_t)take(&d, 1);
+    }
+    Operation op = d.failed ? INVALID : simple(&d, b);
+    if (d.failed) return INVALID;
+    if (ins->repeat && op != STRING && !(ins->repeat == 0xf3 && op == NEAR_RET)) op = INVALID;
+    if (op == INVALID) ins->status = R86_UNSUPPORTED;
+    return op;
 }
