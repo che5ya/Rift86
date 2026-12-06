@@ -1,0 +1,1 @@
+tests/licenses/*.txt -text -diff

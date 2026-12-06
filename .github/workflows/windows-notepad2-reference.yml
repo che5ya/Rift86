@@ -1,0 +1,100 @@
+name: Windows Notepad2 editing reference
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/windows-notepad2-reference.yml'
+      - 'src/**'
+      - 'tests/build_windows_x64.cmd'
+      - 'tests/notepad2_driver.c'
+      - 'tests/notepad2_release.json'
+      - 'tests/licenses/**'
+      - 'tests/notepad2_test.cmd'
+      - 'tests/package_notepad2_test.py'
+
+permissions:
+  contents: read
+
+jobs:
+  editing:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download the original i386 Notepad2 distribution
+        shell: pwsh
+        run: |
+          $release = Get-Content -Raw -LiteralPath tests/notepad2_release.json | ConvertFrom-Json
+          $stem = Join-Path $env:RUNNER_TEMP ('notepad2-' + [guid]::NewGuid())
+          try {
+            $archive = $stem + '.zip'
+            Invoke-WebRequest -Uri $release.archive_url -OutFile $archive -TimeoutSec 20 -ErrorAction Stop
+          } catch {
+            Write-Host "Publisher download unavailable: $($_.Exception.Message)"
+            $archive = $null
+          }
+          if ($archive) {
+            $digest = (Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash
+            if ($digest -ne $release.archive_sha256) { throw "Publisher archive SHA-256 mismatch: $digest" }
+            "NOTEPAD2_PACKAGE_ARG=--upstream" >> $env:GITHUB_ENV
+            "NOTEPAD2_PACKAGE_PATH=$archive" >> $env:GITHUB_ENV
+            Write-Host "Verified publisher archive $digest"
+          } else {
+            $binary = $stem + '.exe'
+            Invoke-WebRequest -Uri $release.guest_url -OutFile $binary -TimeoutSec 30 -ErrorAction Stop
+            $digest = (Get-FileHash -Algorithm SHA256 -LiteralPath $binary).Hash
+            if ($digest -ne $release.guest_sha256) { throw "Redistributed executable SHA-256 mismatch: $digest" }
+            "NOTEPAD2_PACKAGE_ARG=--upstream-exe" >> $env:GITHUB_ENV
+            "NOTEPAD2_PACKAGE_PATH=$binary" >> $env:GITHUB_ENV
+            Write-Host "Verified Notepad2 i386 redistributor copy $digest ($($release.guest_url))"
+          }
+
+      - name: Build Rift86 and the Windows x64 GUI test driver
+        shell: cmd
+        run: call tests\build_windows_x64.cmd notepad2
+
+      - name: Compare native x86 and Rift86 editing on Windows
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          $korean = (-join [char[]](0xd55c,0xae00)) + '.txt'
+          $failures = @()
+          foreach ($route in 'Native','Rift86') {
+            $kit = Join-Path $env:RUNNER_TEMP ('notepad2-' + $route + '-' + [guid]::NewGuid())
+            python -B tests/package_notepad2_test.py $env:NOTEPAD2_PACKAGE_ARG $env:NOTEPAD2_PACKAGE_PATH --windows-dir $kit
+            if ($LASTEXITCODE -ne 0) { throw "Could not stage $route kit." }
+            $cmd = Join-Path $kit 'run-test.cmd'
+            if ($route -eq 'Native') { & $cmd --native-reference } else { & $cmd }
+            $rc = $LASTEXITCODE
+            $report = Join-Path $kit 'result.txt'
+            $lines = @(if (Test-Path -LiteralPath $report) { Get-Content -LiteralPath $report } else { 'No result.txt was produced.' })
+            Write-Output "::group::$route Notepad2 full report (exit $rc)"
+            $lines
+            Write-Output '::endgroup::'
+            $key = @($lines | Where-Object { $_ -cmatch '^\[(open|edit|save|reopen)\]|^Notepad2 |^stage=(load|entry)|^PE32 load:|^Guest execution:|FAILED|BLOCKED|^Setup failed|^Driver exit:|^Verification failed' })
+            $summary = ($key -join "`n").Replace('%','%25').Replace("`r",'%0D').Replace("`n",'%0A')
+            $valid = $rc -eq 0 -and $lines -ccontains 'Notepad2 workflow: PASS'
+            foreach ($stage in 'open','edit','save','reopen') {
+              if ($lines -cnotcontains "[$stage] PASS") { $valid = $false }
+            }
+            if ($valid) {
+              $run = @($lines | Where-Object { $_ -cmatch '^Test directory: notepad2-[0-9]+-[0-9]+$' })
+              if ($run.Count -ne 1) { $valid = $false } else {
+                $trial = $run[0].Substring('Test directory: '.Length)
+                $saved = Join-Path (Join-Path $kit $trial) $korean
+                $want = (Get-FileHash -LiteralPath (Join-Path $kit 'fixtures/expected.txt') -Algorithm SHA256).Hash
+                $hash = if (Test-Path -LiteralPath $saved -PathType Leaf) { (Get-FileHash -LiteralPath $saved -Algorithm SHA256).Hash }
+                if ($hash -ne $want) { $valid = $false; $summary += "%0ASaved SHA-256 '$hash', expected '$want'" }
+                else { $summary += "%0ASaved SHA-256 $hash" }
+              }
+            }
+            $label = if ($valid) { 'notice' } else { 'error' }
+            Write-Output "::${label} title=Notepad2 $route (driver exit $rc)::$summary"
+            if (!$valid) { $failures += $route }
+          }
+          if ($failures.Count) { throw "Notepad2 open/edit/save/reopen did not pass for $($failures -join ', ')." }

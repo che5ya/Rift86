@@ -5,7 +5,7 @@ call "%VSROOT%\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64 || exit /b 1
 set "CC=%ProgramFiles%\LLVM\bin\clang-cl.exe"
 if not exist "%~dp0..\build\" mkdir "%~dp0..\build" || exit /b 1
 pushd "%~dp0..\build" || exit /b 1
-call :compile
+call :compile %1
 set "rc=%ERRORLEVEL%"
 popd
 exit /b %rc%
@@ -13,6 +13,9 @@ exit /b %rc%
 :compile
 "%CC%" --target=x86_64-pc-windows-msvc /nologo /std:c11 /O2 /MT /LD /DRIFT86_BUILD_DLL ..\src\win86_adapter.c ..\src\rift86.c ..\src\rift86_decode.c ..\src\rift86_data.c ..\src\rift86_alu.c /link /OUT:x86_emu.dll /IMPLIB:x86_emu.lib || exit /b 1
 "%CC%" --target=x86_64-pc-windows-msvc /nologo /std:c11 /O2 /MT ..\src\run_pe.c ..\src\runner_cli.c ..\src\import_catalog.c ..\src\process.c ..\src\process_args.c ..\src\process_user.c ..\src\crt_bridge.c ..\src\crt_memory.c ..\src\crt_stdio.c ..\src\platform_bridge.c ..\src\platform_system.c ..\src\platform_file.c ..\src\platform_host.c ..\src\platform_disk.c ..\src\platform_mutate.c ..\src\process_system.c ..\src\process_token.c ..\src\platform_path.c ..\src\process_lookup.c ..\src\process_codepage.c ..\src\process_console.c ..\src\process_time.c ..\src\process_kernel.c ..\src\process_find.c ..\src\process_find_host.c ..\src\pe32.c ..\src\pe_imports.c ..\src\pe_reloc.c ..\src\file_bridge.c ..\src\file_host.c ..\src\window_bridge.c ..\src\window_host.c ..\src\variant_bridge.c ..\src\bstr_bridge.c x86_emu.lib user32.lib /link /OUT:rift86-run.exe || exit /b 1
+if /i "%~1"=="notepad2" (
+  "%CC%" --target=x86_64-pc-windows-msvc /nologo /std:c11 /O2 /MT ..\tests\notepad2_driver.c user32.lib /link /OUT:notepad2-driver.exe || exit /b 1
+)
 for %%f in (rift86-run.exe x86_emu.dll) do (
   dumpbin /headers %%f | findstr /c:"machine (x64)" || exit /b 1
   dumpbin /dependents %%f || exit /b 1

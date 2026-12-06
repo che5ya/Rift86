@@ -1,0 +1,21 @@
+{
+  "version": "4.2.25",
+  "file_version": "4.2.25.0",
+  "homepage": "https://www.flos-freeware.ch/notepad2.html",
+  "archive_url": "https://www.flos-freeware.ch/zip/notepad2_4.2.25_x86.zip",
+  "archive_sha256": "c87a20d6953fd3c33475dd7391e7e0dd7dde1faca6b86c7478bd009ae65eace5",
+  "archive_checksum_reference": "https://github.com/ScoopInstaller/Extras/blob/6079b8fce570ae0c137e444cd17e0029d86eee2e/bucket/notepad2.json",
+  "guest_member": "Notepad2.exe",
+  "license_member": "License.txt",
+  "publisher_source_url": "https://www.flos-freeware.ch/zip/notepad2_4.2.25_src.zip",
+  "source_url": "https://codeload.github.com/ziembla/notepad2-replacement-edition/zip/a47240e756fc541c5857eaa1dc7ec686be41ff84",
+  "source_sha256": "7fe5cc05ccc7eaed466bb1c2c26c7fef937e3a367d98d2624e86f981e4de935b",
+  "scintilla_license_url": "https://raw.githubusercontent.com/mirror/scintilla/b5ecd93950fb563ff942663dade8f25cada1b9d0/License.txt",
+  "scintilla_license_sha256": "94a798c912d49fae7986f8cac34e4f461cb154672621fb3d6cc32ae6b1ee3762",
+  "guest_url": "https://raw.githubusercontent.com/TortoiseGit/TortoiseGit/5fdab17996b4b0e1cafae2e48bdba480c0e4f203/ext/tools/Notepad2.exe",
+  "guest_sha256": "9ac61841c5a9716c04d632f9d107a17e94af751573a50b9d2c1d5ce26e32b477",
+  "guest_size": 709632,
+  "guest_provenance": "https://github.com/TortoiseGit/TortoiseGit/commit/5fdab17996b4b0e1cafae2e48bdba480c0e4f203",
+  "notepad2_license_url": "https://raw.githubusercontent.com/ziembla/notepad2-replacement-edition/a47240e756fc541c5857eaa1dc7ec686be41ff84/License.txt",
+  "notepad2_license_sha256": "cb1aafebc12c48b1e697cd34e99063e04f4095bdd0948a7e029b5aed0d019ac0"
+}
