@@ -104,15 +104,19 @@ jobs:
           $batch = (Get-Content -LiteralPath tests/sevenzip_test.cmd -Raw).Replace("`r`n", "`n").Replace("`n", "`r`n")
           $cmd = Join-Path $trial 'run-test.cmd'
           [IO.File]::WriteAllText($cmd, $batch, [Text.Encoding]::ASCII)
+          function Write-StageSummary($title, $lines) {
+            $selected = $lines | Where-Object { $_ -cmatch '^stage=(load|entry)|^Rift86 |^Native |^Guest execution:|^PE32 load:|^Setup failed|^FAIL|^Unexpected|^\[[\w-]+\] (PASS|BLOCKED|SKIPPED|exit=)' }
+            $escaped = ($selected -join "`n").Replace('%','%25').Replace("`r",'%0D').Replace("`n",'%0A')
+            Write-Output "::notice title=${title}::${escaped}"
+          }
           & $cmd --native-reference
           $nativeExit = $LASTEXITCODE
           $native = Get-Content -LiteralPath (Join-Path $trial 'native-result.txt')
           $native
-          if ($nativeExit -ne 0 -or $native -cnotcontains 'Native archive workflow: PASS' -or
+          Write-StageSummary "Native batch stages (exit $nativeExit)" $native
+          $nativeFailed = ($nativeExit -ne 0 -or $native -cnotcontains 'Native archive workflow: PASS' -or
               $native -cnotcontains 'Native created archive chain: PASS' -or
-              $native -cnotcontains 'Native reference archive readback: PASS') {
-            throw 'The same batch did not validate the complete native archive workflow.'
-          }
+              $native -cnotcontains 'Native reference archive readback: PASS')
 
           & $cmd
           $rc = $LASTEXITCODE
@@ -152,6 +156,7 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw 'Native extraction of the Rift86-created archive differs from the corpus.' }
             Write-Output '::notice title=Rift86-created archive::Native 7-Zip extracted the expected paths and bytes.'
           }
+          if ($nativeFailed) { throw 'Native Windows batch verification failed. See the native stage report.' }
           if ($rc -ne 0 -or $lines -cnotcontains 'Rift86 archive workflow: PASS' -or
               $lines -cnotcontains 'Rift86 created archive chain: PASS' -or
               $lines -cnotcontains 'Rift86 reference archive readback: PASS') {
