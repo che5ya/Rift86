@@ -66,6 +66,7 @@ jobs:
           }
 
       - name: Build Rift86 and the Windows x64 GUI test driver
+        id: build
         shell: cmd
         run: call tests\build_windows_x64.cmd notepad2
 
@@ -73,11 +74,21 @@ jobs:
         shell: cmd
         run: build\test-window-input.exe
 
-      - name: Verify guest window and GDI ownership on Windows
-        shell: cmd
-        run: build\test-window-instances.exe
+      - name: Verify guest window, common controls and GDI ownership on Windows
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          $report = @(& .\build\test-window-instances.exe 2>&1)
+          $rc = $LASTEXITCODE
+          $report
+          if ($rc -ne 0) {
+            $summary = ($report -join "`n").Replace('%','%25').Replace("`r",'%0D').Replace("`n",'%0A')
+            Write-Output "::error title=Window and common controls (exit $rc)::$summary"
+            exit 1
+          }
 
       - name: Compare native x86 and Rift86 editing on Windows
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: pwsh
         run: |
           $PSNativeCommandUseErrorActionPreference = $false
