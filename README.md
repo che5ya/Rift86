@@ -81,13 +81,15 @@ On Surface RT (Windows RT 8.1, ARM, build 6.3.9600), the `cd0e082` runner built 
 
 The bridge now resolves `OLEAUT32.dll!#10` (`VariantCopy`) and the same function by name. It copies a 16-byte x86 VARIANT when the source and initialized destination each have type `VT_EMPTY` or `VT_I4`. At `c5bb2dd` the Linux and Windows Server 2022 x64 (10.0.20348.5870) runners printed `42`, `43` and `44` for the three controls. Each exited with code `0` and empty standard error. Run directly on the same Windows host, the i386 controls exited with codes `42`, `43` and `44` and no output. The unchanged 7-Zip then stopped before entry with `PE32 load: unresolved PE import: OLEAUT32.dll!#4` (`SysAllocStringLen`), exit code `1` and empty standard output. [VariantCopy control](tests/test_variant_cli.py) · [Windows comparison](https://github.com/che5ya/Rift86/actions/runs/47611267721)
 
+On Surface RT (Windows RT 8.1, ARM, build 6.3.9600), the `c5bb2dd` runner built with clang 23.1.3 printed `42`, `43` and `44` for the resource, relocation and VariantCopy controls. All three runs exited with code `0` and empty standard error. The VariantCopy control checked that the destination held the source's 32-bit integer and that the source retained its type and value. The same 7-Zip exited with code `1` and empty standard output at `OLEAUT32.dll!#4` (`SysAllocStringLen`) before guest entry. Archive creation and extraction remain untested on Surface RT.
+
 To reproduce the startup test, extract the archive's root `7za.exe` and `License.txt` into `SEVENZIP_DIR` and download the matching source archive. The package includes the guest, its source archive and its notice. [Official 7-Zip release](https://github.com/ip7z/7zip/releases/tag/25.01)
 
 ```sh
 make device-sevenzip-test SEVENZIP_DIR=/path/to/extra SEVENZIP_SOURCE=/path/to/7z2501-src.tar.xz ARM_CC=/path/to/armv7-w64-mingw32-clang
 ```
 
-On Surface RT, extract `build/Rift86-SurfaceRT-7zip-startup.zip`, run `run-test.cmd` and collect the top-level `result.txt`. The script expects `42`, `43` and `44` from the resource, relocation and VariantCopy controls respectively. If all three pass, it checks the 7-Zip startup diagnostic. This Surface RT retest is pending. To compare archive creation and extraction on native x86 Windows, run the following in PowerShell from the Rift86 repository and supply the path to the same guest.
+On Surface RT, extract `build/Rift86-SurfaceRT-7zip-startup.zip`, run `run-test.cmd` and collect the top-level `result.txt`. The script expects `42`, `43` and `44` from the resource, relocation and VariantCopy controls respectively. If all three pass, it checks the 7-Zip startup diagnostic. To compare archive creation and extraction on native x86 Windows, run the following in PowerShell from the Rift86 repository and supply the path to the same guest.
 
 ```powershell
 ./tests/sevenzip_reference.ps1 -SevenZipPath ./7za.exe -ExpectedSha256 26817725650583d99ca3e617a618dd75c0f71bd316b5761780b7361f5f824cad
