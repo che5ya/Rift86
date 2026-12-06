@@ -8,6 +8,7 @@
 typedef struct {
     const R86PeImage *image;
     R86Process *process; /* Present for process startup and GUI creation callbacks. */
+    struct R86GdiBridge *gdi;
     R86IconBridge *icons; /* System and guest resource handles owned by the process. */
     struct R86WindowObjects *objects;
     uint32_t next_atom, next_hwnd;

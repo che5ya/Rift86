@@ -59,13 +59,20 @@ static int create_messages(R86Window *w, const uint32_t *a)
            r86_window_host_live(&w->host);
 }
 
-static int create(R86WindowBridge *b, const uint32_t *a, uint32_t *value)
+static int create(R86WindowBridge *b, const uint32_t *a, R86ControlKind kind, uint32_t *value)
 {
     if (a[10] != b->image->base || !b->next_hwnd) return 1;
-    R86WindowClass *wc;
-    if (r86_window_class(b, a[1], &wc, value) < 0) return -1;
-    if (!wc) return 1;
-    uint16_t title[1024];
+    R86WindowClass *wc = NULL;
+    if (!kind && r86_window_class(b, a[1], &wc, value) < 0) return -1;
+    if (!kind && !wc && b->process && a[1] > UINT16_MAX) {
+        uint16_t name[R86_CLASS_NAME_UNITS + 1];
+        int read = r86_window_text(b, a[1], name, sizeof name / sizeof name[0], value);
+        if (read != 1) return read < 0 ? -1 : 1;
+        kind = r86_window_control_kind(name);
+    }
+    if (!wc && !kind) return 1;
+    if (kind && (a[11] || !(a[3] & WS_CHILD_GUEST))) return 1;
+    uint16_t title[1024] = {0};
     if (a[2]) {
         int read = r86_window_text(b, a[2], title, sizeof title/sizeof *title, value);
         if (read < 1) return read < 0 ? -1 : 1;
@@ -75,7 +82,7 @@ static int create(R86WindowBridge *b, const uint32_t *a, uint32_t *value)
     if (a[9] && !(a[3] & WS_CHILD_GUEST)) return 1; /* Native guest menus require their own handle mapping. */
     R86Window *w = unused(b);
     if (!w) return 1;
-    *w = (R86Window){.bridge=b, .wc=wc, .wndproc=wc->wndproc, .hwnd=b->next_hwnd++,
+    *w = (R86Window){.bridge=b, .wc=wc, .wndproc=wc ? wc->wndproc : 0, .hwnd=b->next_hwnd++,
                      .parent=a[8], .id=a[9], .style=a[3], .ex_style=a[0]};
 #ifndef _WIN32
     w->x = (int32_t)a[4];
@@ -83,11 +90,15 @@ static int create(R86WindowBridge *b, const uint32_t *a, uint32_t *value)
     w->width = (int32_t)a[6];
     w->height = (int32_t)a[7];
     w->visible = (a[3] & UINT32_C(0x10000000)) != 0;
+    if (kind) memcpy(w->control_title, title, sizeof title);
 #endif
     R86WindowPlacement place = {.ex_style=a[0], .style=a[3], .x=a[4], .y=a[5],
         .width=a[6], .height=a[7], .title=a[2] ? title : NULL,
-        .parent=parent ? &parent->host : NULL, .child_id=a[9]};
-    if (!r86_window_host_create(&w->host, &wc->host, &place, callback, w)) return 1;
+        .parent=parent ? &parent->host : NULL, .child_id=a[9], .control=kind};
+    R86WindowHostClass *host_class = wc ? &wc->host : &b->objects->control_class;
+    if (kind) r86_window_host_control_class(host_class);
+    if (!r86_window_host_create(&w->host, host_class, &place, kind ? NULL : callback, w)) return 1;
+    if (kind) { *value = w->hwnd; return 1; }
     if (create_messages(w, a)) {
         w->host.input_ready = r86_win86_callback_ready;
         w->host.accept_input = b->process != NULL;
@@ -101,7 +112,7 @@ static int create(R86WindowBridge *b, const uint32_t *a, uint32_t *value)
  * underlying host owns its own message data and native destruction. */
 static int destroy(R86Window *w)
 {
-    if (!w->bridge->process) return r86_window_host_destroy(&w->host);
+    if (!w->bridge->process || w->host.control) return r86_window_host_destroy(&w->host);
     if (w->destroying) return 0;
     w->destroying = 1;
     w->host.accept_input = 0;
@@ -117,7 +128,7 @@ static int destroy(R86Window *w)
 static int window_long(R86Window *w, const uint32_t *a, int set, uint32_t *value)
 {
     uint32_t index = a[1];
-    if (index < w->wc->extra && w->wc->extra-index >= 4) {
+    if (w->wc && index < w->wc->extra && w->wc->extra-index >= 4) {
         *value = pe_u32(w->extra+index);
         if (set) r86_put_u32(w->extra+index, a[2]);
         return 1;
@@ -125,7 +136,7 @@ static int window_long(R86Window *w, const uint32_t *a, int set, uint32_t *value
     switch ((int32_t)index) {
     case -21: *value = w->userdata; if (set) w->userdata = a[2]; return 1;
     case -4: *value = w->wndproc; break;
-    case -6: *value = w->wc->instance; break;
+    case -6: *value = w->bridge->image->base; break;
     case -8: *value = w->parent; break;
     case -12: *value = w->id; break;
     case -16: *value = w->style; break;
@@ -138,11 +149,18 @@ static int window_long(R86Window *w, const uint32_t *a, int set, uint32_t *value
 int r86_window_instance(R86WindowBridge *b, const char *name, const uint32_t *a, uint32_t *value)
 {
     if (!strcmp(name, "CreateWindowExW")) {
-        int handled = create(b, a, value);
+        int handled = create(b, a, R86_CONTROL_NONE, value);
         if (b->callback_error.status == R86_RETURNED) return handled;
+    } else if (!strcmp(name, "CreateStatusWindowW")) {
+        uint32_t frame[12] = {0,0,a[1],a[0] | WS_CHILD_GUEST,0,0,0,0,a[2],a[3],b->image->base,0};
+        return b->process ? create(b, frame, R86_CONTROL_STATUS, value) : 0;
     } else {
         R86Window *w = r86_window_lookup(b, a[0]);
         if (!w) return 1;
+        if (!strcmp(name, "DragAcceptFiles")) return 1; /* File-drop delivery needs its own HDROP bridge. */
+        if (!strcmp(name, "GetDlgItem") || !strcmp(name, "SetDlgItemTextW") ||
+            !strcmp(name, "SetDlgItemInt") || !strcmp(name, "GetDlgItemTextW"))
+            return r86_window_dialog_item(w, name, a, value);
         if (!strcmp(name, "GetDlgCtrlID")) { *value = w->id; return 1; }
         if (!strcmp(name, "GetParent")) {
             if (w->style & (WS_CHILD_GUEST | UINT32_C(0x80000000))) *value = w->parent;
@@ -166,6 +184,8 @@ int r86_window_instance(R86WindowBridge *b, const char *name, const uint32_t *a,
         }
         if (!strcmp(name, "DestroyWindow")) {
             *value = destroy(w) != 0;
+        } else if (w->host.control) {
+            return r86_window_control_message(w, a, value);
         } else if (a[1] >= 0x8000 && a[1] <= 0xbfff)
             *value = r86_window_host_send(&w->host, a[1], a[2], a[3]);
         else if (b->process)

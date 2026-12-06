@@ -4,6 +4,9 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
+#ifdef _WIN32
+#include <commctrl.h>
+#endif
 
 enum { BASE = 0x400000, FRAME = 0, CODE = 0x80, WC = 0x100, EX = 0x140,
        NAME = 0x220, OTHER = 0x250, TITLE = 0x280, GUEST_PROC = BASE + CODE };
@@ -98,6 +101,85 @@ static uint32_t draw(const char *dll, const char *name, const uint32_t *args, un
     return value;
 }
 
+static uint32_t create_control(const char *name, unsigned id)
+{
+    text_at(0x360, name);
+    return invoke("CreateWindowExW", (uint32_t[]){
+        0, BASE+0x360, 0, 0x40000000, 0, 0, 100, 24, parent, id, BASE, 0
+    }, 12);
+}
+
+static uint32_t send_control(uint32_t hwnd, uint32_t msg, uint32_t wp, uint32_t lp)
+{
+    return invoke("SendMessageW", (uint32_t[]){hwnd,msg,wp,lp}, 4);
+}
+
+static void test_status_bar(void)
+{
+    text_at(0x320, "Ready");
+    uint32_t status = invoke("CreateStatusWindowW", (uint32_t[]){0x40000000,BASE+0x320,parent,84}, 4);
+    assert(status && status != parent);
+    assert(invoke("GetParent", &status, 1) == parent);
+    assert(invoke("GetDlgCtrlID", &status, 1) == 84);
+    assert(!invoke("CreateStatusWindowW", (uint32_t[]){0x40000000,0,0,84}, 4));
+    r86_put_u32(ram + 0x580, 45);
+    r86_put_u32(ram + 0x584, UINT32_MAX);
+    assert(send_control(status, 0x404, 2, BASE+0x580));
+    assert(send_control(status, 0x40b, 1, BASE+0x320));
+    uint32_t words = 4, bad = 0;
+    const uint32_t msg[] = {status,0x404,2,BASE+sizeof ram-4};
+    for (unsigned i = 0; i < 4; ++i) r86_put_u32(ram+4*i, msg[i]);
+    assert(r86_window_named_dispatch(&bridge, "SendMessageW", BASE, &words, &bad) == -1);
+    assert(bad == msg[3] && words == 4);
+    assert(invoke("DestroyWindow", &status, 1));
+    assert(!invoke("IsWindow", &status, 1));
+}
+
+static void test_toolbar(void)
+{
+    uint32_t toolbar = create_control("ToolbarWindow32", 85);
+    uint32_t rebar = create_control("ReBarWindow32", 86);
+    assert(toolbar && rebar);
+    send_control(toolbar, 0x41e, 20, 0);
+    uint32_t list = draw("COMCTL32.dll", "ImageList_Create", (uint32_t[]){16,16,0x21,0,0}, 5);
+    assert(list && !send_control(toolbar, 0x430, 0, list));
+    assert(send_control(toolbar, 0x431, 0, 0) == list);
+    assert(!draw("COMCTL32.dll", "ImageList_Destroy", &list, 1));
+
+    const unsigned button = 0x580;
+    const uint32_t record[] = {UINT32_MAX,40004,4,0,UINT32_MAX};
+    for (unsigned i = 0; i < 5; ++i) r86_put_u32(ram + button + i * 4, record[i]);
+    assert(send_control(toolbar, 0x444, 1, BASE+button));
+    assert(send_control(toolbar, 0x418, 0, 0) == 1);
+    assert(send_control(toolbar, 0x417, 0, BASE+0x5c0));
+    assert(pe_u32(ram+0x5c4) == 40004);
+    assert(send_control(toolbar, 0x41d, 0, BASE+0x5e0));
+
+    r86_put_u32(ram+0x5e0, 12);
+    r86_put_u32(ram+0x5e4, 0);
+    r86_put_u32(ram+0x5e8, 0);
+    assert(send_control(rebar, 0x404, 0, BASE+0x5e0));
+    const uint32_t band[14] = {56,0x31,2,0,0,0,0,toolbar,20,24,0};
+    for (unsigned i = 0; i < 14; ++i) r86_put_u32(ram + 0x600 + i*4, band[i]);
+    assert(send_control(rebar, 0x40a, UINT32_MAX, BASE+0x600));
+
+    assert(send_control(toolbar, 0x430, 0, 0) == list);
+    assert(draw("COMCTL32.dll", "ImageList_Destroy", &list, 1));
+    assert(invoke("DestroyWindow", &toolbar, 1));
+    assert(invoke("DestroyWindow", &rebar, 1));
+}
+
+static void test_dialog_item(void)
+{
+    uint32_t item = create_control("Static", 87);
+    assert(item && invoke("GetDlgItem", (uint32_t[]){parent,87}, 2) == item);
+    assert(invoke("SetDlgItemInt", (uint32_t[]){parent,87,(uint32_t)-42,1}, 4));
+    assert(invoke("GetDlgItemTextW", (uint32_t[]){parent,87,BASE+0x520,4}, 4) == 3);
+    assert(pe_u16(ram+0x520) == '-' && pe_u16(ram+0x524) == '2' && !pe_u16(ram+0x526));
+    assert(!invoke("GetDlgItem", (uint32_t[]){parent,UINT32_MAX}, 2));
+    assert(invoke("DestroyWindow", &item, 1));
+}
+
 static void test_font(void)
 {
     const char *dll = "gdi32.dll";
@@ -168,8 +250,16 @@ int main(void)
 {
     r86_window_bridge_init(&bridge, &image);
     bridge.process = &process;
+    bridge.gdi = &gdi;
+#ifdef _WIN32
+    INITCOMMONCONTROLSEX groups = {sizeof groups, ICC_WIN95_CLASSES | ICC_COOL_CLASSES | ICC_BAR_CLASSES};
+    assert(InitCommonControlsEx(&groups));
+#endif
     install_classes();
     test_font();
+    test_status_bar();
+    test_toolbar();
+    test_dialog_item();
     test_bitmap();
     r86_gdi_close(&gdi);
     assert(invoke("GetDlgCtrlID", &child, 1) == 123);
@@ -201,6 +291,6 @@ int main(void)
     assert(invoke("UnregisterClassW", (uint32_t[]){BASE+NAME,BASE}, 2));
     r86_window_bridge_close(&bridge);
     r86_process_close(&process);
-    puts("PASS: guest windows, font and DC ownership, and embedded DIB pixel copies");
+    puts("PASS: guest windows, common controls, font and DC ownership, and embedded DIB pixel copies");
     return 0;
 }

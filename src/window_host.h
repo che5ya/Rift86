@@ -14,6 +14,11 @@ typedef struct {
     unsigned input_class; /* Recognized scalar message contract, or zero. */
 } R86WindowHostClass;
 
+typedef enum {
+    R86_CONTROL_NONE, R86_CONTROL_STATUS, R86_CONTROL_TOOLBAR, R86_CONTROL_REBAR,
+    R86_CONTROL_LISTVIEW, R86_CONTROL_STATIC
+} R86ControlKind;
+
 typedef struct R86WindowHost R86WindowHost;
 struct R86WindowHost {
     R86WindowCallback callback;
@@ -21,6 +26,7 @@ struct R86WindowHost {
     R86WindowHostClass *cls;
     R86WindowHost *parent, *first_child, *next_sibling;
     R86WindowHost *next_attached; /* Host-owned TLS list on Windows. */
+    R86ControlKind control;
     int child, accept_input;
     int (*input_ready)(void); /* Active guest import frame on the owning thread. */
 };
@@ -30,6 +36,7 @@ typedef struct {
     const uint16_t *title; /* Host-owned, terminated UTF-16, or NULL. */
     R86WindowHost *parent;
     uint32_t child_id;
+    R86ControlKind control;
 } R86WindowPlacement;
 
 /* icon/small_icon/cursor are translated native resources owned by the resource bridge.
@@ -41,6 +48,7 @@ typedef struct {
 
 int r86_window_host_register(R86WindowHostClass *cls, const uint16_t *name, uint32_t style,
                              const R86WindowDecor *decor);
+void r86_window_host_control_class(R86WindowHostClass *cls);
 int r86_window_host_unregister(R86WindowHostClass *cls);
 int r86_window_host_create(R86WindowHost *host, R86WindowHostClass *cls,
                            const R86WindowPlacement *placement, R86WindowCallback callback, void *context);

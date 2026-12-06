@@ -95,7 +95,7 @@ make device-sevenzip-test SEVENZIP_DIR=/path/to/extra SEVENZIP_SOURCE=/path/to/7
 
 ## Notepad2 4.2.25 한글 편집 시험
 
-**Linux 호스트**에서 Rift86은 고정된 i386 Notepad2 4.2.25의 가져오기 504개를 연결하고 창 클래스 네 개를 등록한 뒤 Scintilla의 창 생성 콜백을 실행합니다. 선택 기능인 OLE 드롭 등록에 실패 HRESULT를 반환한 후 글꼴 측정, 창 영역 및 스크롤 상태 처리, 도구 모음 비트맵을 이미지 목록으로 변환하는 단계까지 진행했습니다. 현재 Linux 실행은 문서 열기 전 `COMCTL32!CreateStatusWindowW`에서 멈춥니다. [게스트 실행 파일과 저작권 고지](PROVENANCE.md#notepad2-4225-test-guest)
+**Linux 호스트**에서 Rift86은 고정된 i386 Notepad2 4.2.25의 가져오기 504개를 연결하고 창 클래스 네 개를 등록한 뒤 Scintilla의 창 생성 콜백을 실행합니다. 선택 기능인 OLE 드롭 등록에 실패 HRESULT를 반환한 후 글꼴 측정, 창 영역 및 스크롤 상태 처리, 도구 모음 비트맵을 이미지 목록으로 변환하는 단계까지 진행했습니다. `6c47e95`에서 Surface RT(Windows RT 8.1 ARM32, 빌드 6.3.9600)는 창 대조 시험을 통과했고 Windows x64 Rift86과 같은 `COMCTL32!CreateStatusWindowW` 호출까지 도달했습니다. 갱신된 Linux 실행기는 공용 컨트롤을 생성한 뒤 문서를 열기 전 MSVCP60의 `std::_Lockit` 생성자까지 진행했습니다. [게스트 실행 파일과 저작권 고지](PROVENANCE.md#notepad2-4225-test-guest)
 
 `67074d1`에서 1세대 Surface RT(Windows RT 8.1, ARM32, 빌드 6.3.9600)는 중첩 창 시험을 통과했고 Notepad2 시작 중 `OLE32!RegisterDragDrop`까지 도달했습니다. Windows x64용 Rift86도 같은 호출까지 도달했습니다. Windows Server 2022의 WOW64에서 네이티브 x86 기준 시험은 열기·편집·저장·재열기를 모두 통과했습니다. 종료 코드는 0이었고 저장 파일의 SHA-256은 `1a03408e4c9086c5cfeb69d1ed3e0587f9aa4d1e2c7e47d270e0e75333ebdd11`이었습니다. ARM32 기기 편집은 아직 미검증입니다. [Windows 기준 시험 결과](https://github.com/che5ya/Rift86/actions/runs/47636216184/job/146039883255)
 

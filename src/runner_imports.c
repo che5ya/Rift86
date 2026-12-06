@@ -30,8 +30,13 @@ static int process_import(RunnerImports *imports, const R86ProcessImport *symbol
     if (gui) return gui;
     int drawing = r86_gdi_dispatch(&imports->gdi, symbol, args_va, argc, value);
     if (drawing) return drawing;
-    if (r86_same_dll(symbol->dll, "SHELL32.dll"))
+    if (r86_same_dll(symbol->dll, "COMCTL32.dll") && !strcmp(symbol->name, "CreateStatusWindowW"))
+        return r86_window_named_dispatch(&imports->window, symbol->name, args_va, argc, value);
+    if (r86_same_dll(symbol->dll, "SHELL32.dll")) {
+        if (!strcmp(symbol->name, "DragAcceptFiles"))
+            return r86_window_named_dispatch(&imports->window, symbol->name, args_va, argc, value);
         return r86_folder_dispatch(&imports->platform, symbol->name, args_va, argc, value);
+    }
     if (r86_same_dll(symbol->dll, "SHLWAPI.dll")) {
         int file = r86_shell_file_dispatch(&imports->local, symbol->name, args_va, argc, value);
         if (file) return file;

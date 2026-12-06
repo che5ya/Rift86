@@ -23,12 +23,20 @@ typedef struct {
     int visible;
     uint32_t scroll[2][5];
 #endif
+#ifndef _WIN32
+    uint32_t toolbar[64][5];
+    unsigned buttons, strings, status_parts, rebar_bands;
+    uint16_t control_title[1024];
+    uint32_t extended_style;
+#endif
+    uint32_t control_images[3];
     int destroying;
     uint8_t extra[R86_WINDOW_EXTRA];
 } R86Window;
 
 typedef struct R86WindowObjects {
     R86WindowClass classes[R86_WINDOW_CLASSES];
+    R86WindowHostClass control_class;
     R86Window windows[R86_WINDOWS];
 } R86WindowObjects;
 
@@ -37,6 +45,10 @@ int r86_window_text(R86WindowBridge *b, uint32_t va, uint16_t *out, size_t cap, 
 int r86_window_class(R86WindowBridge *b, uint32_t id, R86WindowClass **wc, uint32_t *value);
 int r86_window_instance(R86WindowBridge *b, const char *name, const uint32_t *a, uint32_t *value);
 R86Window *r86_window_lookup(R86WindowBridge *b, uint32_t id);
+R86ControlKind r86_window_control_kind(const uint16_t *name);
+int r86_window_toolbar(R86Window *w, const uint32_t *a, uint32_t *value);
+int r86_window_dialog_item(R86Window *parent, const char *name, const uint32_t *a, uint32_t *value);
+int r86_window_control_message(R86Window *w, const uint32_t *a, uint32_t *value);
 int r86_window_geometry(R86WindowBridge *b, const char *name, uint32_t args_va,
                         uint32_t *argc, uint32_t *value);
 #endif

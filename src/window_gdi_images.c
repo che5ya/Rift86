@@ -144,6 +144,16 @@ static int object_info(R86GdiBridge *gdi, const uint32_t *a, uint32_t *value)
     return 1;
 }
 
+int r86_gdi_image_handle(const R86GdiBridge *gdi, uint32_t id, uintptr_t *native)
+{
+    *native = 0;
+    if (!id) return 1;
+    const R86GdiObject *object = gdi ? r86_gdi_find(gdi, id) : NULL;
+    if (!object || object->kind != IMAGE_LIST) return 0;
+    *native = object->native;
+    return 1;
+}
+
 static uint32_t create_list(R86GdiBridge *gdi, const uint32_t *a)
 {
     if (!a[0] || !a[1] || a[0] > 4096 || a[1] > 4096 || a[3] > 4096 || a[4] > 4096) return 0;
@@ -177,6 +187,21 @@ static uint32_t add_masked(R86GdiBridge *gdi, R86GdiObject *list, const uint32_t
 #endif
 }
 
+/* Toolbars hold references to lists they do not own. Keep a list live until
+ * every attached toolbar replaces it or its native HWND is destroyed. */
+static int list_attached(R86GdiBridge *gdi, uint32_t id)
+{
+    R86WindowObjects *objects = gdi->window->objects;
+    if (!objects) return 0;
+    for (unsigned i = 0; i < R86_WINDOWS; ++i) {
+        R86Window *w = objects->windows + i;
+        if (!r86_window_host_live(&w->host)) continue;
+        for (unsigned slot = 0; slot < 3; ++slot)
+            if (w->control_images[slot] == id) return 1;
+    }
+    return 0;
+}
+
 int r86_gdi_images(R86GdiBridge *gdi, R86GdiOp op, const uint32_t *a, uint32_t *value)
 {
     *value = 0;
@@ -190,7 +215,7 @@ int r86_gdi_images(R86GdiBridge *gdi, R86GdiOp op, const uint32_t *a, uint32_t *
     R86GdiObject *list = r86_gdi_find(gdi, a[0]);
     if (op == ADD_LIST_MASKED) {
         *value = list && list->kind == IMAGE_LIST ? add_masked(gdi, list, a) : UINT32_MAX;
-    } else if (list && list->kind == IMAGE_LIST) {
+    } else if (list && list->kind == IMAGE_LIST && !list_attached(gdi, list->id)) {
 #ifdef _WIN32
         if (!ImageList_Destroy((HIMAGELIST)list->native)) return 1;
 #endif

@@ -18,6 +18,7 @@ R86GdiObject *r86_gdi_dc(const R86GdiBridge *gdi, uint32_t id)
 {
     R86GdiObject *object = r86_gdi_find(gdi, id);
     if (!object || object->kind > WINDOW_DC) return NULL;
+    if (object->kind == WINDOW_DC && !object->native) return NULL;
     if (object->kind == WINDOW_DC && object->owner &&
         !r86_window_lookup(gdi->window, (uint32_t)object->owner)) return NULL;
     return object;
@@ -33,6 +34,7 @@ R86GdiObject *r86_gdi_track(R86GdiBridge *gdi, R86GdiKind kind, uintptr_t native
                             .native = native, .owner = owner};
 #ifndef _WIN32
     object->background_color = 0xffffff;
+    object->map_mode = 1;
     object->background_mode = 2; /* OPAQUE */
 #endif
     gdi->objects = object;
@@ -227,6 +229,7 @@ static uint32_t drawing_mode(R86GdiBridge *gdi, R86GdiOp op, const uint32_t *a)
     case TEXT_ALIGN: return SetTextAlign((HDC)dc->native, a[1]);
     case TEXT_COLOR: return SetTextColor((HDC)dc->native, a[1]);
     case BACKGROUND_COLOR: return SetBkColor((HDC)dc->native, a[1]);
+    case MAP_MODE: return (uint32_t)SetMapMode((HDC)dc->native, (int)a[1]);
     default: return (uint32_t)SetBkMode((HDC)dc->native, (int)a[1]);
     }
 #else
@@ -235,6 +238,10 @@ static uint32_t drawing_mode(R86GdiBridge *gdi, R86GdiOp op, const uint32_t *a)
     case TEXT_ALIGN: if (a[1] & ~UINT32_C(0x11f)) return UINT32_MAX; slot = &dc->text_align; break;
     case TEXT_COLOR: slot = &dc->text_color; break;
     case BACKGROUND_COLOR: slot = &dc->background_color; break;
+    case MAP_MODE:
+        if (!a[1] || a[1] > 8) return 0;
+        slot = &dc->map_mode;
+        break;
     default:
         if (a[1] != 1 && a[1] != 2) return 0;
         slot = &dc->background_mode;
@@ -246,18 +253,40 @@ static uint32_t drawing_mode(R86GdiBridge *gdi, R86GdiOp op, const uint32_t *a)
 #endif
 }
 
+uint32_t r86_gdi_control_font(R86GdiBridge *gdi, uintptr_t native)
+{
+    if (!gdi) return 0;
+#ifdef _WIN32
+    if (!native) return 0;
+    for (const R86GdiObject *item = gdi->objects; item; item = item->next)
+        if ((item->kind == FONT || item->kind == BORROWED) && item->native == native) return item->id;
+    R86GdiObject *font = r86_gdi_track(gdi, BORROWED, native, 0);
+    return font ? font->id : 0;
+#else
+    (void)native;
+    return stock(gdi, 17); /* DEFAULT_GUI_FONT */
+#endif
+}
+
+void r86_gdi_release_window_dcs(R86GdiBridge *gdi)
+{
+#ifdef _WIN32
+    for (R86GdiObject *item = gdi->objects; item; item = item->next) {
+        if (item->kind != WINDOW_DC || !item->native) continue;
+        R86Window *w = r86_window_lookup(gdi->window, (uint32_t)item->owner);
+        if (!item->owner || w) ReleaseDC(w ? w->host.window : NULL, (HDC)item->native);
+        item->native = 0;
+    }
+#else
+    (void)gdi;
+#endif
+}
+
 void r86_gdi_close(R86GdiBridge *gdi)
 {
-    /* Destroy memory DCs before freeing objects they may still select. */
-    for (R86GdiObject *item = gdi->objects; item; item = item->next) {
+    r86_gdi_release_window_dcs(gdi);
+    for (R86GdiObject *item = gdi->objects; item; item = item->next)
         if (item->kind == MEMORY_DC) release_native(item);
-#ifdef _WIN32
-        if (item->kind == WINDOW_DC) {
-            R86Window *w = r86_window_lookup(gdi->window, (uint32_t)item->owner);
-            if (!item->owner || w) ReleaseDC(w ? w->host.window : NULL, (HDC)item->native);
-        }
-#endif
-    }
     while (gdi->objects) {
         R86GdiObject *item = gdi->objects;
         if (item->kind == FONT || item->kind == GDI_BITMAP || item->kind == IMAGE_LIST)
@@ -293,7 +322,7 @@ int r86_gdi_dispatch(R86GdiBridge *gdi, const R86ProcessImport *symbol, uint32_t
         [FONT_METRICS] = {"GetTextMetricsW", 2}, [TEXT_SIZE_A] = {"GetTextExtentPoint32A", 4},
         [TEXT_SIZE_W] = {"GetTextExtentPoint32W", 4},
         [TEXT_ALIGN] = {"SetTextAlign", 2}, [TEXT_COLOR] = {"SetTextColor", 2},
-        [BACKGROUND_COLOR] = {"SetBkColor", 2}, [BACKGROUND_MODE] = {"SetBkMode", 2},
+        [BACKGROUND_COLOR] = {"SetBkColor", 2}, [BACKGROUND_MODE] = {"SetBkMode", 2}, [MAP_MODE] = {"SetMapMode", 2},
         [LOAD_BITMAP] = {"LoadImageW", 6}, [COPY_BITMAP] = {"CopyImage", 5},
         [OBJECT_INFO] = {"GetObjectW", 3}, [CREATE_LIST] = {"ImageList_Create", 5},
         [ADD_LIST_MASKED] = {"ImageList_AddMasked", 3}, [DESTROY_LIST] = {"ImageList_Destroy", 1}
@@ -313,7 +342,7 @@ int r86_gdi_dispatch(R86GdiBridge *gdi, const R86ProcessImport *symbol, uint32_t
     case RELEASE_DC: case DELETE_DC: case DELETE_OBJECT: *value = release(gdi, a, op); break;
     case STOCK: *value = stock(gdi, a[0]); break;
     case SELECT: *value = select_object(gdi, a); break;
-    case TEXT_ALIGN: case TEXT_COLOR: case BACKGROUND_COLOR: case BACKGROUND_MODE:
+    case TEXT_ALIGN: case TEXT_COLOR: case BACKGROUND_COLOR: case BACKGROUND_MODE: case MAP_MODE:
         *value = drawing_mode(gdi, op, a); break;
     default: return op >= LOAD_BITMAP ? r86_gdi_images(gdi, op, a, value)
                                      : r86_gdi_font(gdi, op, a, value);

@@ -25,6 +25,7 @@ static void detach(R86WindowHost *host)
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <commctrl.h>
 
 typedef struct {
     R86WindowHost *host;
@@ -40,11 +41,18 @@ static _Thread_local R86WindowHost *attached_windows;
 
 static uintptr_t current_thread(void) { return GetCurrentThreadId(); }
 
+static LRESULT CALLBACK control_proc(HWND window, UINT message, WPARAM wp, LPARAM lp,
+                                     UINT_PTR id, DWORD_PTR data);
+
 static bool owns_window(const R86WindowHost *host)
 {
     HWND window = host->window;
-    return GetWindowThreadProcessId(window, NULL) == (DWORD)host->cls->owner_thread &&
-           GetClassLongW(window, GCW_ATOM) == host->cls->atom &&
+    if (GetWindowThreadProcessId(window, NULL) != (DWORD)host->cls->owner_thread) return false;
+    if (host->control) {
+        DWORD_PTR data;
+        return GetWindowSubclass(window, control_proc, (UINT_PTR)host, &data) != 0;
+    }
+    return GetClassLongW(window, GCW_ATOM) == host->cls->atom &&
            GetWindowLongPtrW(window, 0) == (LONG_PTR)host;
 }
 
@@ -59,9 +67,21 @@ static void detach_native(R86WindowHost **link)
 {
     R86WindowHost *host = *link;
     *link = host->next_attached;
-    if (GetWindowLongPtrW(host->window, 0) == (LONG_PTR)host)
+    if (host->control) RemoveWindowSubclass(host->window, control_proc, (UINT_PTR)host);
+    else if (GetWindowLongPtrW(host->window, 0) == (LONG_PTR)host)
         SetWindowLongPtrW(host->window, 0, 0);
     detach(host);
+}
+
+static LRESULT CALLBACK control_proc(HWND window, UINT message, WPARAM wp, LPARAM lp,
+                                     UINT_PTR id, DWORD_PTR data)
+{
+    (void)data;
+    if (message == WM_NCDESTROY) {
+        R86WindowHost **link = attached(window);
+        if (*link == (R86WindowHost *)id) detach_native(link);
+    }
+    return DefSubclassProc(window, message, wp, lp);
 }
 
 static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wp, LPARAM lp)
@@ -112,12 +132,21 @@ static void *create_window(R86WindowHost *host, R86WindowHostClass *cls, const R
 {
     HWND parent = p->parent ? (HWND)p->parent->window : NULL;
     HMENU menu = (HMENU)(uintptr_t)p->child_id;
-    HWND window = CreateWindowExW(p->ex_style, MAKEINTRESOURCEW(cls->atom), (const WCHAR *)p->title,
+    static const WCHAR *const classes[] = {
+        [R86_CONTROL_STATUS] = STATUSCLASSNAMEW, [R86_CONTROL_TOOLBAR] = TOOLBARCLASSNAMEW,
+        [R86_CONTROL_REBAR] = REBARCLASSNAMEW, [R86_CONTROL_LISTVIEW] = WC_LISTVIEWW,
+        [R86_CONTROL_STATIC] = L"Static"
+    };
+    if ((unsigned)p->control >= sizeof classes / sizeof classes[0]) return NULL;
+    LPCWSTR name = p->control ? classes[p->control] : MAKEINTRESOURCEW(cls->atom);
+    HWND window = CreateWindowExW(p->ex_style, name, (const WCHAR *)p->title,
                                   p->style, (int)p->x, (int)p->y, (int)p->width, (int)p->height,
                                   parent, menu, GetModuleHandleW(NULL), NULL);
     if (!window) return NULL;
     SetLastError(ERROR_SUCCESS);
-    if (!SetWindowLongPtrW(window, 0, (LONG_PTR)host) && GetLastError() != ERROR_SUCCESS) {
+    BOOL linked = p->control ? SetWindowSubclass(window, control_proc, (UINT_PTR)host, 0)
+        : SetWindowLongPtrW(window, 0, (LONG_PTR)host) != 0 || GetLastError() == ERROR_SUCCESS;
+    if (!linked) {
         DestroyWindow(window);
         return NULL;
     }
@@ -197,17 +226,22 @@ int r86_window_host_live(const R86WindowHost *host)
     return host && host->window && owns_class(host->cls) && owns_window(host);
 }
 
+void r86_window_host_control_class(R86WindowHostClass *cls)
+{
+    if (!cls->atom) *cls = (R86WindowHostClass){.atom = 1, .owner_thread = current_thread()};
+}
+
 int r86_window_host_create(R86WindowHost *host, R86WindowHostClass *cls,
                            const R86WindowPlacement *p, R86WindowCallback callback, void *context)
 {
-    if (!host || host->window || !owns_class(cls) || !p || !callback) return 0;
+    if (!host || host->window || !owns_class(cls) || !p || (!p->control && !callback)) return 0;
     if (p->parent && !r86_window_host_live(p->parent)) return 0;
     bool child = (p->style & UINT32_C(0x40000000)) != 0; /* WS_CHILD */
-    if ((child && !p->parent) || (!child && p->child_id)) return 0;
+    if ((child && !p->parent) || (!child && (p->child_id || p->control))) return 0;
     void *window = create_window(host, cls, p);
     if (!window) return 0;
     *host = (R86WindowHost){.callback = callback, .context = context, .cls = cls,
-                            .parent = p->parent, .child = child, .window = window};
+                            .parent = p->parent, .child = child, .control = p->control, .window = window};
     if (host->parent) {
         host->next_sibling = host->parent->first_child;
         host->parent->first_child = host;
@@ -250,7 +284,7 @@ int r86_window_host_input(R86WindowHost *host, uint32_t message, uintptr_t wp, u
 
 uint32_t r86_window_host_send(R86WindowHost *host, uint32_t message, uint32_t wparam, uint32_t lparam)
 {
-    if (message < 0x8000 || message > 0xbfff || !r86_window_host_live(host)) return 0;
+    if (message < 0x8000 || message > 0xbfff || !r86_window_host_live(host) || host->control) return 0;
     return send_message(host, message, wparam, lparam);
 }
 

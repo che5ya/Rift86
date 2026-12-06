@@ -17,14 +17,14 @@ struct R86GdiObject {
     R86GdiKind kind;
     uint32_t width, height, stride, bits, count, pixels_va;
 #ifndef _WIN32
-    uint32_t font_height, stock, selected_font, selected_bitmap, text_align, text_color, background_color, background_mode;
+    uint32_t font_height, stock, selected_font, selected_bitmap, text_align, text_color, background_color, background_mode, map_mode;
 #endif
 };
 
 typedef enum {
     GET_DC, RELEASE_DC, CREATE_DC, DELETE_DC, CREATE_BITMAP, CREATE_FONT_A, CREATE_FONT_W,
     DEVICE_CAPS, STOCK, SELECT, DELETE_OBJECT, FONT_METRICS, TEXT_SIZE_A, TEXT_SIZE_W, TEXT_ALIGN, TEXT_COLOR, BACKGROUND_COLOR, BACKGROUND_MODE,
-    LOAD_BITMAP, COPY_BITMAP, OBJECT_INFO, CREATE_LIST, ADD_LIST_MASKED, DESTROY_LIST
+    MAP_MODE, LOAD_BITMAP, COPY_BITMAP, OBJECT_INFO, CREATE_LIST, ADD_LIST_MASKED, DESTROY_LIST
 } R86GdiOp;
 
 R86GdiObject *r86_gdi_find(const R86GdiBridge *gdi, uint32_t id);
