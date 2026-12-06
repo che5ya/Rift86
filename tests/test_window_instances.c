@@ -6,7 +6,7 @@
 #include <string.h>
 
 enum { BASE = 0x400000, FRAME = 0, CODE = 0x80, WC = 0x100, EX = 0x140,
-       NAME = 0x220, OTHER = 0x250, TITLE = 0x280, PROC = BASE + CODE };
+       NAME = 0x220, OTHER = 0x250, TITLE = 0x280, GUEST_PROC = BASE + CODE };
 static uint8_t ram[0x10000];
 static R86PeImage image = {.base=BASE, .size=sizeof ram, .bytes=ram, .code_rva=CODE,
     .code_size=0x30, .image_size=0x1000, .process_size=sizeof ram};
@@ -36,7 +36,7 @@ int r86_win86_callback_ready(void) { return 1; }
 R86Win86Outcome r86_win86_callback(uint32_t address, const uint32_t args[4])
 {
     R86Win86Outcome out = {0};
-    assert(args[0] && (address == PROC || address == PROC+4));
+    assert(args[0] && (address == GUEST_PROC || address == GUEST_PROC+4));
     if (args[1] == 0x81 || args[1] == 1) {
         const uint8_t *cs = r86_process_span(&process, args[3], 48, 0);
         const unsigned order[] = {11,10,9,8,7,6,5,4,3,2,1,0};
@@ -49,7 +49,7 @@ R86Win86Outcome r86_win86_callback(uint32_t address, const uint32_t args[4])
         destruction[destroyed++] = args[0];
     } else {
         assert(args[1] == 0x8104 && args[2] == 7 && args[3] == 8);
-        out.cpu.eax = address == PROC+4 ? 29 : 13;
+        out.cpu.eax = address == GUEST_PROC+4 ? 29 : 13;
     }
     return out;
 }
@@ -68,9 +68,9 @@ static void install_classes(void)
     text_at(NAME, "Rift86TestParent"); text_at(OTHER, "Rift86TestChild");
     text_at(TITLE, "test title");
     r86_put_u32(ram + WC, 8); /* CS_DBLCLKS */
-    r86_put_u32(ram + WC+4, PROC); r86_put_u32(ram + WC+16, BASE);
+    r86_put_u32(ram + WC+4, GUEST_PROC); r86_put_u32(ram + WC+16, BASE);
     r86_put_u32(ram + WC+36, BASE+NAME);
-    r86_put_u32(ram + EX, 48); r86_put_u32(ram + EX+8, PROC+4);
+    r86_put_u32(ram + EX, 48); r86_put_u32(ram + EX+8, GUEST_PROC+4);
     r86_put_u32(ram + EX+16, 4); r86_put_u32(ram + EX+20, BASE);
     r86_put_u32(ram + EX+40, BASE+OTHER);
     r86_put_u32(ram + WC+24, 0x12345678); /* Foreign cursor handle. */
