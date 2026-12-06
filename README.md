@@ -26,7 +26,7 @@ python3 tests/test_pe_cli.py --write-fixture build/return42.exe
 ./build/rift86-run build/return42.exe
 ```
 
-The expected output is `42`. The runner maps the headers and sections into a bounded guest byte buffer at the image's preferred virtual address. It checks that the entry lies in an executable section, then calls `EmuExecute(entry, 0)`. The interpreter reads `MOV EAX, 42` and `RET` from guest memory. The printed value comes from EAX. The loader accepts i386 PE32 console or GUI executables at their preferred guest base. It resolves the file and window calls described below by name. OLEAUT32 imports include `SysAllocStringLen` (ordinal 4) and `VariantCopy` (ordinal 10). File size and mapped image size are each limited to 64 MiB. This test enters a guest function directly. General Win32 process startup is a later milestone. Run `make test` for the PE file, adapter and CPU tests.
+The expected output is `42`. The runner maps the headers and sections into a bounded guest byte buffer at the image's preferred virtual address. It checks that the entry lies in an executable section, then calls `EmuExecute(entry, 0)`. The interpreter reads `MOV EAX, 42` and `RET` from guest memory. The printed value comes from EAX. The loader accepts i386 PE32 console or GUI executables at their preferred guest base. It resolves the file and window calls described below by name. OLEAUT32 imports include `SysAllocString` (ordinal 2), `SysAllocStringLen` (ordinal 4) and `VariantCopy` (ordinal 10). File size and mapped image size are each limited to 64 MiB. This test enters a guest function directly. General Win32 process startup is a later milestone. Run `make test` for the PE file, adapter and CPU tests.
 
 ## Testing Win32 file calls
 
@@ -87,13 +87,15 @@ The bridge resolves `OLEAUT32.dll!#4` (`SysAllocStringLen`) and the same functio
 
 On Surface RT (Windows RT 8.1, ARM, build 6.3.9600), the same four controls printed `42`, `43`, `44` and `45` with the `ab32de8` runner. Each exited with code `0` and empty standard error. The BSTR control verified that the copy of `한`, U+0000 and `글` retained its six-byte length, contents and trailing NUL after the source changed. The 7-Zip 25.01 loader run stopped at `OLEAUT32.dll!#2` (`SysAllocString`) before guest entry, with exit code `1` and empty standard output. Archive creation and extraction remain untested on the device.
 
+The bridge resolves `SysAllocString` by name or as `OLEAUT32.dll!#2`. This one-argument call copies UTF-16 input up to the first NUL. Null input returns NULL. For a nonnull empty string, a successful allocation returns a BSTR with byte length zero. The fifth control, `sysalloc-control.exe`, checks both cases and an independent copy of three UTF-16 code units (U+0100, 한 and A). On Linux all five controls passed. The runner printed `46` for the fifth and exited with code `0` and empty standard error. The unchanged 7-Zip stopped before entry with `PE32 load: unresolved PE import: OLEAUT32.dll!#6` (`SysFreeString`), exit code `1` and empty standard output. [Control executable generator](tests/test_bstr_cli.py)
+
 To reproduce the startup test, extract the archive's root `7za.exe` and `License.txt` into `SEVENZIP_DIR` and download the matching source archive. The package includes the guest, its source archive and its notice. [Official 7-Zip release](https://github.com/ip7z/7zip/releases/tag/25.01)
 
 ```sh
 make device-sevenzip-test SEVENZIP_DIR=/path/to/extra SEVENZIP_SOURCE=/path/to/7z2501-src.tar.xz ARM_CC=/path/to/armv7-w64-mingw32-clang
 ```
 
-On Surface RT, extract `build/Rift86-SurfaceRT-7zip-startup.zip`, run `run-test.cmd` and collect the top-level `result.txt`. The script expects `42`, `43`, `44` and `45` from the resource, relocation, VariantCopy and BSTR controls respectively. If all four pass, it checks the 7-Zip startup diagnostic. To compare archive creation and extraction on native x86 Windows, run the following in PowerShell from the Rift86 repository and supply the path to the same guest.
+On Surface RT, extract `build/Rift86-SurfaceRT-7zip-startup.zip`, run `run-test.cmd` and collect the top-level `result.txt`. The script expects `42`, `43`, `44`, `45` and `46` from the resource, relocation, VariantCopy, SysAllocStringLen and SysAllocString controls respectively. If all five pass, it checks the 7-Zip startup diagnostic. The Surface RT retest is pending. To compare archive creation and extraction on native x86 Windows, run the following in PowerShell from the Rift86 repository and supply the path to the same guest.
 
 ```powershell
 ./tests/sevenzip_reference.ps1 -SevenZipPath ./7za.exe -ExpectedSha256 26817725650583d99ca3e617a618dd75c0f71bd316b5761780b7361f5f824cad

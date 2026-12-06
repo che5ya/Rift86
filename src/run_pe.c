@@ -75,6 +75,8 @@ static int dispatch(void *context, uint32_t target, uint32_t args_va,
                     uint32_t *argc, uint32_t *value)
 {
     RunnerImports *imports = context;
+    if (target == R86_API_SYS_ALLOC_STRING)
+        return r86_sys_alloc_string(&imports->bstr, args_va, argc, value);
     if (target == R86_API_SYS_ALLOC_STRING_LEN)
         return r86_sys_alloc_string_len(&imports->bstr, args_va, argc, value);
     if (target == R86_API_VARIANT_COPY)
