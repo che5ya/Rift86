@@ -1,5 +1,7 @@
 #include "file_bridge.h"
+#include "oleaut_imports.h"
 #include "pe32.h"
+#include "variant_bridge.h"
 #include "win86_adapter.h"
 #include "window_bridge.h"
 
@@ -64,26 +66,34 @@ static const char *execution_error(R86Status status)
 typedef struct {
     R86FileBridge files;
     R86WindowBridge window;
+    R86VariantBridge variant;
 } RunnerImports;
 
 static int dispatch(void *context, uint32_t target, uint32_t args_va,
                     uint32_t *argc, uint32_t *value)
 {
     RunnerImports *imports = context;
+    if (target == R86_API_VARIANT_COPY)
+        return r86_variant_copy(&imports->variant, args_va, argc, value);
     int handled = r86_file_dispatch(&imports->files, target, args_va, argc, value);
     if (handled)
         return handled;
     return r86_window_dispatch(&imports->window, target, args_va, argc, value);
 }
 
-static int report_result(R86Result result, uint32_t value)
+static int report_result(R86Result result, uint32_t value, const R86VariantBridge *variant)
 {
     if (result.status == R86_RETURNED) {
         printf("%" PRIu32 "\n", value);
         return EXIT_SUCCESS;
     }
-    fprintf(stderr, "Guest execution: %s at 0x%08" PRIx32,
-            execution_error(result.status), result.instruction_address);
+    if (result.status == R86_IMPORT_FAULT && result.access_address == R86_API_VARIANT_COPY &&
+        variant->unsupported_operand)
+        fprintf(stderr, "Guest execution: unsupported OLEAUT32.dll!VariantCopy %s VARTYPE 0x%04x",
+                variant->unsupported_operand, (unsigned)variant->unsupported_type);
+    else
+        fprintf(stderr, "Guest execution: %s", execution_error(result.status));
+    fprintf(stderr, " at 0x%08" PRIx32, result.instruction_address);
     for (unsigned i = 0; i < result.byte_count; i++)
         fprintf(stderr, " %02x", (unsigned)result.bytes[i]);
     if (result.status == R86_MEMORY_FAULT)
@@ -102,7 +112,7 @@ static int run_entry(const R86PeImage *image)
         fputs("Cannot bind PE32 guest image and stack\n", stderr);
         return EXIT_FAILURE;
     }
-    RunnerImports imports;
+    RunnerImports imports = {.variant = {.image = image}};
     r86_file_bridge_init(&imports.files, image->bytes, image->size, image->base);
     imports.files.code_rva = image->code_rva;
     imports.files.code_size = image->code_size;
@@ -115,7 +125,7 @@ static int run_entry(const R86PeImage *image)
     r86_window_bridge_close(&imports.window);
     r86_win86_unbind();
     r86_file_bridge_close(&imports.files);
-    return report_result(result, value);
+    return report_result(result, value, &imports.variant);
 }
 
 int main(int argc, char **argv)

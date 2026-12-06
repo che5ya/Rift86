@@ -4,6 +4,7 @@
  * never process addresses. See Microsoft PE Format, "Import Section". */
 #include "pe_imports.h"
 #include "file_imports.h"
+#include "oleaut_imports.h"
 #include "window_imports.h"
 
 #include <stdio.h>
@@ -72,19 +73,24 @@ static const char *import_name(View view, unsigned skip)
 typedef struct {
     const char *name;
     uint32_t id;
-} NamedApi;
+    uint16_t ordinal; /* Zero for exports that Rift86 binds only by name. */
+} ApiExport;
 
-static const NamedApi kernel32[] = {
-    {"CreateFileW", R86_API_CREATE_FILE_W}, {"WriteFile", R86_API_WRITE_FILE},
-    {"CloseHandle", R86_API_CLOSE_HANDLE}, {NULL, 0}
+static const ApiExport kernel32[] = {
+    {"CreateFileW", R86_API_CREATE_FILE_W, 0}, {"WriteFile", R86_API_WRITE_FILE, 0},
+    {"CloseHandle", R86_API_CLOSE_HANDLE, 0}, {NULL, 0, 0}
 };
 
-static const NamedApi user32[] = {
-    {"RegisterClassW", R86_API_REGISTER_CLASS_W},
-    {"CreateWindowExW", R86_API_CREATE_WINDOW_EX_W},
-    {"SendMessageW", R86_API_SEND_MESSAGE_W},
-    {"DestroyWindow", R86_API_DESTROY_WINDOW},
-    {"UnregisterClassW", R86_API_UNREGISTER_CLASS_W}, {NULL, 0}
+static const ApiExport user32[] = {
+    {"RegisterClassW", R86_API_REGISTER_CLASS_W, 0},
+    {"CreateWindowExW", R86_API_CREATE_WINDOW_EX_W, 0},
+    {"SendMessageW", R86_API_SEND_MESSAGE_W, 0},
+    {"DestroyWindow", R86_API_DESTROY_WINDOW, 0},
+    {"UnregisterClassW", R86_API_UNREGISTER_CLASS_W, 0}, {NULL, 0, 0}
+};
+
+static const ApiExport oleaut32[] = {
+    {"VariantCopy", R86_API_VARIANT_COPY, 10}, {NULL, 0, 0}
 };
 
 static int same_dll(const char *dll, const char *lowercase)
@@ -99,10 +105,11 @@ static int same_dll(const char *dll, const char *lowercase)
     return *dll == '\0';
 }
 
-static const NamedApi *dll_exports(const char *dll)
+static const ApiExport *dll_exports(const char *dll)
 {
     if (same_dll(dll, "kernel32.dll")) return kernel32;
     if (same_dll(dll, "user32.dll")) return user32;
+    if (same_dll(dll, "oleaut32.dll")) return oleaut32;
     return NULL;
 }
 
@@ -117,26 +124,29 @@ static R86PeStatus unresolved(const Imports *imports, const char *dll, const cha
 
 static R86PeStatus resolve(const Imports *imports, const char *dll, uint32_t lookup, uint32_t *id)
 {
-    char ordinal[16];
-    const char *name;
+    const char *name = NULL;
+    unsigned ordinal = 0;
     if (lookup & UINT32_C(0x80000000)) {
         if (lookup & UINT32_C(0x7fff0000))
             return R86_PE_IMPORT;
-        snprintf(ordinal, sizeof ordinal, "#%u", (unsigned)(lookup & 0xffff));
-        name = ordinal;
+        ordinal = lookup & 0xffff;
     } else {
         name = import_name(at(imports, lookup), 2); /* Two-byte hint, then ASCII. */
         if (!name)
             return R86_PE_IMPORT;
     }
-    const NamedApi *api = dll_exports(dll);
+    const ApiExport *api = dll_exports(dll);
     for (; api && api->name; ++api) {
-        if (strcmp(api->name, name) == 0) {
+        if (name ? strcmp(api->name, name) == 0 : ordinal && ordinal == api->ordinal) {
             *id = api->id;
             return R86_PE_OK;
         }
     }
-    return unresolved(imports, dll, name);
+    if (name)
+        return unresolved(imports, dll, name);
+    char symbol[16];
+    snprintf(symbol, sizeof symbol, "#%u", ordinal);
+    return unresolved(imports, dll, symbol);
 }
 
 static int record_iat(Imports *imports, uint32_t rva, uint32_t size)
