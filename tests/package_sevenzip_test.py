@@ -8,7 +8,7 @@ import subprocess
 import tarfile
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from test_bstr_cli import bstr_fixture
+from test_bstr_cli import bstr_fixture, sysalloc_fixture
 from test_pe_cli import relocation_fixture, resource_fixture
 from test_variant_cli import variant_fixture
 
@@ -59,6 +59,7 @@ def main():
     relocation = bytes(relocation_fixture())
     variant = bytes(variant_fixture())
     bstr = bytes(bstr_fixture())
+    sysalloc = bytes(sysalloc_fixture())
     info = [
         f"Rift86 {revision}",
         f"ARM32 compiler: {compiler}",
@@ -72,6 +73,8 @@ def main():
         f"Variant control SHA-256: {hashlib.sha256(variant).hexdigest()}",
         "BSTR control: bstr-control.exe (i386, OLEAUT32.dll!#4 SysAllocStringLen, marker 45)",
         f"BSTR control SHA-256: {hashlib.sha256(bstr).hexdigest()}",
+        "SysAllocString control: sysalloc-control.exe (i386, OLEAUT32.dll!#2 SysAllocString, marker 46)",
+        f"SysAllocString control SHA-256: {hashlib.sha256(sysalloc).hexdigest()}",
         f"Guest: 7-Zip Extra {pins['version']} 7za.exe (i386)",
         f"Guest SHA-256: {pins['guest_sha256']}",
     ]
@@ -80,6 +83,7 @@ def main():
         "relocation-control.exe": relocation,
         "variant-control.exe": variant,
         "bstr-control.exe": bstr,
+        "sysalloc-control.exe": sysalloc,
         "7zip/7za.exe": guest,
         "7zip/License.txt": notice,
         "7zip/COPYING.txt": lgpl,
