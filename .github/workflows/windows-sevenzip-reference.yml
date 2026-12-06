@@ -30,6 +30,8 @@ jobs:
     name: Native round trip and Rift86 stage report
     runs-on: windows-2022
     timeout-minutes: 10
+    env:
+      PYTHONIOENCODING: utf-8
     steps:
       - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
         with:
@@ -59,7 +61,6 @@ jobs:
       - name: Exercise the x64 runner with Windows Unicode arguments
         shell: pwsh
         run: |
-          $env:PYTHONIOENCODING = 'utf-8'
           $PSNativeCommandUseErrorActionPreference = $false
           $runner = (Resolve-Path build/rift86-run.exe).Path
           $report = @(python -B tests/test_sevenzip_workflow.py --runner $runner --guest $env:SEVENZIP_GUEST)
@@ -74,6 +75,11 @@ jobs:
         if: ${{ !cancelled() && env.SEVENZIP_GUEST != '' }}
         shell: pwsh
         run: |
+          trap {
+            $failure = ($_.Exception.Message + ' ' + $_.InvocationInfo.PositionMessage).Replace('%','%25').Replace("`r",'%0D').Replace("`n",'%0A')
+            Write-Output "::error title=Archive verification on Windows::$failure"
+            exit 1
+          }
           $trial = Join-Path $env:RUNNER_TEMP ('rift86-sevenzip-' + [guid]::NewGuid())
           $guestDir = [IO.Directory]::CreateDirectory((Join-Path $trial '7zip'))
           Copy-Item -LiteralPath $env:SEVENZIP_GUEST -Destination $guestDir.FullName
@@ -141,7 +147,7 @@ jobs:
           $rc = $LASTEXITCODE
           $lines = Get-Content -LiteralPath (Join-Path $trial 'result.txt') -ErrorAction Stop
           $lines
-          $summary = $lines | Where-Object { $_ -cmatch '^stage=|^Rift86 (archive workflow|created archive chain|reference archive readback):|^PE32 load:|^Guest execution:|^\[[\w-]+\] (PASS|BLOCKED|SKIPPED|exit=)' }
+          $summary = $lines | Where-Object { $_ -cmatch '^stage=(load|entry)|^Rift86 (archive workflow|created archive chain|reference archive readback):|^PE32 load:|^Guest execution:|^\[[\w-]+\] (PASS|BLOCKED|SKIPPED|exit=)' }
           $report = ($summary -join "`n").Replace('%', '%25').Replace("`n", '%0A')
           Write-Output "::notice title=Rift86 Windows archive stages (batch exit $rc)::$report"
           @('## Archive workflow', '', 'Native i386 archive round trip passed.', '',
