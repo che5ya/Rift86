@@ -101,7 +101,7 @@ make device-sevenzip-test SEVENZIP_DIR=/path/to/extra SEVENZIP_SOURCE=/path/to/7
 
 `b292691`에서 Surface RT(Windows RT 8.1 ARM32, 빌드 6.3.9600)의 창 대조 시험과 Notepad2 4.2.25 시험은 모두 게스트 진입 전에 `0xC0000139`(DLL 함수 진입점 누락)로 종료됐습니다. 이 ARM32 실행 파일은 COMCTL32의 창 서브클래스 함수 네 개를 이름으로 정적 가져오기했습니다. 수정한 실행기는 공용 컨트롤을 만들 때 함수 이름이나 기존 서수로 이를 찾습니다. 기기용 패키지를 만들 때 ARM32 가져오기 테이블도 확인합니다. Surface RT에서 `8df8904`로 다시 시험한 결과 기본 창 시험을 통과했고 Windows x64와 같은 `std::_Lockit` 생성자에 도달했습니다.
 
-현재 실행기는 VC6 잠금과 문자열, CRT 정렬 콜백, 유니코드 파일 열기와 Windows 메시지 큐를 처리합니다. 시험 스크립트는 편집기를 시작하기 전 별도로 C++ 문자열과 CRT 정렬을 확인합니다. Windows x64의 `02f0225`에서 Rift86은 파일 열기·편집·실행 취소·다시 실행·저장을 통과했습니다. 종료 중 알림 영역 아이콘을 정리하는 호출까지 도달했습니다. [Windows 시험](https://github.com/che5ya/Rift86/actions/runs/47665458186/job/146132268871)
+현재 실행기는 VC6 잠금과 문자열, CRT 정렬 콜백, 유니코드 파일 열기와 Windows 메시지 큐를 처리합니다. 시험 스크립트는 편집기를 시작하기 전 별도로 C++ 문자열과 CRT 정렬을 확인합니다. Windows x64의 `02f0225`에서 Rift86은 파일 열기·편집·실행 취소·다시 실행·저장을 통과했습니다. `2b66663`의 Windows x64 시험에서는 정상 종료와 재열기까지 통과했습니다. 대조 시험 세 건이 모두 통과했고 최종 파일의 SHA-256도 네이티브 x86 기준판과 일치했습니다. [통과한 Windows 시험](https://github.com/che5ya/Rift86/actions/runs/47665640359/job/146132851067) [Windows 시험](https://github.com/che5ya/Rift86/actions/runs/47665458186/job/146132268871)
 
 스크립트는 먼저 i386 대조 프로그램으로 중첩 창 콜백의 반환값 42를 확인해 `[window-control] PASS`를 기록합니다. 그 결과와 관계없이 편집기 시험도 실행합니다. 시험 프로그램은 새 폴더에서 `한글.txt`를 열어 Notepad2의 Scintilla 편집기에 표시된 내용을 읽고, 둘째 줄의 `둘째 줄`을 `수정한 줄`로 바꾼 뒤 저장 명령을 보냅니다. UTF-8 BOM과 두 곳의 CRLF를 포함해 저장한 바이트 전체를 비교하고, 앱을 닫았다가 새로 실행해 편집 내용을 다시 확인합니다. Windows 기준 시험에서는 같은 절차를 네이티브 x86 Notepad2와 x64용 Rift86에서 각각 실행합니다. [시험 프로그램](tests/notepad2_driver.c) · [Windows 기준 시험](.github/workflows/windows-notepad2-reference.yml)
 
