@@ -67,6 +67,8 @@ To repeat the test, use `make device-window-test` with the ARM toolchain below t
 
 **Verified on Linux x86-64.** Rift86 loaded all 144 imports of the official i386 `7za.exe` and executed its entry at `0x004a6ae4`. Information, archive creation, listing, integrity testing and extraction all exited with code `0`. The restored paths and both file hashes matched the inputs. Rift86 also listed, tested and extracted the independent reference archive. A native Linux build of 7-Zip 25.01 extracted the guest-created archive and reproduced the same two files.
 
+On Windows Server 2022 x64 (10.0.20348.5870), the x64 Rift86 runner also completed the five commands and verified both archive readbacks. Surface RT hardware testing of this workflow is pending.
+
 Use the unmodified i386 `7za.exe` from the root of the official 7-Zip 25.01 Extra archive. Process mode passes the guest a command line and returns its exit code. For example, `build/rift86-run --trace --process /path/to/7za.exe i` runs its information command. The trace records PE loading, guest entry and calls to imported functions on standard error. [Release and input hashes](tests/sevenzip_release.json)
 
 ```sh

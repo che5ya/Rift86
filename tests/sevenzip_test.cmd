@@ -1,5 +1,7 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
+rem Windows PowerShell needs its own module paths when launched by PowerShell 7.
+set "PSModulePath="
 pushd "%~dp0" || exit /b 1
 set "kit=%CD%"
 set "runner=%kit%\rift86-run.exe"
