@@ -166,7 +166,7 @@ int r86_window_instance(R86WindowBridge *b, const char *name, const uint32_t *a,
             if (w->style & (WS_CHILD_GUEST | UINT32_C(0x80000000))) *value = w->parent;
             return 1;
         }
-        if (!strcmp(name, "IsWindow")) { *value = 1; return 1; }
+        if (!strcmp(name, "IsWindow") || !strcmp(name, "IsWindowUnicode")) { *value = 1; return 1; }
         if (!strcmp(name, "IsChild")) {
             R86Window *child = r86_window_lookup(b, a[1]);
             while (child && (child->style & WS_CHILD_GUEST)) {

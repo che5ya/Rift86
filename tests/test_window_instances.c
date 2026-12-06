@@ -263,6 +263,11 @@ int main(void)
     test_bitmap();
     r86_gdi_close(&gdi);
     assert(invoke("GetDlgCtrlID", &child, 1) == 123);
+    assert(invoke("IsWindowUnicode", &child, 1));
+    r86_put_u32(ram+0x300, 44);
+    assert(invoke("GetWindowPlacement", (uint32_t[]){parent,BASE+0x300}, 2));
+    assert(pe_u32(ram+0x300) == 44);
+    assert(invoke("ScrollWindow", (uint32_t[]){child,0,1,0,0}, 5));
     assert(invoke("GetClientRect", (uint32_t[]){child,BASE+0x300}, 2));
     assert(pe_u32(ram+0x300) == 0 && pe_u32(ram+0x304) == 0);
     assert(pe_u32(ram+0x308) == 100 && pe_u32(ram+0x30c) == 100);

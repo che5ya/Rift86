@@ -7,14 +7,16 @@
 #include <windows.h>
 #endif
 
-enum { CLIENT_RECT, WINDOW_RECT, INVALIDATE, MOVE, POSITION, SHOW, VISIBLE, UPDATE, TITLE, GET_SCROLL, SET_SCROLL };
+enum { CLIENT_RECT, WINDOW_RECT, INVALIDATE, MOVE, POSITION, SHOW, VISIBLE, UPDATE, TITLE, GET_SCROLL, SET_SCROLL, PLACEMENT, ZOOMED, ICONIC, SCROLL_WINDOW };
 static const struct { const char *name; unsigned words; } geometry[] = {
     [CLIENT_RECT] = {"GetClientRect", 2}, [WINDOW_RECT] = {"GetWindowRect", 2},
     [INVALIDATE] = {"InvalidateRect", 3}, [MOVE] = {"MoveWindow", 6},
     [POSITION] = {"SetWindowPos", 7}, [SHOW] = {"ShowWindow", 2},
     [VISIBLE] = {"IsWindowVisible", 1}, [UPDATE] = {"UpdateWindow", 1},
     [TITLE] = {"SetWindowTextW", 2}, [GET_SCROLL] = {"GetScrollInfo", 3},
-    [SET_SCROLL] = {"SetScrollInfo", 4}
+    [SET_SCROLL] = {"SetScrollInfo", 4}, [PLACEMENT] = {"GetWindowPlacement", 2},
+    [ZOOMED] = {"IsZoomed", 1}, [ICONIC] = {"IsIconic", 1},
+    [SCROLL_WINDOW] = {"ScrollWindow", 5}
 };
 
 static int fault(uint32_t *value, uint32_t address)
@@ -109,6 +111,8 @@ static uint32_t command(R86Window *w, unsigned op, const uint32_t *a)
     case SHOW: return ShowWindow(w->host.window, (int32_t)a[1]) != 0;
     case VISIBLE: return IsWindowVisible(w->host.window) != 0;
     case UPDATE: return UpdateWindow(w->host.window) != 0;
+    case ZOOMED: return IsZoomed(w->host.window) != 0;
+    case ICONIC: return IsIconic(w->host.window) != 0;
 #else
     case MOVE: return position(w, (uint32_t[]){a[0], 0, a[1], a[2], a[3], a[4], 4});
     case SHOW: {
@@ -169,6 +173,53 @@ static int scroll(R86Window *w, unsigned op, const uint32_t *a, uint32_t *value)
     return 1;
 }
 
+static int placement(R86Window *w, uint32_t va, uint32_t *value)
+{
+    enum { BYTES = 44 };
+    uint8_t *out = r86_process_span(w->bridge->process, va, BYTES, 1);
+    if (!out) return fault(value, va);
+    if (pe_u32(out) != BYTES) return 1;
+#ifdef _WIN32
+    WINDOWPLACEMENT info = {.length = sizeof info};
+    if (!GetWindowPlacement(w->host.window, &info)) return 1;
+    const uint32_t fields[] = {BYTES, info.flags, info.showCmd, (uint32_t)info.ptMinPosition.x,
+        (uint32_t)info.ptMinPosition.y, (uint32_t)info.ptMaxPosition.x, (uint32_t)info.ptMaxPosition.y,
+        (uint32_t)info.rcNormalPosition.left, (uint32_t)info.rcNormalPosition.top,
+        (uint32_t)info.rcNormalPosition.right, (uint32_t)info.rcNormalPosition.bottom};
+#else
+    uint32_t x = (uint32_t)w->x, y = (uint32_t)w->y;
+    const uint32_t fields[] = {BYTES, 0, w->visible ? 1u : 0, UINT32_MAX, UINT32_MAX,
+        UINT32_MAX, UINT32_MAX, x, y, x + (uint32_t)w->width, y + (uint32_t)w->height};
+#endif
+    for (unsigned i = 0; i < sizeof fields / sizeof fields[0]; ++i) r86_put_u32(out + i*4, fields[i]);
+    *value = 1;
+    return 1;
+}
+
+static int scroll_window(R86Window *w, const uint32_t *a, uint32_t *value)
+{
+#ifdef _WIN32
+    RECT rects[2];
+#endif
+    for (unsigned i = 0; i < 2; ++i) {
+        uint32_t va = a[3 + i];
+        if (!va) continue;
+        const uint8_t *data = r86_process_span(w->bridge->process, va, 16, 0);
+        if (!data) return fault(value, va);
+#ifdef _WIN32
+        rects[i] = (RECT){(int32_t)pe_u32(data), (int32_t)pe_u32(data+4),
+                          (int32_t)pe_u32(data+8), (int32_t)pe_u32(data+12)};
+#endif
+    }
+#ifdef _WIN32
+    *value = ScrollWindow(w->host.window, (int32_t)a[1], (int32_t)a[2],
+                          a[3] ? &rects[0] : NULL, a[4] ? &rects[1] : NULL) != 0;
+#else
+    *value = 1; /* No pixel surface in the headless backend. */
+#endif
+    return 1;
+}
+
 int r86_window_geometry(R86WindowBridge *b, const char *name, uint32_t args_va,
                         uint32_t *argc, uint32_t *value)
 {
@@ -188,6 +239,8 @@ int r86_window_geometry(R86WindowBridge *b, const char *name, uint32_t args_va,
     if (op == CLIENT_RECT || op == WINDOW_RECT) return rectangle(w, op == CLIENT_RECT, a[1], value);
     if (op == INVALIDATE) return invalidate(w, a, value);
     if (op == TITLE) return title(w, a[1], value);
+    if (op == PLACEMENT) return placement(w, a[1], value);
+    if (op == SCROLL_WINDOW) return scroll_window(w, a, value);
     if (op == GET_SCROLL || op == SET_SCROLL) return scroll(w, op, a, value);
     *value = command(w, op, a);
     return 1;
