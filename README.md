@@ -116,6 +116,12 @@ make device-notepad2-test NOTEPAD2_EXE=/path/to/Notepad2.exe
 
 Extract `build/Rift86-SurfaceRT-Notepad2.zip` on Surface RT and run `run-test.cmd` from that folder. The script writes `result.txt` beside it. A full pass requires all ten `PASS` markers (window-control, cpp-string, crt-sort, open, edit, undo, redo, save, close and reopen), `Notepad2 workflow: PASS`, a driver exit code of 0 and a byte-for-byte match for the saved file. If a stage stops, the report records the last completed stage and the driver or guest diagnostic. [Pinned download URLs and SHA-256 checksums](tests/notepad2_release.json)
 
+## SumatraPDF 3.1.2 viewing trial
+
+Build the Surface RT ZIP with `make device-sumatra-test` using the ARM32 toolchain below. Extract `build/Rift86-SurfaceRT-SumatraPDF.zip` and run `run-test.cmd` with a visible desktop. The script runs a missing-executable check and a window callback control, then uses the original portable i386 SumatraPDF from the publisher. It downloads and checks the pinned ZIP if `SumatraPDF-3.1.2.zip` is absent beside the script. Each run uses a fresh directory and its own viewer settings.
+
+The trial opens a generated PDF, checks the toolbar's three-page count, navigates to pages 2 and 3, checks that 200% zoom increases the rendered area of a colored marker, closes the viewer, and verifies page 1 again in a fresh process. See `result.txt` for each stage, the captured Rift86 trace and any skipped checks. Surface RT compatibility is pending the device run. [Test driver](tests/sumatra_driver.c) · [Windows reference workflow](.github/workflows/windows-sumatra-reference.yml)
+
 ## 7-Zip 25.01 startup test history
 
 The test guest is the root-level i386 `7za.exe` in the official `7z2501-extra.7z` archive (858,112 bytes). On Linux at `eb100c4` (runtime unchanged since `3e7dba2`), `./build/rift86-run /path/to/7za.exe` exited with code `1` before the guest entry point. The diagnostic was `PE32 load: unsupported nonempty PE data directory`. The first directory unsupported by that runner was #2, resources, at RVA `0xd8000` with size `0x7d0`. That runner accepted only the executable path. [Pinned release files](tests/sevenzip_release.json)

@@ -1,0 +1,91 @@
+@echo off
+setlocal EnableExtensions DisableDelayedExpansion
+pushd "%~dp0" || exit /b 1
+set "kit=%CD%"
+set "report=%kit%\result.txt"
+set "route=Rift86"
+set "checks_failed="
+if not "%~2"=="" goto :usage
+if "%~1"=="" goto :start
+if /i not "%~1"=="--native-reference" goto :usage
+if /i not "%PROCESSOR_ARCHITECTURE%"=="AMD64" if /i not "%PROCESSOR_ARCHITECTURE%"=="x86" goto :usage
+set "route=Native x86"
+:start
+type "%kit%\build-info.txt" >"%report%" || goto :leave
+ver >>"%report%"
+>>"%report%" echo Architecture: %PROCESSOR_ARCHITECTURE%
+>>"%report%" echo Route: %route%
+set "trial=sumatra-%RANDOM%-%RANDOM%"
+>>"%report%" echo Test directory: %trial%
+mkdir "%trial%" >>"%report%" 2>&1 || goto :setup
+pushd "%trial%" || goto :setup
+copy /y "%kit%\Rift86-pages.pdf" . >nul || goto :bad_trial
+mkdir settings || goto :bad_trial
+(
+echo CheckForUpdates = false
+echo RememberOpenedFiles = false
+echo RememberStatePerDocument = false
+echo RestoreSession = false
+echo UseTabs = false
+echo ShowToolbar = true
+echo ShowStartPage = false
+)>settings\SumatraPDF-settings.txt
+
+if not "%route%"=="Rift86" goto :obtain
+"%kit%\rift86-run.exe" --trace --process nonexistent-rift86-control.exe <nul >missing.log 2>&1
+set "control_rc=%ERRORLEVEL%"
+type missing.log >>"%report%"
+if "%control_rc%"=="1" (
+    "%SystemRoot%\System32\findstr.exe" /x /l /c:"stage=load status=fail" missing.log >nul
+    if not errorlevel 1 goto :missing_pass
+)
+>>"%report%" echo [missing-guest-control] FAIL
+set "checks_failed=1"
+goto :window
+:missing_pass
+>>"%report%" echo [missing-guest-control] PASS
+:window
+"%kit%\rift86-run.exe" --trace --process "%kit%\window-control.exe" <nul >>"%report%" 2>&1
+if "%ERRORLEVEL%"=="42" goto :window_pass
+>>"%report%" echo [window-control] FAIL
+set "checks_failed=1"
+goto :obtain
+:window_pass
+>>"%report%" echo [window-control] PASS
+
+:obtain
+"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%kit%\get-guest.ps1" >>"%report%" 2>&1
+if errorlevel 1 goto :no_guest
+if not "%route%"=="Rift86" goto :native
+"%kit%\sumatra-driver.exe" --rift86 "%kit%\rift86-run.exe" "%CD%\SumatraPDF.exe" <nul >>"%report%" 2>&1
+goto :driver_done
+:native
+"%kit%\sumatra-driver.exe" --native "%CD%\SumatraPDF.exe" <nul >>"%report%" 2>&1
+:driver_done
+set "rc=%ERRORLEVEL%"
+>>"%report%" echo Driver exit: %rc%
+if not "%rc%"=="0" goto :trial_done
+if defined checks_failed set "rc=1"
+goto :trial_done
+:no_guest
+>>"%report%" echo [open] SKIPPED (official x86 ZIP unavailable)
+>>"%report%" echo SumatraPDF viewer: BLOCKED
+set "rc=2"
+goto :trial_done
+:bad_trial
+>>"%report%" echo Setup failed while preparing the trial directory.
+set "rc=1"
+:trial_done
+popd
+echo See result.txt for the test results.
+popd
+exit /b %rc%
+:setup
+>>"%report%" echo Setup failed while creating the trial directory.
+:leave
+popd
+exit /b 1
+:usage
+popd
+echo Usage: run-test.cmd [--native-reference]
+exit /b 1

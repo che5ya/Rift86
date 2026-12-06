@@ -18,6 +18,9 @@ if /i "%~1"=="notepad2" (
   "%CC%" --target=x86_64-pc-windows-msvc /nologo /std:c11 /O2 /MT ..\tests\test_window_instances.c ..\src\window_bridge.c ..\src\window_host.c ..\src\window_instance.c ..\src\window_controls.c ..\src\window_toolbar.c ..\src\window_dialog_item.c ..\src\window_geometry.c ..\src\window_queue.c ..\src\window_gdi.c ..\src\window_gdi_font.c ..\src\window_font_enum.c ..\src\window_gdi_images.c ..\src\process.c ..\src\pe_resources.c ..\src\import_catalog.c /I..\src user32.lib gdi32.lib comctl32.lib /link /OUT:test-window-instances.exe || exit /b 1
   "%CC%" --target=x86_64-pc-windows-msvc /nologo /std:c11 /O2 /MT ..\tests\notepad2_driver.c user32.lib /link /OUT:notepad2-driver.exe || exit /b 1
 )
+if /i "%~1"=="sumatra" (
+  "%CC%" --target=x86_64-pc-windows-msvc /nologo /std:c11 /O2 /MT ..\tests\sumatra_driver.c user32.lib gdi32.lib /link /OUT:sumatra-driver.exe || exit /b 1
+)
 for %%f in (rift86-run.exe x86_emu.dll) do (
   dumpbin /headers %%f | findstr /c:"machine (x64)" || exit /b 1
   dumpbin /dependents %%f || exit /b 1

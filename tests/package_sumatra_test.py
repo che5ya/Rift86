@@ -1,0 +1,89 @@
+"""Build the Surface RT SumatraPDF workflow kit with a synthetic three-page PDF."""
+import argparse
+import hashlib
+from pathlib import Path
+import subprocess
+from zipfile import ZIP_DEFLATED, ZipFile
+
+from package_notepad2_test import assert_machine, assert_rt_imports
+from test_window_cli import window_fixture
+
+
+ROOT = Path(__file__).resolve().parent.parent
+TESTS = ROOT / "tests"
+BUILD = ROOT / "build"
+
+
+def sample_pdf():
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [4 0 R 6 0 R 8 0 R] /Count 3 >>",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    for index, color in enumerate(("1 0 0", "0 0.75 0", "0 0 1"), 1):
+        stream = (
+            f"{color} rg 46 88 38 28 re f\n"
+            f"0 0 0 rg BT /F1 12 Tf 46 128 Td (Rift86 PDF page {index}) Tj ET\n"
+        ).encode("ascii")
+        page = (
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 240 200] "
+            f"/Resources << /Font << /F1 3 0 R >> >> /Contents {len(objects) + 2} 0 R >>"
+        )
+        objects.extend((page.encode("ascii"),
+                        f"<< /Length {len(stream)} >>\nstream\n".encode() + stream + b"endstream"))
+    pdf = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
+    offsets = []
+    for index, item in enumerate(objects, 1):
+        offsets.append(len(pdf))
+        pdf.extend(f"{index} 0 obj\n".encode() + item + b"\nendobj\n")
+    table = len(pdf)
+    pdf.extend(f"xref\n0 {len(offsets) + 1}\n0000000000 65535 f \n".encode())
+    for offset in offsets:
+        pdf.extend(f"{offset:010d} 00000 n \n".encode())
+    pdf.extend(f"trailer\n<< /Size {len(offsets) + 1} /Root 1 0 R >>\nstartxref\n{table}\n%%EOF\n".encode())
+    return pdf
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    target = parser.add_mutually_exclusive_group(required=True)
+    target.add_argument("--device", nargs="+", metavar="ARM_CC")
+    target.add_argument("--windows-dir", type=Path)
+    args = parser.parse_args()
+    compiler = args.device
+    machine = 0x01C4 if compiler else 0x8664
+    info = subprocess.check_output(
+        ["git", "describe", "--always", "--abbrev=40", "--dirty"], cwd=ROOT, text=True
+    ).strip()
+    report = [f"Rift86 {info}", "Guest: SumatraPDF 3.1.2 i386 portable", "Fixture: 3 pages, PDF 1.4"]
+    if compiler:
+        assert_rt_imports(BUILD / "rift86-run.exe", compiler)
+        report.append(subprocess.check_output([*compiler, "--version"], text=True).splitlines()[0])
+    files = {}
+    for name in ("rift86-run.exe", "x86_emu.dll", "sumatra-driver.exe"):
+        files[name] = (BUILD / name).read_bytes()
+        assert_machine(files[name], machine, name)
+    for name in ("LICENSE", "PROVENANCE.md"):
+        files[name] = (ROOT / name).read_bytes()
+    files["build-info.txt"] = ("\r\n".join(report) + "\r\n").encode("utf-8")
+    files["Rift86-pages.pdf"] = sample_pdf()
+    files["window-control.exe"] = window_fixture()
+    for source, name in (("sumatra_test.cmd", "run-test.cmd"), ("sumatra_release.ps1", "get-guest.ps1")):
+        files[name] = (TESTS / source).read_text(encoding="ascii").replace("\n", "\r\n").encode("ascii")
+    files["SHA256.txt"] = "".join(
+        f"{hashlib.sha256(data).hexdigest()}  {name}\r\n" for name, data in files.items()
+    ).encode("ascii")
+    if args.windows_dir:
+        args.windows_dir.mkdir(parents=True, exist_ok=False)
+        for name, data in files.items():
+            (args.windows_dir / name).write_bytes(data)
+        return
+    archive_path = BUILD / "Rift86-SurfaceRT-SumatraPDF.zip"
+    with ZipFile(archive_path, "w", ZIP_DEFLATED) as archive:
+        for name, data in files.items():
+            archive.writestr(name, data)
+    print(archive_path)
+
+
+if __name__ == "__main__":
+    main()

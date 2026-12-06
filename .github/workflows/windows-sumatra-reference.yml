@@ -1,0 +1,51 @@
+name: Windows SumatraPDF reference
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/windows-sumatra-reference.yml'
+      - 'src/**'
+      - 'tests/*sumatra*'
+      - 'tests/build_windows_x64.cmd'
+
+permissions:
+  contents: read
+
+jobs:
+  viewer:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+        with:
+          persist-credentials: false
+      - name: Build the x64 runner and GUI driver
+        shell: cmd
+        run: call tests\build_windows_x64.cmd sumatra
+      - name: Run the native x86 reference and the Rift86 trial
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          $kit = Join-Path $env:RUNNER_TEMP ('sumatra-' + [guid]::NewGuid())
+          python -B tests/package_sumatra_test.py --windows-dir $kit
+          if ($LASTEXITCODE -ne 0) { throw 'Could not stage the viewer test.' }
+          $batch = Join-Path $kit 'run-test.cmd'
+          $report = Join-Path $kit 'result.txt'
+          & $batch --native-reference
+          $native = $LASTEXITCODE
+          Write-Output '::group::Native x86 report'
+          Get-Content -LiteralPath $report
+          Write-Output '::endgroup::'
+          if ($native -ne 0) { throw "Native x86 viewer trial exited with $native." }
+          $runs = @(Get-ChildItem -LiteralPath $kit -Directory -Filter 'sumatra-*')
+          if ($runs.Count -eq 1) {
+            Copy-Item -LiteralPath (Join-Path $runs[0].FullName 'SumatraPDF-3.1.2.zip') -Destination $kit
+          }
+          & $batch
+          $rift86 = $LASTEXITCODE
+          Write-Output '::group::Rift86 report'
+          Get-Content -LiteralPath $report
+          Write-Output '::endgroup::'
+          if ($rift86 -ne 0) { throw "Rift86 viewer trial exited with $rift86." }

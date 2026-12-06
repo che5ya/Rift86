@@ -30,7 +30,7 @@ runner_headers := $(process_headers) $(pe_headers) src/file_bridge.h src/file_ho
                   src/window_internal.h src/window_gdi.h src/window_gdi_internal.h src/window_host.h src/window_input_policy.h src/variant_bridge.h src/bstr_bridge.h $(adapter_headers)
 
 .PHONY: test test-native adapter adapter-arm runner runner-arm device-file-test windows-file-reference
-.PHONY: device-window-test windows-window-reference device-sevenzip-test device-notepad2-test
+.PHONY: device-window-test windows-window-reference device-sevenzip-test device-notepad2-test device-sumatra-test
 test: build/test_engine build/test_win86_adapter build/test_callbacks build/rift86-run \
       build/test_pe_mapping build/test_bstr_free build/test_process_user build/test_crt_bridge build/test_platform_bridge \
       build/test_process_kernel build/test_process_console build/test_process_find build/test_process_time build/test_process_system build/test_process_token build/test_process_gui build/test_process_shell_disk \
@@ -160,6 +160,13 @@ device-notepad2-test: runner-arm build/notepad2-driver.exe
 
 build/notepad2-driver.exe: tests/notepad2_driver.c | build
 	$(ARM_CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra $< -municode -luser32 \
+	  -Wl,--subsystem,console:6.03 -o $@
+
+device-sumatra-test: runner-arm build/sumatra-driver.exe
+	$(PYTHON) -B tests/package_sumatra_test.py --device $(ARM_CC)
+
+build/sumatra-driver.exe: tests/sumatra_driver.c | build
+	$(ARM_CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra $< -municode -luser32 -lgdi32 \
 	  -Wl,--subsystem,console:6.03 -o $@
 
 device-sevenzip-test: runner-arm
