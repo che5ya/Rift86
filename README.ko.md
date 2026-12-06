@@ -79,7 +79,7 @@ Windows Server 2022(빌드 20348)에서 네이티브 i386용 7-Zip 25.01로 압�
 
 Surface RT(Windows RT 8.1 ARM, 빌드 6.3.9600)에서 clang 23.1.3으로 빌드한 `cd0e082` 실행기는 리소스와 재배치 대조 프로그램에서 각각 `42`, `43`을 출력했고, 두 번 모두 표준 오류 없이 코드 `0`으로 종료했습니다. 7-Zip은 게스트 진입 전 `OLEAUT32.dll!#10` 임포트에서 표준 출력 없이 코드 `1`로 종료했습니다. 실기 기록은 대조 프로그램 2건 `PASS`, 7-Zip 기동 `BLOCKED`였습니다.
 
-브리지는 `OLEAUT32.dll!#10`을 `VariantCopy`로 연결하며 같은 함수를 이름으로도 찾습니다. 원본과 초기화된 대상의 형식이 각각 `VT_EMPTY` 또는 `VT_I4`일 때 16바이트 x86 VARIANT를 복사합니다. Linux 실행기는 세 대조 프로그램에서 차례로 `42`, `43`, `44`를 출력했고 모두 코드 `0`으로 종료했습니다. 같은 7-Zip은 게스트 진입 전에 `PE32 load: unresolved PE import: OLEAUT32.dll!#4`(`SysAllocStringLen`)에서 멈췄습니다. 종료 코드는 `1`이었고 표준 출력은 비어 있었습니다. [VariantCopy 대조 프로그램](tests/test_variant_cli.py)
+브리지는 `OLEAUT32.dll!#10`을 `VariantCopy`로 연결하며 같은 함수를 이름으로도 찾습니다. 원본과 초기화된 대상의 형식이 각각 `VT_EMPTY` 또는 `VT_I4`일 때 16바이트 x86 VARIANT를 복사합니다. 커밋 `c5bb2dd`의 Linux 및 Windows Server 2022 x64(10.0.20348.5870) 실행기는 세 대조 프로그램에서 차례로 `42`, `43`, `44`를 출력했고 모두 표준 오류 없이 코드 `0`으로 종료했습니다. 같은 Windows에서 i386 대조 프로그램을 직접 실행하면 출력 없이 각각 종료 코드 `42`, `43`, `44`를 반환했습니다. 같은 7-Zip은 게스트 진입 전에 `PE32 load: unresolved PE import: OLEAUT32.dll!#4`(`SysAllocStringLen`)에서 멈췄습니다. 종료 코드는 `1`이었고 표준 출력은 비어 있었습니다. [VariantCopy 대조 프로그램](tests/test_variant_cli.py) · [Windows 대조 결과](https://github.com/che5ya/Rift86/actions/runs/47611267721)
 
 기동 시험을 재현하려면 아카이브 최상위의 `7za.exe`와 `License.txt`를 `SEVENZIP_DIR`에 풀고 같은 버전의 소스 아카이브를 받습니다. 패키지에는 게스트와 해당 소스 아카이브, 라이선스 고지가 포함됩니다. [7-Zip 공식 릴리스](https://github.com/ip7z/7zip/releases/tag/25.01)
 
