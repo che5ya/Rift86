@@ -17,8 +17,11 @@ static const CrtExport exports[] = {
     {"__p__commode", CRT_COMMODE, 0}, {"__p___initenv", CRT_INITENV, 0},
     {"_controlfp", CRT_CONTROLFP, 2}, {"__setusermatherr", CRT_MATHERR, 1},
     {"_initterm", CRT_INITTERM, 2}, {"__getmainargs", CRT_MAINARGS, 5},
+    {"__dllonexit", CRT_DLLONEXIT, 3}, {"_lock", CRT_LOCK, 1}, {"_unlock", CRT_UNLOCK, 1},
+    {"_ismbblead", CRT_MBBLEAD, 1}, {"_cexit", CRT_CEXIT, 0},
     {"_onexit", CRT_ONEXIT, 1}, {"exit", CRT_EXIT, 1}, {"_exit", CRT_QUICK_EXIT, 1},
     {"malloc", CRT_MALLOC, 1}, {"free", CRT_FREE, 1}, {"realloc", CRT_REALLOC, 2},
+    {"??2@YAPAXI@Z", CRT_MALLOC, 1}, {"??3@YAXPAX@Z", CRT_FREE, 1}, /* VC6 new/delete */
     {"memset", CRT_MEMSET, 3}, {"memmove", CRT_MEMMOVE, 3}, {"memcpy", CRT_MEMMOVE, 3},
     {"memcmp", CRT_MEMCMP, 3}, {"strlen", CRT_STRLEN, 1}, {"strcmp", CRT_STRCMP, 2},
     {"wcscmp", CRT_WCSCMP, 2}, {"wcsstr", CRT_WCSSTR, 2},
@@ -43,6 +46,10 @@ int r86_crt_init(R86CrtBridge *bridge, R86Process *process)
     if (!data)
         return 0;
     memset(data, 0, R86_CRT_DATA_BYTES);
+    uint32_t command_line = r86_process_ansi_command_line(process);
+    if (!command_line) return 0;
+    r86_put_u32(data + R86_CRT_ACMDLN, command_line);
+    r86_put_u32(data + R86_CRT_NPOS, UINT32_MAX); /* basic_string<char>::npos */
     r86_put_u32(data + R86_CRT_FMODE, 0x4000); /* _O_TEXT */
     r86_put_u32(data + R86_CRT_INITENV, process->envp);
     for (unsigned fd = 0; fd < 3; ++fd) {
@@ -131,7 +138,7 @@ static int register_onexit(R86CrtCall *call)
 static int end_process(R86CrtCall *call)
 {
     R86CrtBridge *bridge = call->bridge;
-    if (call->op == CRT_EXIT) {
+    if (call->op == CRT_EXIT || call->op == CRT_CEXIT) {
         while (bridge->count) {
             uint32_t proc = bridge->onexit[--bridge->count];
             if (!invoke(call, proc))
@@ -139,10 +146,33 @@ static int end_process(R86CrtCall *call)
         }
         fflush(stdout);
         fflush(stderr);
+        if (call->op == CRT_CEXIT) return 1;
     }
     bridge->process->exited = 1;
     bridge->process->exit_code = call->args[0];
     r86_win86_exit(call->args[0]);
+    return 1;
+}
+
+/* __dllonexit appends to the caller's own pair of guest table pointers.
+ * This table is distinct from the process-wide list used by _onexit. */
+static int dll_onexit(R86CrtCall *call)
+{
+    R86Process *p = call->bridge->process;
+    uint8_t *begin_slot = r86_process_span(p, call->args[1], 4, 1);
+    if (!begin_slot) return r86_crt_fault(call, call->args[1]);
+    uint8_t *end_slot = r86_process_span(p, call->args[2], 4, 1);
+    if (!end_slot) return r86_crt_fault(call, call->args[2]);
+    uint32_t begin = pe_u32(begin_slot), end = pe_u32(end_slot), bytes = end - begin;
+    if (end < begin || (!begin && end) || bytes % 4 || bytes > UINT32_MAX - 4 ||
+        (bytes && !r86_process_span(p, begin, bytes, 0))) return r86_crt_fault(call, begin);
+    uint32_t table = r86_process_realloc(p, begin, bytes + 4);
+    if (!table) return 1; /* Allocation failure leaves the caller's table intact. */
+    uint8_t *last = r86_process_span(p, table + bytes, 4, 1);
+    r86_put_u32(last, call->args[0]);
+    r86_put_u32(begin_slot, table);
+    r86_put_u32(end_slot, table + bytes + 4);
+    *call->value = call->args[0];
     return 1;
 }
 
@@ -166,7 +196,21 @@ static int startup(R86CrtCall *call)
     case CRT_INITTERM: return initterm(call);
     case CRT_MAINARGS: return main_args(call);
     case CRT_ONEXIT: return register_onexit(call);
-    case CRT_EXIT: case CRT_QUICK_EXIT: return end_process(call);
+    case CRT_DLLONEXIT: return dll_onexit(call);
+    case CRT_LOCK: case CRT_UNLOCK: {
+        uint32_t id = call->args[0];
+        if (id >= sizeof bridge->lock_depth / sizeof bridge->lock_depth[0]) return 0;
+        if (call->op == CRT_LOCK) {
+            if (bridge->lock_depth[id] == UINT32_MAX) return 0;
+            ++bridge->lock_depth[id];
+        } else {
+            if (!bridge->lock_depth[id]) return 0;
+            --bridge->lock_depth[id];
+        }
+        break;
+    }
+    case CRT_MBBLEAD: *call->value = r86_process_ansi_lead_byte(call->args[0]); break;
+    case CRT_CEXIT: case CRT_EXIT: case CRT_QUICK_EXIT: return end_process(call);
     default: return 0;
     }
     return 1;

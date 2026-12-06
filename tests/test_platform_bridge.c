@@ -72,6 +72,32 @@ static void metadata_test(uint32_t h)
     assert(pe_u32(ram + INFO + 36) == 4 && pe_u32(ram + INFO + 40) == 1);
 }
 
+static void environment_strings(void)
+{
+    /* Guest has an empty environment, even when the host has PATH set. */
+    wide(PATH, "%PATH%/file");
+    const uint32_t units = 12;
+    uint32_t args[] = {BASE + PATH, 0, 0};
+    assert(call("ExpandEnvironmentStringsW", 3, args) == units);
+    args[1] = BASE + DATA;
+    args[2] = 2;
+    assert(call("ExpandEnvironmentStringsW", 3, args) == units);
+    args[2] = units;
+    assert(call("ExpandEnvironmentStringsW", 3, args) == units);
+    assert(!memcmp(ram + PATH, ram + DATA, 2 * units));
+
+    const uint32_t source = BASE + sizeof ram - 2;
+    memset(ram + sizeof ram - 2, 0x66, 2); /* Missing final UTF-16 NUL. */
+    r86_put_u32(ram + FRAME, source);
+    uint32_t argc = 3, value = 0;
+    assert(r86_platform_dispatch(&platform, "ExpandEnvironmentStringsW", BASE + FRAME, &argc, &value) == -1);
+    assert(value == source + 2);
+    r86_put_u32(ram + FRAME, BASE + PATH);
+    r86_put_u32(ram + FRAME + 4, BASE + 32); /* Protected code destination. */
+    assert(r86_platform_dispatch(&platform, "ExpandEnvironmentStringsW", BASE + FRAME, &argc, &value) == -1);
+    assert(value == BASE + 32);
+}
+
 static void rename_delete_test(void)
 {
     enum { NEW_NAME = 0x600 };
@@ -144,6 +170,7 @@ int main(void)
     r86_file_bridge_init(&files, ram, sizeof ram, BASE);
     platform = (R86PlatformBridge){.process = &process, .image = &image, .files = &files};
     system_calls();
+    environment_strings();
     file_calls();
     uint32_t n = 1, value;
     r86_put_u32(ram + FRAME, BASE + 32);

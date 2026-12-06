@@ -4,6 +4,7 @@
 #include "process_user.h"
 #include "pe_bytes.h"
 
+#include <stdlib.h>
 #include <string.h>
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -79,13 +80,8 @@ static void uppercase_buffer(uint8_t *buffer, size_t bytes)
     }
 }
 
-static int char_upper(R86Process *process, uint32_t address, uint32_t *value)
+static int wide_end(R86Process *process, uint32_t at, uint32_t *end, uint32_t *value)
 {
-    if (address <= UINT16_MAX) {
-        *value = upper_character(address);
-        return 1;
-    }
-    uint32_t at = address;
     for (;;) {
         const uint8_t *unit = r86_process_span(process, at, 2, 0);
         if (!unit)
@@ -96,6 +92,18 @@ static int char_upper(R86Process *process, uint32_t address, uint32_t *value)
             return fault(value, at);
         at += 2;
     }
+    *end = at;
+    return 1;
+}
+
+static int char_upper(R86Process *process, uint32_t address, uint32_t *value)
+{
+    if (address <= UINT16_MAX) {
+        *value = upper_character(address);
+        return 1;
+    }
+    uint32_t at;
+    if (wide_end(process, address, &at, value) < 0) return -1;
     size_t bytes = at - address;
     if (bytes) {
         uint8_t *text = r86_process_span(process, address, bytes, 1);
@@ -145,22 +153,80 @@ static int char_previous(R86Process *process, const uint8_t *args, uint32_t *val
     return 1;
 }
 
+typedef enum { UPPER, PREV_A, NEXT_W, PREV_W } UserOp;
+static const struct { const char *name; unsigned words; } exports[] = {
+    [UPPER] = {"CharUpperW", 1}, [PREV_A] = {"CharPrevExA", 4},
+    [NEXT_W] = {"CharNextW", 1}, [PREV_W] = {"CharPrevW", 2}
+};
+
+#ifndef _WIN32
+static int combining(const uint8_t *text, size_t i, locale_t locale, wctype_t marks)
+{
+    uint16_t ch = pe_u16(text + i * 2);
+    if (marks) return iswctype_l(ch, marks, locale);
+    return ch >= 0x0300 && ch <= 0x036f;
+}
+#endif
+
+/* Win32 walks 16-bit units, so a cursor can lie between two surrogate halves.
+ * On Windows, delegate diacritic boundaries to the installed USER32 version. */
+static int navigate(R86Process *p, UserOp op, const uint8_t *args, uint32_t *value)
+{
+    uint32_t start = pe_u32(args), end;
+    uint32_t cur = op == PREV_W ? pe_u32(args + 4) : start;
+    if (wide_end(p, start, &end, value) < 0) return -1;
+    if (cur < start || cur > end || ((cur - start) & 1)) return fault(value, cur);
+    const uint8_t *text = p->image->bytes + (start - p->image->base);
+    size_t i = (cur - start) / 2, length = (end - start) / 2;
+#ifdef _WIN32
+    WCHAR local[128];
+    WCHAR *wide = length < 128 ? local : malloc((length + 1) * sizeof *wide);
+    if (!wide) return fault(value, start);
+    memcpy(wide, text, (length + 1) * sizeof *wide);
+    WCHAR *dest = op == PREV_W ? CharPrevW(wide, wide + i) : CharNextW(wide + i);
+    i = (size_t)(dest - wide);
+    if (wide != local) free(wide);
+#else
+    locale_t locale = newlocale(LC_CTYPE_MASK, "C.UTF-8", (locale_t)0);
+    wctype_t marks = locale ? wctype_l("combining", locale) : 0;
+    if (op == PREV_W && i) {
+        --i;
+        while (i && combining(text, i, locale, marks)) --i;
+    } else if (op == NEXT_W && i < length) {
+        ++i;
+        while (i < length && combining(text, i, locale, marks)) ++i;
+    }
+    if (locale) freelocale(locale);
+#endif
+    *value = start + (uint32_t)(2 * i);
+    return 1;
+}
+
+static unsigned find_export(const char *name)
+{
+    unsigned i = 0;
+    while (i < sizeof exports / sizeof exports[0] && strcmp(name, exports[i].name)) ++i;
+    return i;
+}
+
+int r86_user_supported(const char *name)
+{
+    return find_export(name) < sizeof exports / sizeof exports[0];
+}
+
 int r86_user_dispatch(R86Process *process, const char *name, uint32_t args_va,
                       uint32_t *argc, uint32_t *value)
 {
-    unsigned words;
-    if (!strcmp(name, "CharUpperW"))
-        words = 1;
-    else if (!strcmp(name, "CharPrevExA"))
-        words = 4;
-    else
-        return 0;
+    unsigned op = find_export(name);
+    if (op == sizeof exports / sizeof exports[0]) return 0;
+    unsigned words = exports[op].words;
     if (*argc < words)
         return fault(value, args_va);
     const uint8_t *args = r86_process_span(process, args_va, words * 4, 0);
     if (!args)
         return fault(value, args_va);
     *argc = words;
-    return words == 1 ? char_upper(process, pe_u32(args), value)
-                      : char_previous(process, args, value);
+    if (op == UPPER) return char_upper(process, pe_u32(args), value);
+    if (op == PREV_A) return char_previous(process, args, value);
+    return navigate(process, (UserOp)op, args, value);
 }

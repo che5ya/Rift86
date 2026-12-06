@@ -4,7 +4,8 @@
 #include <stdint.h>
 
 #define R86_PROCESS_IMPORT_BASE UINT32_C(0xfff00000)
-enum { R86_CRT_STATIC_BYTES = 32768, R86_CRT_ADJUST_FDIV = 0, R86_CRT_IOB = 32 };
+enum { R86_CRT_STATIC_BYTES = 32768, R86_CRT_ADJUST_FDIV = 0, R86_CRT_IOB = 32,
+       R86_CRT_ACMDLN = 144, R86_CRT_NULLSTR = 148, R86_CRT_NPOS = 152 };
 
 typedef struct {
     const char *dll, *name;

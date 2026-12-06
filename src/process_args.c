@@ -52,6 +52,24 @@ static uint32_t wide(R86Process *p, const char *text)
     return address;
 }
 
+/* A host executable may live outside the mounted trial directory. Give the
+ * loaded image a stable Windows module name without exposing its host path. */
+static uint32_t module_name(R86Process *p, const char *host_path)
+{
+    const char *leaf = host_path;
+    for (const char *s = host_path; *s; ++s)
+        if (*s == '/' || *s == '\\') leaf = s + 1;
+    if (!*leaf) return 0;
+    size_t size = strlen(leaf) + 4;
+    char *path = malloc(size);
+    if (!path) return 0;
+    memcpy(path, "R:\\", 3);
+    memcpy(path + 3, leaf, size - 3);
+    uint32_t result = wide(p, path);
+    free(path);
+    return result;
+}
+
 static char *quote(char *out, const char *s)
 {
     *out++ = '"';
@@ -100,6 +118,6 @@ int r86_process_init(R86Process *p, const R86PeImage *image, int argc, char **ar
     *cursor = 0;
     p->command_line_w = wide(p, line);
     free(line);
-    p->module_name_w = wide(p, argv[0]);
+    p->module_name_w = module_name(p, argv[0]);
     return p->module_name_w && p->command_line_w;
 }

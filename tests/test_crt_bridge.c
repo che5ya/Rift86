@@ -73,15 +73,49 @@ static void constructors_and_exit(const R86PeImage *image)
     r86_win86_unbind();
 }
 
+static void cpp_startup(const R86Process *process)
+{
+    uint32_t crt = process->crt - BASE;
+    uint32_t command = pe_u32(ram + crt + R86_CRT_ACMDLN);
+    assert(command && ram[crt + R86_CRT_NULLSTR] == 0 && pe_u32(ram + crt + R86_CRT_NPOS) == UINT32_MAX);
+    const char *line = (const char *)ram + (command - BASE);
+    const char prefix[] = "\"/outside/7za.exe\" \"a\" \"";
+    assert(!strncmp(line, prefix, sizeof prefix - 1));
+#ifndef _WIN32
+    assert(!strcmp(line, "\"/outside/7za.exe\" \"a\" \"??.7z\"")); /* CP1252 narrow, UTF-16 preserved separately. */
+    assert(call("_ismbblead", (uint32_t[]){0x81}, 1) == 1 && !value);
+#endif
+    assert(call("??2@YAPAXI@Z", (uint32_t[]){0}, 1) == 1 && value);
+    uint32_t alloc = value;
+    assert(call("??3@YAXPAX@Z", &alloc, 1) == 1);
+    uint32_t lock = 8;
+    assert(call("_lock", &lock, 1) == 1 && call("_lock", &lock, 1) == 1);
+    assert(call("_unlock", &lock, 1) == 1 && bridge.lock_depth[8] == 1);
+    assert(call("_unlock", &lock, 1) == 1 && bridge.lock_depth[8] == 0);
+    assert(call("_unlock", &lock, 1) == 0);
+    uint32_t args[] = {BASE + CODE, BASE + OUT + 48, BASE + OUT + 52};
+    assert(call("__dllonexit", args, 3) == 1 && value == args[0]);
+    args[0] += 8;
+    assert(call("__dllonexit", args, 3) == 1 && value == args[0]);
+    uint32_t table = pe_u32(ram + OUT + 48);
+    assert(pe_u32(ram + OUT + 52) == table + 8);
+    assert(pe_u32(ram + table - BASE) == BASE + CODE && pe_u32(ram + table - BASE + 4) == args[0]);
+}
+
 int main(void)
 {
     R86PeImage image = {.bytes = ram, .size = sizeof ram, .base = BASE, .image_size = 0x1000,
                         .process_rva = 0x2000, .process_size = 0x15000,
                         .code_rva = CODE, .code_size = 0x100};
     R86Process process;
-    char *argv[] = {"7za.exe", "a", "한글.7z"};
+    char *argv[] = {"/outside/7za.exe", "a", "한글.7z"};
     assert(r86_process_init(&process, &image, 3, argv));
+    const char module[] = "R:\\7za.exe";
+    const uint8_t *module_w = ram + (process.module_name_w - BASE);
+    for (size_t i = 0; i < sizeof module; ++i)
+        assert(pe_u16(module_w + 2*i) == (unsigned char)module[i]);
     assert(r86_crt_init(&bridge, &process));
+    cpp_startup(&process);
     assert(!pe_u32(ram + 0x2000 + R86_CRT_ADJUST_FDIV));
     assert(pe_u32(ram + 0x2000 + R86_CRT_IOB + 32 + 16) == 1);
     assert(call("__getmainargs", (uint32_t[]){BASE+OUT, BASE+OUT+4, BASE+OUT+8, 0, BASE+OUT+12}, 5) == 1);

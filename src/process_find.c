@@ -156,21 +156,39 @@ static uint32_t close_search(R86FindBridge *b, uint32_t id, uint32_t *value)
 
 static void current_directory(R86PlatformCall *c, uint32_t *value)
 {
-    static const uint8_t cwd[] = {'R', 0, ':', 0, '\\', 0, 0, 0};
-    *value = 4;
-    if (c->a[0] < 4) return;
-    uint8_t *out = r86_platform_range(c, c->a[1], sizeof cwd, true);
-    if (out) {
-        memcpy(out, cwd, sizeof cwd);
-        *value = 3;
-    }
+    const uint16_t *dir = c->bridge->current_dir;
+    unsigned tail = 0;
+    while (dir[tail]) ++tail;
+    uint32_t units = 3 + tail;
+    *value = units + 1; /* Too small: return the size including the NUL. */
+    if (c->a[0] < *value) return;
+    uint8_t *out = r86_platform_range(c, c->a[1], 2 * *value, true);
+    if (!out) return;
+    const uint8_t root[] = {'R', 0, ':', 0, '\\', 0};
+    memcpy(out, root, sizeof root);
+    put_name(out + sizeof root, dir);
+    out[2*units] = out[2*units + 1] = 0;
+    *value = units;
 }
 
-typedef enum { FIND_UNKNOWN, FIND_FIRST, FIND_NEXT, FIND_CLOSE, FIND_CWD } FindOp;
+static uint32_t set_directory(R86PlatformCall *c, uint32_t *value)
+{
+    R86GuestPath path = {0};
+    uint32_t attrs = 0, err = r86_platform_path(c, c->a[0], &path);
+    if (err || c->fault) return err;
+    err = r86_platform_attributes(&path, &attrs);
+    if (err) return err;
+    if (!(attrs & 0x10)) return 267; /* ERROR_DIRECTORY */
+    memcpy(c->bridge->current_dir, path.name, sizeof path.name);
+    *value = 1;
+    return 0;
+}
+
+typedef enum { FIND_UNKNOWN, FIND_FIRST, FIND_NEXT, FIND_CLOSE, FIND_CWD, FIND_SET_CWD } FindOp;
 static FindOp lookup(const char *name)
 {
     static const char *const names[] = {NULL, "FindFirstFileW", "FindNextFileW",
-                                        "FindClose", "GetCurrentDirectoryW"};
+                                        "FindClose", "GetCurrentDirectoryW", "SetCurrentDirectoryW"};
     for (unsigned i = 1; i < sizeof names / sizeof names[0]; ++i)
         if (!strcmp(name, names[i])) return (FindOp)i;
     return FIND_UNKNOWN;
@@ -186,7 +204,7 @@ int r86_find_dispatch(R86FindBridge *b, const char *name, uint32_t args_va,
 {
     FindOp op = lookup(name);
     if (op == FIND_UNKNOWN) return 0;
-    unsigned n = op == FIND_CLOSE ? 1 : 2;
+    unsigned n = op == FIND_CLOSE || op == FIND_SET_CWD ? 1 : 2;
     R86PlatformCall c = {.bridge = b->platform};
     *value = args_va;
     if (*argc < n) return -1;
@@ -198,6 +216,7 @@ int r86_find_dispatch(R86FindBridge *b, const char *name, uint32_t args_va,
     *value = 0;
     if (op == FIND_FIRST || op == FIND_NEXT) err = search(b, &c, op == FIND_FIRST, value);
     else if (op == FIND_CLOSE) err = close_search(b, c.a[0], value);
+    else if (op == FIND_SET_CWD) err = set_directory(&c, value);
     else current_directory(&c, value);
     if (c.fault) {
         *value = c.fault_va;

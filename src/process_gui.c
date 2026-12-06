@@ -1,0 +1,195 @@
+#ifndef _WIN32
+#define _POSIX_C_SOURCE 200809L
+#endif
+/* Win86emu ole32/comctl32/user32 stubs supply the guest stdcall arities.
+ * Marshal the two DWORDs of INITCOMMONCONTROLSEX and copy each message name
+ * before calling Windows. These APIs never receive a guest pointer. */
+#include "process_gui.h"
+#include "pe_bytes.h"
+
+#include <limits.h>
+#include <stdlib.h>
+#include <string.h>
+
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <commctrl.h>
+#include <ole2.h>
+#else
+#include <locale.h>
+#include <wctype.h>
+#endif
+
+typedef enum { UNKNOWN, OLE_INIT, OLE_CLOSE, CONTROLS, REGISTER_MESSAGE } GuiOp;
+static const struct { const char *dll, *name; GuiOp op; } exports[] = {
+    {"OLE32.dll", "OleInitialize", OLE_INIT},
+    {"OLE32.dll", "OleUninitialize", OLE_CLOSE},
+    {"COMCTL32.dll", "InitCommonControlsEx", CONTROLS},
+    {"USER32.dll", "RegisterWindowMessageW", REGISTER_MESSAGE}
+};
+
+static GuiOp operation(const R86ProcessImport *s)
+{
+    for (size_t i = 0; i < sizeof exports / sizeof exports[0]; ++i)
+        if (!strcmp(s->name, exports[i].name) && r86_same_dll(s->dll, exports[i].dll))
+            return exports[i].op;
+    return UNKNOWN;
+}
+
+int r86_gui_supported(const R86ProcessImport *symbol)
+{
+    return operation(symbol) != UNKNOWN;
+}
+
+static uint32_t ole_initialize(R86GuiBridge *b, uint32_t reserved)
+{
+    if (reserved) return UINT32_C(0x80070057); /* E_INVALIDARG */
+    if (b->ole_depth == UINT_MAX) return UINT32_C(0x8007000e);
+#ifdef _WIN32
+    HRESULT result = OleInitialize(NULL);
+    if (SUCCEEDED(result)) ++b->ole_depth;
+    return (uint32_t)result;
+#else
+    /* The headless process can initialize its apartment. No COM objects
+     * are created here; those have separate APIs and lifetimes. */
+    return b->ole_depth++ ? 1 : 0; /* S_FALSE / S_OK */
+#endif
+}
+
+static void ole_uninitialize(R86GuiBridge *b)
+{
+    if (b->ole_depth) {
+#ifdef _WIN32
+        OleUninitialize();
+#endif
+        --b->ole_depth;
+    }
+}
+
+static int fail(R86GuiBridge *b, uint32_t err, uint32_t *value)
+{
+    b->platform->last_error = err;
+    *value = 0;
+    return 1;
+}
+
+static int fault(uint32_t *value, uint32_t va)
+{
+    *value = va;
+    return -1;
+}
+
+static int init_controls(R86GuiBridge *b, uint32_t va, uint32_t *value)
+{
+    if (!va) return fail(b, 87, value);
+    const uint8_t *ic = r86_process_span(b->platform->process, va, 8, 0);
+    if (!ic) return fault(value, va);
+    uint32_t groups = pe_u32(ic + 4);
+    if (pe_u32(ic) != 8 || (groups & ~UINT32_C(0xffff))) return fail(b, 87, value);
+#ifdef _WIN32
+    INITCOMMONCONTROLSEX native = {sizeof native, groups};
+    if (!InitCommonControlsEx(&native)) return fail(b, GetLastError(), value);
+#endif
+    b->control_groups |= groups;
+    *value = 1;
+    return 1;
+}
+
+#ifndef _WIN32
+struct R86WindowMessage {
+    R86WindowMessage *next;
+    uint32_t id;
+    uint16_t name[];
+};
+
+/* The headless runner has one guest desktop per process. */
+static int register_message(R86GuiBridge *b, uint16_t *name, size_t units, uint32_t *value)
+{
+    locale_t locale = newlocale(LC_CTYPE_MASK, "C.UTF-8", (locale_t)0);
+    if (!locale) return fail(b, 8, value);
+    for (size_t i = 0; i < units; ++i) {
+        wint_t upper = towupper_l(name[i], locale);
+        if (upper <= UINT16_MAX) name[i] = (uint16_t)upper;
+    }
+    freelocale(locale);
+    size_t bytes = (units + 1) * sizeof *name;
+    for (R86WindowMessage *s = b->messages; s; s = s->next) {
+        size_t i = 0;
+        while (name[i] && name[i] == s->name[i]) ++i;
+        if (name[i] == s->name[i]) {
+            *value = s->id;
+            return 1;
+        }
+    }
+    uint32_t id = b->messages ? b->messages->id + 1 : 0xc000;
+    if (id > 0xffff) return fail(b, 8, value);
+    R86WindowMessage *msg = malloc(sizeof *msg + bytes);
+    if (!msg) return fail(b, 8, value);
+    msg->next = b->messages;
+    msg->id = id;
+    memcpy(msg->name, name, bytes);
+    b->messages = msg;
+    *value = id;
+    return 1;
+}
+#endif
+
+static int read_message(R86GuiBridge *b, uint32_t va, uint32_t *value)
+{
+    uint16_t name[256]; /* MAX_ATOM_LEN + NUL, in UTF-16 code units. */
+    if (!va) return fail(b, 87, value);
+    for (size_t i = 0; i < sizeof name / sizeof name[0]; ++i) {
+        const uint8_t *u = r86_process_span(b->platform->process, va, 2, 0);
+        if (!u) return fault(value, va);
+        name[i] = pe_u16(u);
+        if (!name[i]) {
+            if (!i) return fail(b, 87, value);
+#ifdef _WIN32
+            WCHAR native[256];
+            for (size_t j = 0; j <= i; ++j) native[j] = (WCHAR)name[j];
+            *value = RegisterWindowMessageW(native);
+            return *value ? 1 : fail(b, GetLastError(), value);
+#else
+            return register_message(b, name, i, value);
+#endif
+        }
+        if (va > UINT32_MAX - 2) return fault(value, va);
+        va += 2;
+    }
+    return fail(b, 87, value);
+}
+
+int r86_gui_dispatch(R86GuiBridge *b, const R86ProcessImport *symbol, uint32_t args_va,
+                     uint32_t *argc, uint32_t *value)
+{
+    GuiOp op = operation(symbol);
+    if (op == UNKNOWN) return 0;
+    if (op == OLE_CLOSE) {
+        ole_uninitialize(b);
+        *argc = 0;
+        *value = 0; /* Void return. */
+        return 1;
+    }
+    if (!*argc) return fault(value, args_va);
+    const uint8_t *frame = r86_process_span(b->platform->process, args_va, 4, 0);
+    if (!frame) return fault(value, args_va);
+    *argc = 1;
+    uint32_t arg = pe_u32(frame);
+    if (op == CONTROLS) return init_controls(b, arg, value);
+    if (op == REGISTER_MESSAGE) return read_message(b, arg, value);
+    *value = ole_initialize(b, arg);
+    return 1;
+}
+
+void r86_gui_close(R86GuiBridge *b)
+{
+    while (b->ole_depth) ole_uninitialize(b);
+#ifndef _WIN32
+    while (b->messages) {
+        R86WindowMessage *s = b->messages;
+        b->messages = s->next;
+        free(s);
+    }
+#endif
+}

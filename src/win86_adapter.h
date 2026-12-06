@@ -32,6 +32,11 @@ typedef struct {
  */
 EMU_EXPORT int r86_win86_bind_section(uint32_t base, uint8_t *bytes, size_t size,
                                       size_t stack_rva, R86CodeRange code);
+/* Bind a caller-reserved, DWORD-aligned NT_TIB (R86_NT_TIB_SIZE bytes) in
+ * non-code, non-stack guest RAM. Sets ExceptionList, stack bounds and Self.
+ * A successful rebind of the guest image clears the FS segment binding. */
+EMU_EXPORT int r86_win86_set_tib(uint32_t guest_va);
+
 /* The entry and nested callbacks share this instruction budget (default 65536). */
 EMU_EXPORT void r86_win86_set_step_limit(uint32_t limit);
 /* Install the import dispatcher on this thread after binding. A successful

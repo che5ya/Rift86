@@ -8,7 +8,7 @@ typedef struct {
 } R86PeRange;
 
 typedef struct {
-    R86PeRange descriptors, iat;
+    R86PeRange descriptors, iat, resources, config;
 } R86PeDirectories;
 
 /* A bounded view of original initialized section bytes, before IAT writes.
@@ -17,6 +17,7 @@ typedef struct {
     R86PeRange range;
     const uint8_t *original;
     int executable;
+    int writable;
 } R86PeRegion;
 
 R86PeStatus r86_pe_bind_imports(const R86PeDirectories *dirs, const R86PeRegion *regions,

@@ -109,11 +109,12 @@ def relocation_fixture():
 
 
 class PeCliTests(unittest.TestCase):
-    def run_file(self, data, *, program=None):
+    def run_file(self, data, *, program=None, process=False):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory, "entry fixture.exe")
             path.write_bytes(data)
-            return subprocess.run([program or runner, str(path)], capture_output=True, text=True,
+            options = ["--process"] if process else []
+            return subprocess.run([program or runner, *options, str(path)], capture_output=True, text=True,
                                   timeout=5, check=False)
 
     def test_mapped_image_layout(self):
@@ -260,6 +261,68 @@ class PeCliTests(unittest.TestCase):
         data = relocation_fixture()
         struct.pack_into("<H", data, RELOC_RAW + 8, (1 << 12) | (ENTRY_OFFSET + 1))
         self.assert_rejected(data, "PE32 load: unsupported i386 base relocation type")
+
+    def test_legacy_load_config_cookie_and_safe_handlers(self):
+        # VC9 writes 64 in DataDirectory and 72 in IMAGE_LOAD_CONFIG_DIRECTORY32.Size.
+        # Its last two fields point to a sorted table of safe exception-handler RVAs.
+        cookie, handlers = DATA_RVA + 0x100, DATA_RVA + 0xc0
+        image = fixture(b"\xa1" + struct.pack("<I", 0x400000 + cookie) + b"\xc3")
+        config = DATA_RAW + 0x20
+        image[config:config + 72] = bytes(72)
+        struct.pack_into("<II", image, OPTIONAL + 96 + 10 * 8, DATA_RVA + 0x20, 64)
+        struct.pack_into("<I", image, config, 72)
+        struct.pack_into("<III", image, config + 60, 0x400000 + cookie, 0x400000 + handlers, 2)
+        struct.pack_into("<II", image, DATA_RAW + 0xc0, TEXT_RVA, TEXT_RVA + ENTRY_OFFSET)
+        struct.pack_into("<I", image, DATA_RAW + 0x100, 0xbb40e64e)
+        run = self.run_file(image)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        seed = int(run.stdout)
+        self.assertGreater(seed >> 16, 0)
+        self.assertNotEqual(seed, 0xbb40e64e)
+        struct.pack_into("<I", image, DATA_RAW + 0x100, 0x40506070)
+        run = self.run_file(image)
+        self.assertEqual(run.stdout, f"{0x40506070}\n", run.stderr)
+        for offset, value in [
+            (config, 128),                     # Unknown extended load configuration.
+            (config + 40, 1),                  # Non-default heap/affinity flags.
+            (config + 60, 0x400000 + TEXT_RVA),  # Cookie in protected code.
+            (config + 64, 0x400000 + DATA_RVA + 0x1fc),  # Handler list truncated.
+            (DATA_RAW + 0xc4, TEXT_RVA),       # Unsorted or duplicate handlers.
+            (DATA_RAW + 0xc4, DATA_RVA),       # Handler RVA outside executable bytes.
+        ]:
+            with self.subTest(offset=offset, value=value):
+                malformed = bytearray(image)
+                struct.pack_into("<I", malformed, offset, value)
+                self.assert_rejected(malformed, "PE32 load: invalid or unsupported PE load configuration")
+
+    def test_process_import_ordinals_and_literal_names(self):
+        from test_variant_cli import oleaut_fixture
+        for dll, ordinal in [("COMCTL32.dll", 8), ("SHELL32.dll", 180)]:
+            for symbol in (ordinal, f"#{ordinal}", 65534):
+                with self.subTest(dll=dll, symbol=symbol):
+                    guest = oleaut_fixture(return_value(42), bytes(16), bytes(16), dll=dll,
+                                           symbol=symbol)
+                    run = self.run_file(guest, process=True)
+                    if symbol == ordinal:
+                        self.assertEqual(run.returncode, 42, run.stderr)
+                    else:
+                        label = symbol if isinstance(symbol, str) else f"#{symbol}"
+                        self.assertEqual(run.returncode, 1, run.stderr)
+                        self.assertIn(f"unresolved PE import: {dll}!{label}", run.stderr)
+
+    def test_executable_section_iat_prefix(self):
+        from test_file_cli import DATA_RAW, IAT, IMPORT_TABLE, file_fixture, push
+        # CloseHandle(-1) via the dedicated .text IAT prefix preceding entry.
+        data = file_fixture(push(0xffffffff) + b"\xff\x15" + struct.pack("<I", 0x401008) + b"\xc3")
+        data[TEXT_RAW:TEXT_RAW + 16] = data[DATA_RAW + IAT:DATA_RAW + IAT + 16]
+        struct.pack_into("<I", data, DATA_RAW + IMPORT_TABLE + 16, TEXT_RVA)
+        struct.pack_into("<II", data, OPTIONAL + 96 + 12 * 8, TEXT_RVA, 16)
+        run = self.run_file(data)
+        self.assertEqual((run.returncode, run.stdout), (0, "1\n"), run.stderr)
+        for start, size in [(TEXT_RVA, 20), (TEXT_RVA + 4, 12), (0, 0)]:
+            with self.subTest(start=start, size=size):
+                struct.pack_into("<II", data, OPTIONAL + 96 + 12 * 8, start, size)
+                self.assert_rejected(data, "PE32 load: invalid or unsupported PE import table")
 
     def test_resource_checked_before_relocations(self):
         # The HIGHLOW entry applies to the absolute MOV operand in both fixtures.

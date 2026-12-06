@@ -48,6 +48,7 @@ typedef struct {
 
 typedef struct {
     uint32_t code_rva;
+    uint32_t tib_va; /* Zero selects the adapter's isolated FS:[0] fallback. */
     uint32_t stack_min;
     R86ImportHandler handler;
     void *context;

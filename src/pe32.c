@@ -6,6 +6,7 @@
 #include "pe_bytes.h"
 #include "pe_imports.h"
 #include "pe_reloc.h"
+#include "pe_config.h"
 #include "file_imports.h"
 #include "import_catalog.h"
 
@@ -194,9 +195,14 @@ static R86PeStatus read_directories(const uint8_t *file, Layout *layout, R86PeIm
         switch (i) {
         case 1:  layout->dirs.descriptors = range; break;
         case 12: layout->dirs.iat = range; break;
+        case 10:
+            if (!directory_bytes(file, layout, range)) return R86_PE_LOAD_CONFIG;
+            layout->dirs.config = range;
+            continue;
         case 2:
             if (!valid_resource(directory_bytes(file, layout, range), range.size))
                 return R86_PE_RESOURCE;
+            layout->dirs.resources = range;
             continue;
         case 5: {
             const uint8_t *bytes = directory_bytes(file, layout, range);
@@ -230,9 +236,14 @@ static R86PeStatus map_sections(const uint8_t *file, const Layout *layout, R86Pe
         if (!s.copy_size)
             continue;
         regions[count++] = (R86PeRegion){{s.rva, s.copy_size}, file + s.file_offset,
-                                         (s.flags & UINT32_C(0x20000000)) != 0};
+                                         (s.flags & UINT32_C(0x20000000)) != 0,
+                                         (s.flags & UINT32_C(0x80000000)) != 0};
         memcpy(image->bytes + s.rva, file + s.file_offset, s.copy_size);
     }
+    image->resource_rva = layout->dirs.resources.rva;
+    image->resource_size = layout->dirs.resources.size;
+    R86PeStatus status = r86_pe_load_config(layout->dirs.config, regions, count, image);
+    if (status != R86_PE_OK) return status;
     return r86_pe_bind_imports(&layout->dirs, regions, count, image, error);
 }
 
@@ -312,6 +323,8 @@ const char *r86_pe_message(R86PeStatus status)
     case R86_PE_RESOURCE:  return "invalid PE resource directory";
     case R86_PE_RELOCATION: return "invalid PE base relocation directory";
     case R86_PE_RELOCATION_TYPE: return "unsupported i386 base relocation type";
+    case R86_PE_LOAD_CONFIG: return "invalid or unsupported PE load configuration";
+    case R86_PE_COOKIE_FAILURE: return "unable to initialize guest security cookie";
     case R86_PE_LAYOUT:    return "invalid or oversized PE image layout";
     case R86_PE_SECTION:   return "invalid PE section range or alignment";
     case R86_PE_OVERLAP:   return "overlapping PE sections";

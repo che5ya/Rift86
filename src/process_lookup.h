@@ -12,6 +12,7 @@ typedef struct {
     uint32_t *value;
 } R86LookupCall;
 int r86_codepage_convert(R86LookupCall *call, int to_wide);
+uint32_t r86_codepage_ansi(void);
 uint32_t r86_codepage_oem(void);
 
 #endif

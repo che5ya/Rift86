@@ -29,6 +29,7 @@ typedef struct {
     uint32_t crt_base;
     R86PeRange written[MAX_DESCRIPTORS];
     unsigned tables;
+    int executable_iat_prefix;
 } Imports;
 
 static uint32_t dword(const uint8_t *p)
@@ -130,8 +131,10 @@ static R86PeStatus resolve(const Imports *imports, const char *dll, uint32_t loo
         if (!name)
             return R86_PE_IMPORT;
     }
-    if (imports->crt_base && name) {
-        *id = r86_process_import(dll, name, imports->crt_base);
+    char symbol[16];
+    if (!name) snprintf(symbol, sizeof symbol, "#%u", ordinal);
+    if (imports->crt_base && (!name || name[0] != '#')) {
+        *id = r86_process_import(dll, name ? name : symbol, imports->crt_base);
         if (*id) return R86_PE_OK;
     }
     const ApiExport *api = dll_exports(dll);
@@ -143,8 +146,6 @@ static R86PeStatus resolve(const Imports *imports, const char *dll, uint32_t loo
     }
     if (name)
         return unresolved(imports, dll, name);
-    char symbol[16];
-    snprintf(symbol, sizeof symbol, "#%u", ordinal);
     return unresolved(imports, dll, symbol);
 }
 
@@ -161,7 +162,7 @@ static int record_iat(Imports *imports, uint32_t rva, uint32_t size)
 
 static uint32_t iat_capacity(const Imports *imports, uint32_t iat_rva, View iat)
 {
-    if (iat.executable)
+    if (iat.executable && !imports->executable_iat_prefix)
         return 0;
     R86PeRange dir = imports->dirs->iat;
     if (!dir.size)
@@ -210,6 +211,11 @@ R86PeStatus r86_pe_bind_imports(const R86PeDirectories *dirs, const R86PeRegion 
     Imports imports = {.dirs = dirs, .regions = regions, .count = count, .image = image->bytes,
                        .crt_base = image->process_size ? image->base + image->process_rva : 0,
                        .error = error};
+    /* A linker can merge its import data into .text. Only the declared IAT
+     * prefix preceding the entry may be patched in an executable section.
+     * Lookups always read the original file; guest stores still protect .text. */
+    imports.executable_iat_prefix = dirs->iat.rva == image->code_rva &&
+        dirs->iat.size <= image->entry - image->base - image->code_rva;
     View desc = at(&imports, dirs->descriptors.rva);
     if (dirs->descriptors.size > desc.size || dirs->iat.size > at(&imports, dirs->iat.rva).size)
         return R86_PE_IMPORT;

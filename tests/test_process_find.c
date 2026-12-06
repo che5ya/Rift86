@@ -22,17 +22,22 @@ static uint32_t call(const char *name, uint32_t first, uint32_t second, int stat
     r86_put_u32(ram, first);
     r86_put_u32(ram + 4, second);
     assert(r86_find_dispatch(&find, name, BASE, &argc, &value) == status);
-    assert(argc == (strcmp(name, "FindClose") ? 2u : 1u));
+    assert(argc == (!strcmp(name, "FindClose") || !strcmp(name, "SetCurrentDirectoryW") ? 1u : 2u));
     return value;
 }
 
-static uint32_t start(const char *pattern)
+static void path(const char *pattern)
 {
     size_t len = strlen(pattern);
     for (size_t i = 0; i <= len; ++i) {
         ram[PATH_RVA + 2 * i] = (uint8_t)pattern[i];
         ram[PATH_RVA + 2 * i + 1] = 0;
     }
+}
+
+static uint32_t start(const char *pattern)
+{
+    path(pattern);
     return call("FindFirstFileW", BASE + PATH_RVA, BASE + DATA_RVA, 1);
 }
 
@@ -91,6 +96,27 @@ static void check_cwd(void)
     assert(call("GetCurrentDirectoryW", 4, BASE + DATA_RVA, 1) == 3);
     assert(!memcmp(ram + DATA_RVA, root, sizeof root) && ram[DATA_RVA + sizeof root] == 0xcc);
     assert(call("GetCurrentDirectoryW", 4, BASE + sizeof ram - 1, -1) == BASE + sizeof ram - 1);
+    path("nested");
+    assert(call("SetCurrentDirectoryW", BASE + PATH_RVA, 0, 1));
+    assert(call("GetCurrentDirectoryW", 0, 0, 1) == 10);
+    assert(call("GetCurrentDirectoryW", 10, BASE + DATA_RVA, 1) == 9);
+    const char guest_dir[] = "R:\\nested";
+    for (size_t i = 0; i < sizeof guest_dir; ++i)
+        assert(pe_u16(ram + DATA_RVA + 2*i) == (unsigned)guest_dir[i]);
+    for (unsigned attempt = 0; attempt < 2; ++attempt) {
+        uint32_t file = start(attempt ? "R:payload.bin" : "payload.bin");
+        assert(file != UINT32_MAX && call("FindClose", file, 0, 1));
+    }
+    path("payload.bin");
+    assert(!call("SetCurrentDirectoryW", BASE + PATH_RVA, 0, 1) && platform.last_error == 267);
+    path("..\\..");
+    assert(!call("SetCurrentDirectoryW", BASE + PATH_RVA, 0, 1));
+    path("..\\escape");
+    assert(!call("SetCurrentDirectoryW", BASE + PATH_RVA, 0, 1));
+    assert(call("GetCurrentDirectoryW", 0, 0, 1) == 10); /* Retains nested on failure. */
+    path("..");
+    assert(call("SetCurrentDirectoryW", BASE + PATH_RVA, 0, 1));
+    assert(call("GetCurrentDirectoryW", 4, BASE + DATA_RVA, 1) == 3);
     uint32_t argc = 1, value = 0;
     assert(r86_find_dispatch(&find, "FindFirstFileW", BASE, &argc, &value) == -1 && value == BASE);
     assert(!r86_find_dispatch(&find, "Unrelated", BASE, &argc, &value));

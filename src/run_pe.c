@@ -5,6 +5,15 @@
 #include "process_user.h"
 #include "process_lookup.h"
 #include "process_find.h"
+#include "process_gui.h"
+#include "process_format.h"
+#include "process_lstring.h"
+#include "process_locale.h"
+#include "process_shell.h"
+#include "process_shell_disk.h"
+#include "process_local.h"
+#include "process_resource.h"
+#include "process_startup.h"
 #include "process_kernel.h"
 #include "process_console.h"
 #include "process_system.h"
@@ -86,6 +95,8 @@ typedef struct {
     R86CrtBridge crt;
     R86PlatformBridge platform;
     R86TokenBridge tokens;
+    R86GuiBridge gui;
+    R86LocalBridge local;
     R86Console console;
     R86FindBridge find;
     unsigned char called[512]; /* One bit per reserved process import slot. */
@@ -95,10 +106,27 @@ typedef struct {
 static int process_import(RunnerImports *imports, const R86ProcessImport *symbol, uint32_t args_va,
                           uint32_t *argc, uint32_t *value)
 {
+    if (r86_same_dll(symbol->dll, "KERNEL32.dll") ||
+        (r86_same_dll(symbol->dll, "USER32.dll") && !strcmp(symbol->name, "LoadStringW"))) {
+        int resource = r86_resource_dispatch(&imports->platform, symbol->name, args_va, argc, value);
+        if (resource) return resource;
+    }
+    int locale = r86_locale_dispatch(&imports->platform, symbol, args_va, argc, value);
+    if (locale) return locale;
+    int gui = r86_gui_dispatch(&imports->gui, symbol, args_va, argc, value);
+    if (gui) return gui;
+    if (r86_same_dll(symbol->dll, "SHLWAPI.dll")) {
+        int file = r86_shell_file_dispatch(&imports->local, symbol->name, args_va, argc, value);
+        if (file) return file;
+        return r86_shell_dispatch(&imports->process, symbol->name, args_va, argc, value);
+    }
     if (r86_same_dll(symbol->dll, "MSVCRT.dll"))
         return r86_crt_dispatch(&imports->crt, symbol->name, args_va, argc, value);
-    if (r86_same_dll(symbol->dll, "USER32.dll"))
+    if (r86_same_dll(symbol->dll, "USER32.dll")) {
+        int formatted = r86_format_dispatch(&imports->process, symbol->name, args_va, argc, value);
+        if (formatted) return formatted;
         return r86_user_dispatch(&imports->process, symbol->name, args_va, argc, value);
+    }
     if (r86_same_dll(symbol->dll, "ADVAPI32.dll"))
         return r86_token_dispatch(&imports->tokens, symbol->name, args_va, argc, value);
     if (!r86_same_dll(symbol->dll, "KERNEL32.dll")) return 0;
@@ -106,7 +134,13 @@ static int process_import(RunnerImports *imports, const R86ProcessImport *symbol
         int token = r86_token_dispatch(&imports->tokens, symbol->name, args_va, argc, value);
         if (token) return token;
     }
-    int handled = r86_lookup_dispatch(&imports->platform, symbol->name, args_va, argc, value);
+    int handled = r86_lstring_dispatch(&imports->process, symbol->name, args_va, argc, value);
+    if (handled) return handled;
+    handled = r86_local_dispatch(&imports->local, symbol->name, args_va, argc, value);
+    if (handled) return handled;
+    handled = r86_startup_dispatch(&imports->platform, symbol->name, args_va, argc, value);
+    if (handled) return handled;
+    handled = r86_lookup_dispatch(&imports->platform, symbol->name, args_va, argc, value);
     if (handled) return handled;
     handled = r86_kernel_dispatch(&imports->platform, symbol->name, args_va, argc, value);
     if (handled) return handled;
@@ -186,6 +220,8 @@ static int run_entry(const R86PeImage *image, int argc, char **argv, int trace)
     imports.variant.bstr = &imports.bstr;
     imports.platform = (R86PlatformBridge){.image=image, .process=&imports.process, .files=&imports.files};
     imports.find.platform = &imports.platform;
+    imports.local.platform = &imports.platform;
+    imports.gui.platform = &imports.platform;
     imports.tokens.platform = &imports.platform;
     r86_file_bridge_init(&imports.files, image->bytes, image->size, image->base);
     imports.files.code_rva = image->code_rva;
@@ -197,6 +233,11 @@ static int run_entry(const R86PeImage *image, int argc, char **argv, int trace)
         goto done;
     }
     if (argc) {
+        uint32_t tib = r86_process_alloc(&imports.process, R86_NT_TIB_SIZE);
+        if (!tib || !r86_win86_set_tib(tib)) {
+            fputs("Cannot initialize guest thread information block\n", stderr);
+            goto done;
+        }
         r86_process_system_start(&imports.platform);
         r86_win86_set_step_limit(20000000);
     }
@@ -219,6 +260,9 @@ static int run_entry(const R86PeImage *image, int argc, char **argv, int trace)
         report_failure(result, &imports.variant);
     }
 done:
+    r86_local_close(&imports.local);
+    r86_resource_close(&imports.platform);
+    r86_gui_close(&imports.gui);
     r86_token_close(&imports.tokens);
     r86_console_close(&imports.console);
     r86_find_close(&imports.find);

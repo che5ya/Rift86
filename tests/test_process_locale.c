@@ -1,0 +1,96 @@
+#include "process_locale.h"
+#include "pe_bytes.h"
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
+
+enum { BASE = 0x400000, BUFFER_RVA = 65 };
+static uint8_t ram[300];
+static R86PeImage image = {.base = BASE, .bytes = ram, .size = sizeof ram,
+                           .code_rva = 220, .code_size = 16};
+static R86Process process = {.image = &image};
+static R86PlatformBridge bridge = {.process = &process};
+
+static uint32_t call(const char *name, unsigned n, int status)
+{
+    const char *dll = !strcmp(name, "GetKeyboardLayout") ? "user32.dll" : "kernel32.dll";
+    R86ProcessImport s = {dll, name};
+    uint32_t argc = 4, result = 0;
+    assert(r86_locale_supported(&s));
+    assert(r86_locale_dispatch(&bridge, &s, BASE, &argc, &result) == status);
+    assert(argc == n);
+    return result;
+}
+
+static void check_pages(void)
+{
+    r86_put_u32(ram, 65001);
+    r86_put_u32(ram + 4, BASE + BUFFER_RVA);
+    memset(ram + BUFFER_RVA - 1, 0xcc, 22);
+    assert(call("IsValidCodePage", 1, 1));
+    assert(call("GetCPInfo", 2, 1));
+    assert(pe_u32(ram + BUFFER_RVA) == 4 && ram[BUFFER_RVA + 4] == '?');
+    for (unsigned i = 6; i < 18; ++i) assert(!ram[BUFFER_RVA + i]);
+    assert(ram[BUFFER_RVA - 1] == 0xcc && ram[BUFFER_RVA + 20] == 0xcc);
+    r86_put_u32(ram + 4, BASE + 216);
+    assert(call("GetCPInfo", 2, -1) == BASE + 216);
+    r86_put_u32(ram, 0xfffffffe);
+    r86_put_u32(ram + 4, BASE + BUFFER_RVA);
+    assert(!call("IsValidCodePage", 1, 1) && !call("GetCPInfo", 2, 1));
+    assert(bridge.last_error == 87);
+    r86_put_u32(ram, 1252);
+    r86_put_u32(ram + 4, 0x81);
+    assert(!call("IsDBCSLeadByteEx", 2, 1));
+#ifdef _WIN32
+    r86_put_u32(ram, 949);
+    r86_put_u32(ram + 4, 0xc7);
+    assert(call("IsDBCSLeadByteEx", 2, 1) == (IsDBCSLeadByteEx(949, 0xc7) != FALSE));
+#endif
+}
+
+static void check_locale(void)
+{
+    r86_put_u32(ram, 0);
+    uint32_t layout = call("GetKeyboardLayout", 1, 1);
+#ifdef _WIN32
+    assert(layout == (uint32_t)(uintptr_t)GetKeyboardLayout(0));
+#else
+    assert(layout == 0x04090409);
+#endif
+    r86_put_u32(ram, 0x0409);
+    r86_put_u32(ram + 4, 0x1004);
+    r86_put_u32(ram + 8, 0);
+    r86_put_u32(ram + 12, 0);
+    assert(call("GetLocaleInfoA", 4, 1) == 5);
+    r86_put_u32(ram + 8, BASE + BUFFER_RVA);
+    r86_put_u32(ram + 12, 4);
+    memset(ram + BUFFER_RVA, 0xcc, 11);
+    assert(!call("GetLocaleInfoA", 4, 1) && bridge.last_error == 122 && ram[BUFFER_RVA] == 0xcc);
+    r86_put_u32(ram + 12, 5);
+    assert(call("GetLocaleInfoA", 4, 1) == 5 && !memcmp(ram + BUFFER_RVA, "1252", 5));
+    assert(call("GetLocaleInfoW", 4, 1) == 5);
+    const uint8_t expected[] = {'1',0,'2',0,'5',0,'2',0,0,0};
+    assert(!memcmp(ram + BUFFER_RVA, expected, 10) && ram[BUFFER_RVA + 10] == 0xcc);
+    r86_put_u32(ram + 4, 0x20001004);
+    assert(call("GetLocaleInfoW", 4, 1) == 2 && pe_u32(ram + BUFFER_RVA) == 1252);
+    assert(call("GetLocaleInfoA", 4, 1) == 4 && pe_u32(ram + BUFFER_RVA) == 1252);
+    r86_put_u32(ram + 8, BASE + 298);
+    assert(call("GetLocaleInfoA", 4, -1) == BASE + 298);
+    R86ProcessImport s = {"USER32.dll", "GetCPInfo"};
+    uint32_t argc = 0, value;
+    assert(!r86_locale_supported(&s) && !r86_locale_dispatch(&bridge, &s, BASE, &argc, &value));
+    s.dll = "KERNEL32.dll";
+    assert(r86_locale_dispatch(&bridge, &s, BASE, &argc, &value) == -1 && value == BASE);
+}
+
+int main(void)
+{
+    check_pages();
+    check_locale();
+    puts("PASS: guest code-page tables, keyboard layout, locale data and buffer sizes");
+    return 0;
+}

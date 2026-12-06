@@ -159,6 +159,26 @@ uint32_t r86_platform_current_id(bool thread)
 #endif
 }
 
+static uint32_t expand_environment(R86PlatformCall *c)
+{
+    /* The guest process begins with an empty environment and offers no Win32
+     * environment mutation API. Every %name% therefore remains literal. */
+    uint32_t source = c->a[0], dest = c->a[1], units = 0;
+    if (!source) { c->bridge->last_error = 87; return 0; }
+    const uint8_t *ch;
+    do {
+        ch = r86_platform_range(c, source + 2 * units, 2, false);
+        if (!ch) return 0;
+        ++units;
+    } while (pe_u16(ch));
+    if (!dest || c->a[2] < units) return units;
+    size_t bytes = 2u * units;
+    uint8_t *out = r86_platform_range(c, dest, bytes, true);
+    if (!out) return 0;
+    memmove(out, ch + 2 - bytes, bytes);
+    return units; /* Includes the terminating WCHAR. */
+}
+
 uint32_t r86_platform_system(R86PlatformCall *c)
 {
     switch (c->operation) {
@@ -181,6 +201,7 @@ uint32_t r86_platform_system(R86PlatformCall *c)
     case R86P_GetVersion: return win_version();
     case R86P_GetVersionExW: return version_ex(c);
     case R86P_GetCommandLineW: return c->bridge->process->command_line_w;
+    case R86P_ExpandEnvironmentStringsW: return expand_environment(c);
     case R86P_GetModuleFileNameW: return file_name(c);
     default: return 0;
     }

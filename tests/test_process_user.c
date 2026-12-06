@@ -3,6 +3,10 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
 
 static const uint32_t base = 0x400000;
 static uint8_t memory[128];
@@ -58,10 +62,49 @@ static void test_previous(void)
     assert(r86_user_dispatch(&process, "not_exported", base, &argc, &va) == 0);
 }
 
+static void test_wide_navigation(void)
+{
+    const uint32_t start = base + 31; /* Unaligned guest UTF-16 is copied for USER32. */
+    const uint16_t text[] = {0xd55c, 0xae00, 'a', 0x0301, 0xd83d, 0xde00, 0};
+    for (unsigned i = 0; i < sizeof text / sizeof text[0]; ++i) {
+        memory[31 + i * 2] = (uint8_t)text[i];
+        memory[32 + i * 2] = (uint8_t)(text[i] >> 8);
+    }
+    assert(r86_user_supported("CharNextW") && r86_user_supported("CharPrevW"));
+    assert(!r86_user_supported("CharLowerBuffW"));
+    for (unsigned i = 0; i < sizeof text / sizeof text[0]; ++i) {
+#ifdef _WIN32
+        WCHAR native[sizeof text / sizeof text[0]];
+        memcpy(native, text, sizeof text);
+        unsigned next = (unsigned)(CharNextW(native + i) - native);
+        unsigned prev = (unsigned)(CharPrevW(native, native + i) - native);
+#else
+        const unsigned forward[] = {1, 2, 4, 4, 5, 6, 6};
+        const unsigned backward[] = {0, 0, 1, 2, 2, 4, 5};
+        unsigned next = forward[i], prev = backward[i];
+#endif
+        r86_put_u32(memory, start + 2 * i);
+        assert(invoke("CharNextW", 1, 1) == start + 2 * next);
+        r86_put_u32(memory, start);
+        r86_put_u32(memory + 4, start + 2 * i);
+        assert(invoke("CharPrevW", 2, 1) == start + 2 * prev);
+    }
+    r86_put_u32(memory + 4, start + 1);
+    assert(invoke("CharPrevW", 2, -1) == start + 1);
+    r86_put_u32(memory + 4, start + 14);
+    assert(invoke("CharPrevW", 2, -1) == start + 14);
+    memory[126] = 'q'; memory[127] = 0;
+    r86_put_u32(memory, base + 126);
+    assert(invoke("CharNextW", 1, -1) == base + 128);
+    r86_put_u32(memory, 0);
+    assert(invoke("CharNextW", 1, -1) == 0);
+}
+
 int main(void)
 {
     test_upper();
     test_previous();
+    test_wide_navigation();
     puts("PASS: process USER32 Unicode casing and multibyte navigation");
     return 0;
 }

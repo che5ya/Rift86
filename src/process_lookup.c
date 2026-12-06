@@ -3,20 +3,32 @@
 #include "oleaut_imports.h"
 #include "process_find.h"
 #include "process_kernel.h"
+#include "process_gui.h"
+#include "process_user.h"
+#include "process_format.h"
+#include "process_lstring.h"
+#include "process_locale.h"
+#include "process_shell.h"
+#include "process_shell_disk.h"
+#include "process_local.h"
+#include "process_startup.h"
 #include "process_token.h"
 #include "pe_bytes.h"
 
 #include <string.h>
 
-static const char *const modules[] = {"kernel32.dll", "msvcrt.dll", "user32.dll", "oleaut32.dll", "advapi32.dll"};
+static const char *const modules[] = {"kernel32.dll", "msvcrt.dll", "user32.dll", "oleaut32.dll", "advapi32.dll",
+                                      "ole32.dll", "comctl32.dll", "shlwapi.dll"};
+_Static_assert(sizeof modules / sizeof modules[0] == sizeof(((R86PlatformBridge *)0)->module_refs) / sizeof(uint32_t),
+               "one reference counter per system module");
 /* Opaque IDs cannot alias a 64-KiB-aligned PE base. */
 #define MODULE_ID(i) (UINT32_C(0x71000001) + 2u * (uint32_t)(i))
 
-typedef enum { HANDLE_A, HANDLE_W, LOAD_W, RELEASE, PROC, OEM, MB_TO_W, W_TO_MB } LookupOp;
+typedef enum { HANDLE_A, HANDLE_W, LOAD_W, RELEASE, PROC, OEM, ACP, MB_TO_W, W_TO_MB } LookupOp;
 static const struct { const char *name; LookupOp op; unsigned args; } apis[] = {
     {"GetModuleHandleA", HANDLE_A, 1}, {"GetModuleHandleW", HANDLE_W, 1},
     {"LoadLibraryW", LOAD_W, 1}, {"FreeLibrary", RELEASE, 1}, {"GetProcAddress", PROC, 2},
-    {"GetOEMCP", OEM, 0}, {"MultiByteToWideChar", MB_TO_W, 6}, {"WideCharToMultiByte", W_TO_MB, 8}
+    {"GetACP", ACP, 0}, {"GetOEMCP", OEM, 0}, {"MultiByteToWideChar", MB_TO_W, 6}, {"WideCharToMultiByte", W_TO_MB, 8}
 };
 
 static int error(R86LookupCall *call, uint32_t code)
@@ -75,17 +87,20 @@ static int module(R86LookupCall *call, LookupOp op)
 
 static int supported(const char *dll, const char *name)
 {
+    if (r86_locale_supported(&(R86ProcessImport){dll, name})) return 1;
+    if (r86_gui_supported(&(R86ProcessImport){dll, name})) return 1;
+    if (r86_same_dll(dll, "shlwapi.dll")) return r86_shell_file_supported(name) || r86_shell_supported(name);
     if (r86_same_dll(dll, "kernel32.dll")) {
         for (size_t i = 0; i < sizeof apis / sizeof apis[0]; ++i)
             if (!strcmp(name, apis[i].name)) return 1;
-        return r86_platform_supported(name) || r86_kernel_supported(name) ||
+        return r86_lstring_supported(name) || r86_local_supported(name) || r86_startup_supported(name) || r86_platform_supported(name) || r86_kernel_supported(name) ||
                r86_find_supported(name) || !strcmp(name, "SetConsoleCtrlHandler");
     }
     if (r86_same_dll(dll, "advapi32.dll")) return r86_token_supported(name);
     if (r86_same_dll(dll, "msvcrt.dll"))
         return r86_crt_supported(name) || !strcmp(name, "_iob") || !strcmp(name, "_adjust_fdiv");
     if (r86_same_dll(dll, "user32.dll"))
-        return !strcmp(name, "CharUpperW") || !strcmp(name, "CharPrevExA");
+        return r86_format_supported(name) || r86_user_supported(name);
     return 0;
 }
 
@@ -144,6 +159,7 @@ int r86_lookup_dispatch(R86PlatformBridge *bridge, const char *name, uint32_t ar
         switch (apis[i].op) {
         case HANDLE_A: case HANDLE_W: case LOAD_W: return module(&call, apis[i].op);
         case RELEASE: case PROC: return resolve(&call, apis[i].op);
+        case ACP: *value = r86_codepage_ansi(); return 1;
         case OEM: *value = r86_codepage_oem(); return 1;
         case MB_TO_W: case W_TO_MB: return r86_codepage_convert(&call, apis[i].op == MB_TO_W);
         }

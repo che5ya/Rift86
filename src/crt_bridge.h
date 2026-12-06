@@ -10,6 +10,7 @@ typedef struct {
     uint32_t app_type, matherr, fp_control;
     uint32_t *onexit;
     size_t count, capacity;
+    unsigned lock_depth[64]; /* Recursive CRT locks for the single guest thread. */
     R86Result callback_error;
 } R86CrtBridge;
 

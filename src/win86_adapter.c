@@ -76,6 +76,26 @@ static int dispatch(void *unused, uint32_t target, uint32_t args_va, uint32_t *a
     return handled;
 }
 
+int r86_win86_set_tib(uint32_t guest_va)
+{
+    if (thread.running || !thread.ram.bytes || !guest_va || (guest_va & 3) ||
+        guest_va < thread.ram.base || guest_va > thread.binding.stack_min ||
+        R86_NT_TIB_SIZE > thread.binding.stack_min - guest_va)
+        return 0;
+    uint32_t rva = guest_va - thread.ram.base;
+    if (rva < thread.ram.code_size && rva + R86_NT_TIB_SIZE > thread.binding.code_rva)
+        return 0;
+
+    /* winnt.h NT_TIB32 layout, including three unused pointer-sized fields. */
+    uint32_t words[] = {UINT32_MAX, thread.stack_top, thread.binding.stack_min, 0, 0, 0, guest_va};
+    uint8_t *tib = thread.ram.bytes + rva;
+    for (unsigned i = 0; i < sizeof words / sizeof words[0]; ++i)
+        for (unsigned j = 0; j < 4; ++j)
+            tib[4 * i + j] = (uint8_t)(words[i] >> (8 * j));
+    thread.binding.tib_va = guest_va;
+    return 1;
+}
+
 void r86_win86_set_step_limit(uint32_t limit)
 {
     if (!thread.running)

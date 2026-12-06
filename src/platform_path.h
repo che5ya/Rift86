@@ -1,7 +1,6 @@
 #ifndef RIFT86_PLATFORM_PATH_H
 #define RIFT86_PLATFORM_PATH_H
 #include "platform_internal.h"
-enum { R86_PATH_UNITS = 260 };
 
 typedef struct {
     uint16_t name[R86_PATH_UNITS]; /* Normalized relative components separated by backslashes. */

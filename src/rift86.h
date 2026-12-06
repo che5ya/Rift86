@@ -60,7 +60,7 @@ typedef struct {
 R86Result r86_run_context(R86Context *cpu, const uint8_t *memory, size_t memory_size,
                           uint32_t return_address, uint32_t step_limit);
 
-enum { R86_MAX_ARGS = 8, R86_MAX_IMPORT_ARGS = 12 };
+enum { R86_MAX_ARGS = 8, R86_MAX_IMPORT_ARGS = 12, R86_NT_TIB_SIZE = 28 };
 
 typedef struct {
     const uint32_t *args;

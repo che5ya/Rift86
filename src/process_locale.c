@@ -1,0 +1,177 @@
+/* Notepad2's code-page checks and Scintilla's input-language query use these
+ * Win86emu kernel32/user32 stdcall signatures. All buffers stay in guest RAM. */
+#include "process_locale.h"
+#include "pe_bytes.h"
+#include "platform_internal.h"
+
+#include <limits.h>
+#include <stdbool.h>
+#include <stdlib.h>
+#include <string.h>
+
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
+
+typedef enum { CP_INFO, CP_VALID, LEAD_BYTE, INFO_A, INFO_W, KEYBOARD } LocaleOp;
+static const struct { const char *dll, *name; LocaleOp op; unsigned n; } exports[] = {
+    {"KERNEL32.dll", "GetCPInfo", CP_INFO, 2}, {"KERNEL32.dll", "IsValidCodePage", CP_VALID, 1},
+    {"KERNEL32.dll", "IsDBCSLeadByteEx", LEAD_BYTE, 2},
+    {"KERNEL32.dll", "GetLocaleInfoA", INFO_A, 4}, {"KERNEL32.dll", "GetLocaleInfoW", INFO_W, 4},
+    {"USER32.dll", "GetKeyboardLayout", KEYBOARD, 1}
+};
+
+typedef struct {
+    R86PlatformBridge *b;
+    uint32_t a[4], *value;
+} LocaleCall;
+enum { NUM_EXPORTS = sizeof exports / sizeof exports[0] };
+
+static unsigned lookup(const R86ProcessImport *s)
+{
+    for (unsigned i = 0; i < NUM_EXPORTS; ++i)
+        if (!strcmp(s->name, exports[i].name) && r86_same_dll(s->dll, exports[i].dll)) return i;
+    return NUM_EXPORTS;
+}
+
+int r86_locale_supported(const R86ProcessImport *symbol)
+{
+    return lookup(symbol) != NUM_EXPORTS;
+}
+
+static int fail(LocaleCall *c, uint32_t error)
+{
+    c->b->last_error = error;
+    *c->value = 0;
+    return 1;
+}
+
+static int copy_out(LocaleCall *c, uint32_t va, const void *src, size_t n)
+{
+    uint8_t *out = r86_process_span(c->b->process, va, n, 1);
+    if (!out) { *c->value = va; return -1; }
+    memcpy(out, src, n);
+    return 1;
+}
+
+#ifndef _WIN32
+/* Match the encoding set supported by process_codepage.c on the headless
+ * host. The Windows backend always uses the device's installed NLS tables. */
+static bool portable_page(uint32_t page)
+{
+    return page == 1252 || page == 437 || page == 65001;
+}
+#endif
+
+static int cp_info(LocaleCall *c)
+{
+    uint32_t cp = c->a[0];
+    uint8_t data[20] = {0}; /* CPINFO on x86: MaxCharSize, DefaultChar[2], LeadByte[12]. */
+    if (!c->a[1]) return fail(c, 87);
+#ifdef _WIN32
+    CPINFO info;
+    if (!GetCPInfo(cp, &info)) return fail(c, GetLastError());
+    r86_put_u32(data, info.MaxCharSize);
+    memcpy(data + 4, info.DefaultChar, 2);
+    memcpy(data + 6, info.LeadByte, 12);
+#else
+    if (!portable_page(cp) && cp != 0 && cp != 1) return fail(c, 87);
+    r86_put_u32(data, cp == 65001 ? 4 : 1);
+    data[4] = '?';
+#endif
+    *c->value = 1;
+    return copy_out(c, c->a[1], data, sizeof data);
+}
+
+#ifdef _WIN32
+static int locale_info(LocaleCall *c, bool wide)
+{
+    uint32_t lcid = c->a[0], flags = c->a[1], va = c->a[2], capacity = c->a[3];
+    if (capacity > INT_MAX || (capacity && !va)) return fail(c, 87);
+    int n = wide ? GetLocaleInfoW(lcid, flags, NULL, 0) : GetLocaleInfoA(lcid, flags, NULL, 0);
+    if (!n) return fail(c, GetLastError());
+    *c->value = (uint32_t)n;
+    if (!capacity) return 1;
+    if (capacity < (unsigned)n) return fail(c, 122);
+    size_t width = wide ? 2 : 1;
+    void *buffer = malloc((size_t)n * width);
+    if (!buffer) return fail(c, 8);
+    n = wide ? GetLocaleInfoW(lcid, flags, buffer, n) : GetLocaleInfoA(lcid, flags, buffer, n);
+    int status;
+    if (n) {
+        *c->value = (uint32_t)n;
+        status = copy_out(c, va, buffer, (size_t)n * width);
+    } else status = fail(c, GetLastError());
+    free(buffer);
+    return status;
+}
+#else
+static int locale_info(LocaleCall *c, bool wide)
+{
+    uint32_t lcid = c->a[0], flags = c->a[1], capacity = c->a[3];
+    if (lcid != 0x0409 && lcid != 0x0400 && lcid != 0x0800 && lcid != 0) return fail(c, 87);
+    if (capacity > INT_MAX || (capacity && !c->a[2])) return fail(c, 87);
+    uint32_t kind = flags & UINT32_C(0x1fffffff);
+    bool number = (flags & UINT32_C(0x20000000)) != 0;
+    const char *text;
+    if (kind == 0x1004) text = "1252";  /* LOCALE_IDEFAULTANSICODEPAGE */
+    else if (kind == 0x0d) text = "1";   /* LOCALE_IMEASURE: US customary */
+    else if (kind == 0x0f && !number) text = ","; /* LOCALE_STHOUSAND */
+    else return fail(c, 1004);
+    uint32_t n = number ? (wide ? 2u : 4u) : (uint32_t)strlen(text) + 1;
+    *c->value = n;
+    if (!capacity) return 1;
+    if (capacity < n) return fail(c, 122);
+    uint8_t data[10] = {0};
+    if (number) r86_put_u32(data, kind == 0x1004 ? 1252 : 1);
+    else for (uint32_t i = 0; i < n; ++i) data[i * (wide ? 2 : 1)] = (uint8_t)text[i];
+    return copy_out(c, c->a[2], data, n * (wide ? 2u : 1u));
+}
+#endif
+
+static int scalar(LocaleCall *c, LocaleOp op)
+{
+    uint32_t arg = c->a[0];
+    if (op == KEYBOARD) {
+        /* The guest can query its own thread. HKL's low word is the language
+         * ID, and its high word identifies the layout. */
+        if (arg && arg != r86_platform_current_id(true)) return fail(c, 1444);
+#ifdef _WIN32
+        *c->value = (uint32_t)(uintptr_t)GetKeyboardLayout(0);
+#else
+        *c->value = UINT32_C(0x04090409);
+#endif
+    } else if (op == CP_VALID) {
+#ifdef _WIN32
+        *c->value = IsValidCodePage(arg) != FALSE;
+#else
+        *c->value = portable_page(arg);
+#endif
+    } else {
+#ifdef _WIN32
+        *c->value = IsDBCSLeadByteEx(arg, (BYTE)c->a[1]) != FALSE;
+#else
+        if (!portable_page(arg) && arg != 0 && arg != 1) return fail(c, 87);
+        *c->value = 0;
+#endif
+    }
+    return 1;
+}
+
+int r86_locale_dispatch(R86PlatformBridge *b, const R86ProcessImport *symbol,
+                        uint32_t args_va, uint32_t *argc, uint32_t *value)
+{
+    unsigned i = lookup(symbol);
+    if (i == NUM_EXPORTS) return 0;
+    unsigned n = exports[i].n;
+    const uint8_t *args = r86_process_span(b->process, args_va, n * 4, 0);
+    if (!args || *argc < n) { *value = args_va; return -1; }
+    LocaleCall c = {.b = b, .value = value};
+    for (unsigned j = 0; j < n; ++j) c.a[j] = pe_u32(args + j * 4);
+    *argc = n;
+    LocaleOp op = exports[i].op;
+    if (op == CP_INFO) return cp_info(&c);
+    if (op == INFO_A || op == INFO_W) return locale_info(&c, op == INFO_W);
+    return scalar(&c, op);
+}

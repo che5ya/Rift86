@@ -3,9 +3,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+typedef enum { PROCESS_HEAP, VIRTUAL_PAGES, LOCAL_BLOCK } AllocationKind;
+
 struct R86Allocation {
     uint32_t va, size;
-    int virtual_pages;
+    AllocationKind kind;
     R86Allocation *next;
 };
 
@@ -37,9 +39,9 @@ static R86Allocation **lookup(R86Process *p, uint32_t va)
     return link;
 }
 
-static uint32_t allocate(R86Process *p, uint32_t size, int virtual_pages)
+static uint32_t allocate(R86Process *p, uint32_t size, AllocationKind kind)
 {
-    uint32_t mask = virtual_pages ? 65535 : 15;
+    uint32_t mask = kind == VIRTUAL_PAGES ? 65535 : 15;
     if (!size) size = 1;
     uint32_t limit = p->crt + p->image->process_size;
     uint64_t start = p->crt + R86_CRT_STATIC_BYTES;
@@ -56,17 +58,17 @@ static uint32_t allocate(R86Process *p, uint32_t size, int virtual_pages)
     }
     R86Allocation *block = malloc(sizeof *block);
     if (!block) return 0;
-    *block = (R86Allocation){(uint32_t)start, size, virtual_pages, *link};
+    *block = (R86Allocation){(uint32_t)start, size, kind, *link};
     *link = block;
     return block->va;
 }
 
-static int release(R86Process *p, uint32_t va, int virtual_pages)
+static int release(R86Process *p, uint32_t va, AllocationKind kind)
 {
     if (!va) return 1;
     R86Allocation **link = lookup(p, va);
     R86Allocation *block = *link;
-    if (!block || block->va != va || block->virtual_pages != virtual_pages) return 0;
+    if (!block || block->va != va || block->kind != kind) return 0;
     *link = block->next;
     free(block);
     return 1;
@@ -74,12 +76,22 @@ static int release(R86Process *p, uint32_t va, int virtual_pages)
 
 uint32_t r86_process_alloc(R86Process *p, uint32_t size)
 {
-    return allocate(p, size, 0);
+    return allocate(p, size, PROCESS_HEAP);
 }
 
 int r86_process_free(R86Process *p, uint32_t va)
 {
-    return release(p, va, 0);
+    return release(p, va, PROCESS_HEAP);
+}
+
+uint32_t r86_process_alloc_local(R86Process *p, uint32_t size)
+{
+    return allocate(p, size, LOCAL_BLOCK);
+}
+
+int r86_process_free_local(R86Process *p, uint32_t va)
+{
+    return release(p, va, LOCAL_BLOCK);
 }
 
 /* Free spans usable by the 16-byte-aligned process allocator. Page-aligned
@@ -104,7 +116,7 @@ uint32_t r86_process_alloc_pages(R86Process *p, uint32_t bytes)
     if (!bytes || bytes > UINT32_MAX - 4095)
         return 0;
     uint32_t size = (bytes + 4095) & ~UINT32_C(4095);
-    uint32_t va = allocate(p, size, 1);
+    uint32_t va = allocate(p, size, VIRTUAL_PAGES);
     if (va)
         memset(p->image->bytes + (va - p->image->base), 0, size);
     return va;
@@ -112,14 +124,14 @@ uint32_t r86_process_alloc_pages(R86Process *p, uint32_t bytes)
 
 int r86_process_free_pages(R86Process *p, uint32_t va)
 {
-    return va && release(p, va, 1);
+    return va && release(p, va, VIRTUAL_PAGES);
 }
 
 uint32_t r86_process_realloc(R86Process *p, uint32_t va, uint32_t size)
 {
     if (!va) return r86_process_alloc(p, size);
     R86Allocation *old = *lookup(p, va);
-    if (!old || old->va != va || old->virtual_pages) return 0;
+    if (!old || old->va != va || old->kind != PROCESS_HEAP) return 0;
     if (!size) {
         r86_process_free(p, va);
         return 0;

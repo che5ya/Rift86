@@ -21,14 +21,25 @@ static uint32_t load_bytes(const uint8_t *p, unsigned width)
     return v;
 }
 
+/* A bound FS segment covers precisely the 32-bit NT_TIB. Ordinary guest
+ * pointers to its fields and FS-relative addresses use the same bytes. */
+static bool tib_address(uint32_t base, uint32_t *address, unsigned width)
+{
+    uint32_t offset = *address;
+    if (offset > UINT32_MAX - base) return false;
+    *address = base + offset;
+    return offset <= R86_NT_TIB_SIZE && width <= R86_NT_TIB_SIZE - offset;
+}
+
 bool r86_read(const Machine *m, const R86Context *cpu, Operand op, uint32_t *value, uint32_t *fault)
 {
     if (op.kind == MEMORY) {
         *fault = r86_address(cpu, op);
-        if (op.fs) {
+        if (op.fs && !m->binding.tib_va) {
             if (*fault || op.width != 4 || !m->binding.seh_chain) return false;
             *value = *m->binding.seh_chain;
         } else {
+            if (op.fs && !tib_address(m->binding.tib_va, fault, op.width)) return false;
             if (!contains(m->ram, *fault, op.width)) return false;
             *value = load_bytes(m->ram.bytes + (*fault - m->ram.base), op.width);
         }
@@ -51,11 +62,12 @@ bool r86_write(const Machine *m, R86Context *cpu, Operand op, uint32_t v, uint32
         return true;
     }
     *fault = r86_address(cpu, op);
-    if (op.fs) {
+    if (op.fs && !m->binding.tib_va) {
         if (*fault || op.width != 4 || !m->writable || !m->binding.seh_chain) return false;
         *m->binding.seh_chain = v;
         return true;
     }
+    if (op.fs && !tib_address(m->binding.tib_va, fault, op.width)) return false;
     if (!m->writable || !contains(m->ram, *fault, op.width)) return false;
     if (m->binding.protect_code && m->code.size &&
         (*fault >= m->code.base ? *fault - m->code.base < m->code.size

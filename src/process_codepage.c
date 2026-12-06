@@ -21,6 +21,15 @@ typedef struct {
     size_t bytes;
 } Conversion;
 
+uint32_t r86_codepage_ansi(void)
+{
+#ifdef _WIN32
+    return GetACP();
+#else
+    return 1252;
+#endif
+}
+
 uint32_t r86_codepage_oem(void)
 {
 #ifdef _WIN32
@@ -160,6 +169,37 @@ static size_t convert(Conversion *c, uint8_t *out, size_t capacity)
     return c->error ? 0 : total;
 }
 #endif
+
+int r86_process_ansi_lead_byte(unsigned byte)
+{
+#ifdef _WIN32
+    return IsDBCSLeadByteEx(CP_ACP, (BYTE)byte) != FALSE;
+#else
+    (void)byte;
+    return 0; /* The portable ANSI code page here is Windows-1252 (SBCS). */
+#endif
+}
+
+uint32_t r86_process_ansi_command_line(R86Process *p)
+{
+    uint32_t va = p->command_line_w;
+    const uint8_t *wide = r86_process_span(p, va, 2, 0);
+    if (!wide) return 0;
+    size_t available = p->image->size - (va - p->image->base);
+    size_t bytes = 0;
+    do {
+        if (available - bytes < 2) return 0;
+        bytes += 2;
+    } while (pe_u16(wide + bytes - 2));
+    Conversion c = {.source = wide, .bytes = bytes}; /* CP_ACP, UTF-16LE to narrow */
+    size_t length = convert(&c, NULL, 0);
+    if (!length || length > INT_MAX) return 0;
+    uint32_t dest = r86_process_alloc(p, (uint32_t)length);
+    uint8_t *out = r86_process_span(p, dest, length, 1);
+    if (out && convert(&c, out, length) == length) return dest;
+    r86_process_free(p, dest);
+    return 0;
+}
 
 static int convert_result(R86LookupCall *call, Conversion *c, uint8_t *used)
 {

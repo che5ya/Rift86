@@ -200,6 +200,48 @@ static void check_startup_thunk(void)
     r86_win86_unbind();
 }
 
+static void *read_other_tib(void *unused)
+{
+    (void)unused;
+    uint8_t ram[96] = {0x64,0xa1,0,0,0,0,0xc3}; /* Read NT_TIB.ExceptionList. */
+    CHECK(!r86_win86_set_tib(0x1010));
+    CHECK(r86_win86_bind_section(0x2000, ram, sizeof ram, 48, (R86CodeRange){0,7}));
+    CHECK(r86_win86_set_tib(0x2010));
+    CHECK(EmuExecute(0x2000,0) == UINT32_MAX);
+    r86_win86_unbind();
+    return NULL;
+}
+
+static void check_guest_tib(void)
+{
+    const uint32_t base = 0x1000, tib = base + 48;
+    uint8_t ram[160] = {
+        0x64,0xa1,0x18,0,0,0, 0x8b,0x40,4, 0xc3, /* NT_TIB.Self->StackBase. */
+        0xb8,0x78,0x56,0x34,0x12, 0x64,0xa3,0,0,0,0, 0xc3,
+        0x64,0xa3,0x19,0,0,0, 0xc3              /* Crosses the end of NT_TIB. */
+    };
+    CHECK(r86_win86_bind_section(base, ram, sizeof ram, 112, (R86CodeRange){0,29}));
+    CHECK(r86_win86_set_tib(tib));
+    CHECK(load32(ram+48) == UINT32_MAX && load32(ram+52) == base+sizeof ram);
+    CHECK(load32(ram+56) == base+112 && load32(ram+72) == tib);
+    CHECK(!r86_win86_set_tib(base+4) && !r86_win86_set_tib(tib+1));
+    CHECK(!r86_win86_set_tib(base+96) && !r86_win86_set_tib(UINT32_MAX-3));
+    CHECK(EmuExecute(base,0) == base+sizeof ram);
+    CHECK(EmuExecute(base+10,0) == 0x12345678 && load32(ram+48) == 0x12345678);
+    pthread_t second;
+    CHECK(!pthread_create(&second, NULL, read_other_tib, NULL));
+    CHECK(!pthread_join(second, NULL));
+    CHECK(load32(ram+48) == 0x12345678 && EmuExecute(base,0) == base+sizeof ram);
+    uint8_t before[32];
+    memcpy(before, ram+48, sizeof before);
+    CHECK(EmuExecute(base+22,0) == 0);
+    R86Result result = r86_win86_last().result;
+    CHECK(result.status == R86_MEMORY_FAULT && result.access_address == tib+25);
+    CHECK(memcmp(before, ram+48, sizeof before) == 0);
+    r86_win86_unbind();
+    CHECK(!r86_win86_set_tib(tib));
+}
+
 int main(void)
 {
     uint8_t ram[RAM_SIZE] = {0};
@@ -209,6 +251,7 @@ int main(void)
     check_bind_limits();
     check_import_faults();
     check_startup_thunk();
+    check_guest_tib();
     CHECK(r86_win86_bind(image_base, ram, sizeof ram, IMAGE_SIZE));
     CHECK(EmuInitialize());
     check_call_and_frame(ram);
@@ -217,6 +260,6 @@ int main(void)
     check_thread_state();
     r86_win86_unbind();
     CHECK(EmuExecute(image_base, 0) == 0 && r86_win86_last().result.status == R86_INVALID_ARGUMENT);
-    puts("PASS: Win86emu adapter exports, mapped calls, diagnostics, cdecl thunk, SEH chain and thread isolation");
+    puts("PASS: Win86emu adapter exports, mapped calls, diagnostics, cdecl thunk, guest NT_TIB and thread isolation");
     return EXIT_SUCCESS;
 }

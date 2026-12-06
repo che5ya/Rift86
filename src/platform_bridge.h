@@ -4,13 +4,17 @@
 #include "file_bridge.h"
 #include "process.h"
 
+enum { R86_PATH_UNITS = 260 };
+
 typedef struct {
     const R86PeImage *image;
     R86Process *process;
     R86FileBridge *files;
-    uint32_t module_refs[5]; /* Explicit LoadLibrary references for virtual system DLLs. */
+    uint16_t current_dir[R86_PATH_UNITS]; /* Components inside the R:\ mount; empty at its root. */
+    uint32_t module_refs[8]; /* Explicit LoadLibrary references for virtual system DLLs. */
     uint32_t disk_access[R86_FILE_HANDLES];
     unsigned closed_streams;
+    struct R86LoadedResource *resources; /* Numeric resources issued by this guest module. */
     uint32_t last_error; /* One bridge per executing guest thread. */
     uint64_t created_time, start_kernel_time, start_user_time;
 } R86PlatformBridge;

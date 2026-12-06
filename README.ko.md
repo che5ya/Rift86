@@ -8,7 +8,7 @@ Rift86은 ARM32 Windows에서 기존 x86용 Windows 데스크톱 앱을 실행�
 
 첫 시험 환경은 타사 데스크톱 프로그램을 실행할 수 있도록 설정된 1세대 Surface RT(Tegra 3)와 Windows RT 8.1입니다. 32비트 x86 Windows 실행 파일을 불러와 명령어를 해석하고, 지원하는 Win32 호출을 기기의 Windows RT에 전달하는 구조를 목표로 합니다. 게스트 Windows를 별도로 설치할 필요가 없습니다.
 
-Surface RT에서 x86 시험 프로그램으로 `42` 반환, 파일 생성과 쓰기, 창 메시지 중첩 처리, 매핑된 PE 리소스 값 읽기를 확인했습니다. 같은 기기에서 독립 실행형 x86용 7-Zip 25.01로 한글 이름의 파일과 하위 폴더의 파일을 압축하고 해제했습니다. 이후 시험 후보로는 Notepad2에서 한글 문서를 편집하는 작업이 있습니다. [로드맵](ROADMAP.ko.md)
+Surface RT에서 x86 시험 프로그램으로 `42` 반환, 파일 생성과 쓰기, 창 메시지 중첩 처리, 매핑된 PE 리소스 값 읽기를 확인했습니다. 같은 기기에서 독립 실행형 x86용 7-Zip 25.01로 한글 이름의 파일과 하위 폴더의 파일을 압축하고 해제했습니다. 다음 실기 시험에서는 Notepad2 4.2.25에서 한글 문서를 열고 편집합니다. [로드맵](ROADMAP.ko.md)
 
 ## 기반 코드와 실행 엔진 교체
 
@@ -92,6 +92,23 @@ make device-sevenzip-test SEVENZIP_DIR=/path/to/extra SEVENZIP_SOURCE=/path/to/7
 ```powershell
 ./tests/sevenzip_reference.ps1 -SevenZipPath ./7za.exe -ExpectedSha256 26817725650583d99ca3e617a618dd75c0f71bd316b5761780b7361f5f824cad
 ```
+
+## Notepad2 4.2.25 한글 편집 시험
+
+**Linux 호스트**의 Rift86에서 709,632바이트 i386판 `Notepad2.exe`의 정적 가져오기 504개를 연결하고 `0x0046e7a8`에서 앱의 x86 시작 코드를 실행했습니다. GUI 작업 전체는 **Surface RT** 실기 결과를 기다리고 있습니다. [게스트 실행 파일과 저작권 고지](PROVENANCE.md#notepad2-4225-test-guest)
+
+Windows Server 2022의 WOW64에서 네이티브 x86 기준 프로그램은 열기·편집·저장·재열기를 모두 통과했습니다. 종료 코드는 0이었고 저장 파일의 SHA-256은 `1a03408e4c9086c5cfeb69d1ed3e0587f9aa4d1e2c7e47d270e0e75333ebdd11`이었습니다. 당시 리비전(`34ef01e`)의 x64용 Rift86은 게스트 진입 전에 미지원 PE 디렉터리 10을 보고했습니다. [Windows 기준 시험 결과](https://github.com/che5ya/Rift86/actions/runs/47633911037/job/146032490067)
+
+시험 프로그램은 새 폴더에서 `한글.txt`를 열어 Notepad2의 Scintilla 편집기에 표시된 내용을 읽고, 둘째 줄의 `둘째 줄`을 `수정한 줄`로 바꾼 뒤 저장 명령을 보냅니다. UTF-8 BOM과 두 곳의 CRLF를 포함해 저장한 바이트 전체를 비교하고, 앱을 닫았다가 새로 실행해 편집 내용을 다시 확인합니다. Windows 기준 시험에서는 같은 절차를 네이티브 x86 Notepad2와 x64용 Rift86에서 각각 실행합니다. [시험 프로그램](tests/notepad2_driver.c) · [Windows 기준 시험](.github/workflows/windows-notepad2-reference.yml)
+
+ARM32 도구 체인에서 배포자의 원본 ZIP 또는 TortoiseGit이 재배포한 실행 파일을 준비한 뒤, 해당하는 명령 하나를 실행합니다.
+
+```sh
+make device-notepad2-test NOTEPAD2_ARCHIVE=/path/to/notepad2_4.2.25_x86.zip
+make device-notepad2-test NOTEPAD2_EXE=/path/to/Notepad2.exe
+```
+
+Surface RT에서 `build/Rift86-SurfaceRT-Notepad2.zip`을 풀고 그 폴더의 `run-test.cmd`를 실행합니다. 같은 폴더에 `result.txt`가 생성됩니다. 열기·편집·저장·재열기의 네 줄이 모두 `PASS`이고 `Notepad2 workflow: PASS`와 저장 파일의 바이트 일치까지 기록되어야 전체 통과입니다. 도중에 멈추면 보고서에서 마지막으로 완료한 단계와 시험 프로그램 또는 게스트의 진단을 확인할 수 있습니다. [고정된 다운로드 주소와 SHA-256](tests/notepad2_release.json)
 
 ## 7-Zip 25.01 기동 시험 이력
 

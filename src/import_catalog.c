@@ -1,10 +1,14 @@
-/* Named imports observed in the original 7-Zip 25.01 i386 PE. See tests/sevenzip_release.json. */
+/* Static imports from the supported x86 trials and additional callable bridge exports. */
 #include "import_catalog.h"
 
 #include <stddef.h>
 #include <string.h>
 
 static const R86ProcessImport symbols[] = {
+    {"OLE32.dll", "OleInitialize"},
+    {"OLE32.dll", "OleUninitialize"},
+    {"COMCTL32.dll", "InitCommonControlsEx"},
+    {"USER32.dll", "RegisterWindowMessageW"},
     {"USER32.dll", "CharPrevExA"},
     {"USER32.dll", "CharUpperW"},
     {"ADVAPI32.dll", "AdjustTokenPrivileges"},
@@ -87,6 +91,7 @@ static const R86ProcessImport symbols[] = {
     {"KERNEL32.dll", "GetFileInformationByHandle"},
     {"KERNEL32.dll", "GetFileSize"},
     {"KERNEL32.dll", "GetLastError"},
+    {"KERNEL32.dll", "GetErrorMode"},
     {"KERNEL32.dll", "GetLogicalDriveStringsW"},
     {"KERNEL32.dll", "GetModuleFileNameW"},
     {"KERNEL32.dll", "GetModuleHandleA"},
@@ -142,7 +147,9 @@ static const R86ProcessImport symbols[] = {
     {"KERNEL32.dll", "WaitForSingleObject"},
     {"KERNEL32.dll", "WideCharToMultiByte"},
     {"KERNEL32.dll", "WriteFile"},
+#include "notepad2_imports.inc"
 };
+_Static_assert(sizeof symbols / sizeof symbols[0] <= 4096, "process import trace capacity");
 
 int r86_same_dll(const char *name, const char *canonical)
 {
@@ -165,8 +172,15 @@ uint32_t r86_process_import(const char *dll, const char *name, uint32_t crt_base
 {
     if (r86_same_dll(dll, "MSVCRT.dll")) {
         if (strcmp(name, "_adjust_fdiv") == 0) return crt_base + R86_CRT_ADJUST_FDIV;
+        if (strcmp(name, "_acmdln") == 0) return crt_base + R86_CRT_ACMDLN;
         if (strcmp(name, "_iob") == 0) return crt_base + R86_CRT_IOB;
     }
+    if (r86_same_dll(dll, "msvcp60.dll") &&
+        !strcmp(name, "?_C@?1??_Nullstr@?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@CAPBDXZ@4DB"))
+        return crt_base + R86_CRT_NULLSTR;
+    if (r86_same_dll(dll, "msvcp60.dll") &&
+        !strcmp(name, "?npos@?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@2IB"))
+        return crt_base + R86_CRT_NPOS;
     for (size_t i = 0; i < sizeof symbols / sizeof symbols[0]; ++i)
         if (strcmp(name, symbols[i].name) == 0 && r86_same_dll(dll, symbols[i].dll))
             return R86_PROCESS_IMPORT_BASE + (uint32_t)i;
