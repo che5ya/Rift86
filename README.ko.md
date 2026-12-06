@@ -26,7 +26,7 @@ python3 tests/test_pe_cli.py --write-fixture build/return42.exe
 ./build/rift86-run build/return42.exe
 ```
 
-기대 출력은 `42`입니다. 실행기는 PE 헤더와 섹션을 범위가 제한된 게스트 버퍼에 배치합니다. 게스트 주소는 PE에 기록된 기본 이미지 주소에서 시작합니다. 진입점이 실행 가능한 섹션에 있는지 확인한 뒤 `EmuExecute(entry, 0)`을 호출합니다. 해석기는 게스트 메모리의 `MOV EAX, 42`와 `RET`를 실행하고, 실행기는 EAX 값을 출력합니다. 로더는 i386 PE32 콘솔·GUI 실행 파일을 기본 게스트 주소에 매핑합니다. 아래 설명한 파일·창 API를 이름으로 가져올 수 있습니다. 파일 크기와 매핑된 이미지 크기는 각각 64 MiB로 제한됩니다. 이 테스트는 게스트 함수를 직접 호출합니다. 일반적인 Win32 프로세스 초기화는 이후 단계입니다. PE 파일, 어댑터, CPU 테스트는 `make test`로 실행합니다.
+기대 출력은 `42`입니다. 실행기는 PE 헤더와 섹션을 범위가 제한된 게스트 버퍼에 배치합니다. 게스트 주소는 PE에 기록된 기본 이미지 주소에서 시작합니다. 진입점이 실행 가능한 섹션에 있는지 확인한 뒤 `EmuExecute(entry, 0)`을 호출합니다. 해석기는 게스트 메모리의 `MOV EAX, 42`와 `RET`를 실행하고, 실행기는 EAX 값을 출력합니다. 로더는 i386 PE32 콘솔·GUI 실행 파일을 기본 게스트 주소에 매핑합니다. 아래 설명한 파일·창 API를 이름으로, OLEAUT32의 `VariantCopy`를 이름 또는 서수 10으로 가져올 수 있습니다. 파일 크기와 매핑된 이미지 크기는 각각 64 MiB로 제한됩니다. 이 테스트는 게스트 함수를 직접 호출합니다. 일반적인 Win32 프로세스 초기화는 이후 단계입니다. PE 파일, 어댑터, CPU 테스트는 `make test`로 실행합니다.
 
 ## Win32 파일 호출 테스트
 
@@ -79,13 +79,15 @@ Windows Server 2022(빌드 20348)에서 네이티브 i386용 7-Zip 25.01로 압�
 
 Surface RT(Windows RT 8.1 ARM, 빌드 6.3.9600)에서 clang 23.1.3으로 빌드한 `cd0e082` 실행기는 리소스와 재배치 대조 프로그램에서 각각 `42`, `43`을 출력했고, 두 번 모두 표준 오류 없이 코드 `0`으로 종료했습니다. 7-Zip은 게스트 진입 전 `OLEAUT32.dll!#10` 임포트에서 표준 출력 없이 코드 `1`로 종료했습니다. 실기 기록은 대조 프로그램 2건 `PASS`, 7-Zip 기동 `BLOCKED`였습니다.
 
+브리지는 `OLEAUT32.dll!#10`을 `VariantCopy`로 연결하며 같은 함수를 이름으로도 찾습니다. 원본과 초기화된 대상의 형식이 각각 `VT_EMPTY` 또는 `VT_I4`일 때 16바이트 x86 VARIANT를 복사합니다. Linux 실행기는 세 대조 프로그램에서 차례로 `42`, `43`, `44`를 출력했고 모두 코드 `0`으로 종료했습니다. 같은 7-Zip은 게스트 진입 전에 `PE32 load: unresolved PE import: OLEAUT32.dll!#4`(`SysAllocStringLen`)에서 멈췄습니다. 종료 코드는 `1`이었고 표준 출력은 비어 있었습니다. [VariantCopy 대조 프로그램](tests/test_variant_cli.py)
+
 기동 시험을 재현하려면 아카이브 최상위의 `7za.exe`와 `License.txt`를 `SEVENZIP_DIR`에 풀고 같은 버전의 소스 아카이브를 받습니다. 패키지에는 게스트와 해당 소스 아카이브, 라이선스 고지가 포함됩니다. [7-Zip 공식 릴리스](https://github.com/ip7z/7zip/releases/tag/25.01)
 
 ```sh
 make device-sevenzip-test SEVENZIP_DIR=/path/to/extra SEVENZIP_SOURCE=/path/to/7z2501-src.tar.xz ARM_CC=/path/to/armv7-w64-mingw32-clang
 ```
 
-Surface RT에서 `build/Rift86-SurfaceRT-7zip-startup.zip`을 풀고 `run-test.cmd`를 실행한 뒤 최상위의 `result.txt`를 회수합니다. 스크립트는 두 대조 프로그램을 실행하고, 둘 다 통과하면 7-Zip 진단을 확인합니다. 네이티브 x86 Windows에서 압축과 해제 결과를 대조하려면 Rift86 저장소에서 PowerShell을 열고 같은 게스트의 경로를 지정해 실행합니다.
+Surface RT에서 `build/Rift86-SurfaceRT-7zip-startup.zip`을 풀고 `run-test.cmd`를 실행한 뒤 최상위의 `result.txt`를 회수합니다. 스크립트는 리소스, 재배치, VariantCopy 대조 프로그램에서 각각 `42`, `43`, `44`가 출력되는지 확인합니다. 세 시험이 모두 통과하면 7-Zip의 기동 진단을 확인합니다. 새 패키지의 Surface RT 재시험은 아직 남아 있습니다. 네이티브 x86 Windows에서 압축과 해제 결과를 대조하려면 Rift86 저장소에서 PowerShell을 열고 같은 게스트의 경로를 지정해 실행합니다.
 
 ```powershell
 ./tests/sevenzip_reference.ps1 -SevenZipPath ./7za.exe -ExpectedSha256 26817725650583d99ca3e617a618dd75c0f71bd316b5761780b7361f5f824cad
