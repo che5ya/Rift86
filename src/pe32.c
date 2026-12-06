@@ -245,6 +245,12 @@ static R86PeStatus read_directories(const uint8_t *file, size_t length, Layout *
                 return status;
             continue;
         }
+        case 6:
+            /* IMAGE_DEBUG_DIRECTORY entries are 28 bytes. The execution
+             * path leaves the metadata's optional payloads unread. */
+            if (range.rva % 4 || range.size % 28 || !directory_bytes(file, layout, range))
+                return R86_PE_DEBUG;
+            continue;
         default:
             if (error)
                 error->directory_index = i;
@@ -353,6 +359,7 @@ const char *r86_pe_message(R86PeStatus status)
     case R86_PE_DIRECTORY: return "unsupported nonempty PE data directory";
     case R86_PE_RESOURCE:  return "invalid PE resource directory";
     case R86_PE_CERTIFICATE: return "invalid PE certificate table";
+    case R86_PE_DEBUG: return "invalid PE debug directory";
     case R86_PE_RELOCATION: return "invalid PE base relocation directory";
     case R86_PE_RELOCATION_TYPE: return "unsupported i386 base relocation type";
     case R86_PE_LOAD_CONFIG: return "invalid or unsupported PE load configuration";

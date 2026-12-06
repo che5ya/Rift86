@@ -21,6 +21,7 @@ RESOURCE_DIR = OPTIONAL + 96 + 2 * 8
 RESOURCE_OFFSET = 0x20
 CERTIFICATE_DIR = OPTIONAL + 96 + 4 * 8
 RELOC_DIR = OPTIONAL + 96 + 5 * 8
+DEBUG_DIR = OPTIONAL + 96 + 6 * 8
 RELOC_RVA, RELOC_RAW = 0x3000, 0x600
 
 
@@ -186,6 +187,21 @@ class PeCliTests(unittest.TestCase):
                 invalid = bytearray(data)
                 struct.pack_into("<I", invalid, offset, value)
                 self.assert_rejected(invalid, "PE32 load: invalid PE certificate table")
+
+    def test_debug_table_is_bounded_image_metadata(self):
+        data = fixture()
+        debug_rva = DATA_RVA + 0x20
+        struct.pack_into("<II", data, DEBUG_DIR, debug_rva, 56)
+        # Two IMAGE_DEBUG_DIRECTORY records with no payload.
+        data[DATA_RAW + 0x20:DATA_RAW + 0x20 + 56] = bytes(56)
+        run = self.run_file(data)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(run.stdout, "42\n")
+        for rva, size in [(0, 56), (debug_rva, 0), (debug_rva + 1, 56),
+                          (debug_rva, 57), (DATA_RVA + 0x1f0, 28)]:
+            with self.subTest(rva=rva, size=size):
+                struct.pack_into("<II", data, DEBUG_DIR, rva, size)
+                self.assert_rejected(data, "PE32 load: invalid PE debug directory")
 
     def test_reads_mapped_resource(self):
         for marker in (42, 0x40506070):

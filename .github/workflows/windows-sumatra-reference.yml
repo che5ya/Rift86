@@ -39,7 +39,7 @@ jobs:
             Write-Output "::group::$route report (exit $code)"
             $lines
             Write-Output '::endgroup::'
-            $key = @($lines | Where-Object { $_ -cmatch '^\[|^Download(?:[: ]|$)|Guest (setup|archive|executable)|^stage=(load|entry)|^PE32 load:|^Guest execution:|^Canvas pixels|^Timed out|^Viewer exit:|^Driver exit:|^SumatraPDF viewer:' })
+            $key = @($lines | Where-Object { $_ -cmatch '^\[|^Download(?:[: ]|$)|Guest (setup|archive|executable|source)|^stage=(load|entry)|^PE32 load:|^Guest execution:|^Canvas pixels|^Timed out|^Viewer exit:|^Driver exit:|^SumatraPDF viewer:' })
             $note = ($key -join "`n").Replace('%','%25').Replace("`r",'%0D').Replace("`n",'%0A')
             $label = if ($code) { 'error' } else { 'notice' }
             Write-Output "::${label} title=$route SumatraPDF (exit $code)::$note"
@@ -49,15 +49,13 @@ jobs:
           Report-ViewerTrial 'Native x86' $native
           $runs = @(Get-ChildItem -LiteralPath $kit -Directory -Filter 'sumatra-*')
           if ($runs.Count -eq 1) {
-            $zip = Join-Path $runs[0].FullName 'SumatraPDF-3.1.2.zip'
-            if (Test-Path -LiteralPath $zip) { Copy-Item -LiteralPath $zip -Destination $kit }
-          }
-          if ($runs.Count -eq 1) {
             $exe = Join-Path $runs[0].FullName 'SumatraPDF.exe'
             if (Test-Path -LiteralPath $exe) {
               $header = & "${env:ProgramFiles}\LLVM\bin\llvm-readobj.exe" --file-headers $exe
               $dirs = @($header | Where-Object { $_ -match '(RVA|Size): 0x[1-9A-F]' } | ForEach-Object { $_.Trim() })
               if ($dirs.Count) { Write-Output "::notice title=SumatraPDF PE32 directories::$($dirs -join ', ')" }
+              # The native route exercises extraction. The Rift86 route verifies the offline EXE path.
+              Copy-Item -LiteralPath $exe -Destination $kit
             }
           }
           & $batch

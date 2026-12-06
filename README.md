@@ -124,6 +124,8 @@ The trial opens a generated PDF, checks that the last page is the third by its r
 
 On Windows at `c9819f0`, native x86 SumatraPDF passed all seven viewer stages. The x64 Rift86 runner passed the two controls and accepted the file-backed PE certificate table. It stopped before guest entry at PE data directory #6 (debug metadata). The same executable also declares a PE TLS directory. [Windows trial](https://github.com/che5ya/Rift86/actions/runs/47669474175/job/146144978539)
 
+On the first-generation Surface RT running Windows RT 8.1 (ARM32, build 6.3.9600), the `c9819f0` kit passed both controls and matched the SHA-256 of the downloaded publisher ZIP. Guest setup stopped when PowerShell tried to load `System.IO.Compression.FileSystem`. The updated kit uses the core .NET `DeflateStream` to extract the verified release. For an offline run, put the unchanged publisher `SumatraPDF-3.1.2.zip` or its `SumatraPDF.exe` beside `run-test.cmd`. The script checks the pinned digest before using either input.
+
 ## 7-Zip 25.01 startup test history
 
 The test guest is the root-level i386 `7za.exe` in the official `7z2501-extra.7z` archive (858,112 bytes). On Linux at `eb100c4` (runtime unchanged since `3e7dba2`), `./build/rift86-run /path/to/7za.exe` exited with code `1` before the guest entry point. The diagnostic was `PE32 load: unsupported nonempty PE data directory`. The first directory unsupported by that runner was #2, resources, at RVA `0xd8000` with size `0x7d0`. That runner accepted only the executable path. [Pinned release files](tests/sevenzip_release.json)

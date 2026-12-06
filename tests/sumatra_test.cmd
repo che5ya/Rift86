@@ -68,7 +68,7 @@ if not "%rc%"=="0" goto :trial_done
 if defined checks_failed set "rc=1"
 goto :trial_done
 :no_guest
->>"%report%" echo [open] SKIPPED (official x86 ZIP unavailable)
+>>"%report%" echo [open] SKIPPED (guest setup failed)
 >>"%report%" echo SumatraPDF viewer: BLOCKED
 set "rc=2"
 goto :trial_done
