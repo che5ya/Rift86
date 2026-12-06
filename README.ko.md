@@ -126,6 +126,8 @@ Windows에서 `c9819f0`의 네이티브 x86 SumatraPDF는 열람 시험 7단계�
 
 1세대 Surface RT의 Windows RT 8.1(ARM32, 빌드 6.3.9600)에서 `c9819f0`의 대조 시험 두 건과 공식 ZIP의 SHA-256 검증을 통과했습니다. PowerShell이 `System.IO.Compression.FileSystem`을 불러오지 못해 게스트 준비 중에 멈췄습니다. 수정한 패키지는 .NET 기본 `DeflateStream`으로 검증한 ZIP을 풉니다. 오프라인으로 실행하려면 공식 `SumatraPDF-3.1.2.zip`이나 그 안의 `SumatraPDF.exe`를 `run-test.cmd` 옆에 둡니다. 스크립트는 어느 경우든 고정된 SHA-256을 확인한 뒤 사용합니다.
 
+`120aec3`의 Windows 네이티브 x86 시험은 `DeflateStream`으로 검증된 ZIP을 풀고 열람 시험 7단계를 모두 통과했습니다. Windows x64용 Rift86은 오프라인 실행 파일의 해시를 확인하고 PE 디버그 디렉터리를 처리했습니다. 게스트 진입 전 디렉터리 #9(TLS, 스레드 로컬 저장소)에서 멈췄습니다. 수정한 압축 해제는 Surface RT에서 재시험이 필요합니다. [Windows 시험 결과](https://github.com/che5ya/Rift86/actions/runs/47712409698/job/146280914010)
+
 ## 7-Zip 25.01 기동 시험 이력
 
 시험 게스트는 공식 `7z2501-extra.7z` 최상위의 i386용 `7za.exe`(858,112바이트)입니다. 커밋 `eb100c4`에서 Linux 실행기(런타임 소스는 `3e7dba2`와 동일)에 `./build/rift86-run /path/to/7za.exe`로 파일을 전달했을 때 게스트 진입점에 도달하기 전에 종료 코드 `1`로 끝났습니다. 진단 메시지는 `PE32 load: unsupported nonempty PE data directory`였습니다. 당시 로더가 처음 거부한 항목은 2번 리소스 디렉터리(RVA `0xd8000`, 크기 `0x7d0`)였습니다. 당시 실행기는 실행 파일 경로만 인수로 받았습니다. [시험에 사용한 릴리스 파일](tests/sevenzip_release.json)
