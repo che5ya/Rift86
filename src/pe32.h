@@ -23,8 +23,17 @@ typedef enum {
     R86_PE_LOAD_CONFIG,
     R86_PE_COOKIE_FAILURE,
     R86_PE_CERTIFICATE,
-    R86_PE_DEBUG
+    R86_PE_DEBUG,
+    R86_PE_TLS,
+    R86_PE_TLS_PROCESS
 } R86PeStatus;
+
+enum { R86_PE_TLS_MAX_CALLBACKS = 128 };
+typedef struct {
+    uint32_t index_rva, template_rva, template_size, zero_fill, alignment;
+    unsigned callback_count;
+    uint32_t callbacks[R86_PE_TLS_MAX_CALLBACKS]; /* Validated guest VAs. */
+} R86PeTls;
 
 typedef struct {
     uint8_t *bytes;
@@ -38,6 +47,7 @@ typedef struct {
     uint32_t entry;       /* Absolute guest entry address. */
     uint32_t code_rva;    /* Executable section containing entry. */
     uint32_t code_size;   /* Initialized bytes, excluding file padding. */
+    R86PeTls tls;
 } R86PeImage;
 
 typedef struct {

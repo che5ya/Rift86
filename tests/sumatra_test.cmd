@@ -31,7 +31,7 @@ echo ShowToolbar = true
 echo ShowStartPage = false
 )>settings\SumatraPDF-settings.txt
 
-if not "%route%"=="Rift86" goto :obtain
+if not "%route%"=="Rift86" goto :tls_native
 "%kit%\rift86-run.exe" --trace --process nonexistent-rift86-control.exe <nul >missing.log 2>&1
 set "control_rc=%ERRORLEVEL%"
 type missing.log >>"%report%"
@@ -49,9 +49,22 @@ goto :window
 if "%ERRORLEVEL%"=="42" goto :window_pass
 >>"%report%" echo [window-control] FAIL
 set "checks_failed=1"
-goto :obtain
+goto :tls
 :window_pass
 >>"%report%" echo [window-control] PASS
+:tls
+"%kit%\rift86-run.exe" --trace --process "%kit%\tls-control.exe" <nul >>"%report%" 2>&1
+goto :tls_result
+:tls_native
+"%kit%\tls-control.exe" <nul >>"%report%" 2>&1
+:tls_result
+set "control_rc=%ERRORLEVEL%"
+if "%control_rc%"=="42" goto :tls_pass
+>>"%report%" echo [tls-control] FAIL (exit=%control_rc%)
+set "checks_failed=1"
+goto :obtain
+:tls_pass
+>>"%report%" echo [tls-control] PASS (exit=42)
 
 :obtain
 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%kit%\get-guest.ps1" >>"%report%" 2>&1

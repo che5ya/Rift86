@@ -7,6 +7,7 @@
 #include "pe_imports.h"
 #include "pe_reloc.h"
 #include "pe_config.h"
+#include "pe_tls.h"
 #include "file_imports.h"
 #include "import_catalog.h"
 
@@ -245,6 +246,11 @@ static R86PeStatus read_directories(const uint8_t *file, size_t length, Layout *
                 return status;
             continue;
         }
+        case 9:
+            if (range.rva % 4 || range.size != 24 || !directory_bytes(file, layout, range))
+                return R86_PE_TLS;
+            layout->dirs.tls = range;
+            continue;
         case 6:
             /* IMAGE_DEBUG_DIRECTORY entries are 28 bytes. The execution
              * path leaves the metadata's optional payloads unread. */
@@ -270,16 +276,20 @@ static R86PeStatus map_sections(const uint8_t *file, const Layout *layout, R86Pe
     memcpy(image->bytes, file, layout->headers);
     for (unsigned i = 0; i < layout->sections; ++i) {
         Section s = section_at(layout, i);
-        if (!s.copy_size)
+        if (!s.virtual_size)
             continue;
-        regions[count++] = (R86PeRegion){{s.rva, s.copy_size}, file + s.file_offset,
-                                         (s.flags & UINT32_C(0x20000000)) != 0,
-                                         (s.flags & UINT32_C(0x80000000)) != 0};
-        memcpy(image->bytes + s.rva, file + s.file_offset, s.copy_size);
+        const uint8_t *original = s.copy_size ? file + s.file_offset : NULL;
+        regions[count++] = (R86PeRegion){.range = {s.rva, s.copy_size}, .original = original,
+            .virtual_size = s.virtual_size, .executable = (s.flags & UINT32_C(0x20000000)) != 0,
+            .writable = (s.flags & UINT32_C(0x80000000)) != 0};
+        if (s.copy_size)
+            memcpy(image->bytes + s.rva, original, s.copy_size);
     }
     image->resource_rva = layout->dirs.resources.rva;
     image->resource_size = layout->dirs.resources.size;
-    R86PeStatus status = r86_pe_load_config(layout->dirs.config, regions, count, image);
+    R86PeStatus status = r86_pe_load_tls(layout->dirs.tls, regions, count, image);
+    if (status != R86_PE_OK) return status;
+    status = r86_pe_load_config(layout->dirs.config, regions, count, image);
     if (status != R86_PE_OK) return status;
     return r86_pe_bind_imports(&layout->dirs, regions, count, image, error);
 }
@@ -319,6 +329,8 @@ static R86PeStatus load(const uint8_t *file, size_t length, R86PeImage *out,
     status = read_directories(file, length, &layout, error);
     if (status != R86_PE_OK)
         return status;
+    if (layout.dirs.tls.size && !process)
+        return R86_PE_TLS_PROCESS;
     image.entry = layout.base + layout.entry_rva;
     image.bytes = calloc(1, image.size);
     if (!image.bytes)
@@ -360,6 +372,8 @@ const char *r86_pe_message(R86PeStatus status)
     case R86_PE_RESOURCE:  return "invalid PE resource directory";
     case R86_PE_CERTIFICATE: return "invalid PE certificate table";
     case R86_PE_DEBUG: return "invalid PE debug directory";
+    case R86_PE_TLS: return "invalid or unsupported PE TLS directory";
+    case R86_PE_TLS_PROCESS: return "PE TLS directory requires process mode";
     case R86_PE_RELOCATION: return "invalid PE base relocation directory";
     case R86_PE_RELOCATION_TYPE: return "unsupported i386 base relocation type";
     case R86_PE_LOAD_CONFIG: return "invalid or unsupported PE load configuration";

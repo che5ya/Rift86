@@ -130,6 +130,8 @@ At `120aec3`, the Windows native x86 test extracted the verified ZIP with `Defla
 
 On Surface RT running Windows RT 8.1 (ARM32, build 6.3.9600), the `120aec3` retest passed both controls, extracted the original i386 SumatraPDF 3.1.2 ZIP and matched the pinned SHA-256 digests of the ZIP and executable. Rift86 stopped before guest entry at the same PE directory #9. The report recorded `[open] BLOCKED` and driver exit code 2.
 
+The SumatraPDF kit also runs `tls-control.exe` before the viewer. It checks that the initial guest thread receives the TLS template and zero-filled tail, and that two ordered process-attach callbacks update the same thread's storage before entry. The same PE32 fixture runs in native x86 Windows and in Rift86 process mode. [TLS control fixture](tests/test_pe_tls.py)
+
 ## 7-Zip 25.01 startup test history
 
 The test guest is the root-level i386 `7za.exe` in the official `7z2501-extra.7z` archive (858,112 bytes). On Linux at `eb100c4` (runtime unchanged since `3e7dba2`), `./build/rift86-run /path/to/7za.exe` exited with code `1` before the guest entry point. The diagnostic was `PE32 load: unsupported nonempty PE data directory`. The first directory unsupported by that runner was #2, resources, at RVA `0xd8000` with size `0x7d0`. That runner accepted only the executable path. [Pinned release files](tests/sevenzip_release.json)

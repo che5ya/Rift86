@@ -88,6 +88,73 @@ static void report_failure(R86Result result, const R86VariantBridge *variant)
     fputc('\n', stderr);
 }
 
+static int bind_initial_thread(R86Process *process)
+{
+    const R86PeImage *image = process->image;
+    const R86PeTls *tls = &image->tls;
+    if (!tls->index_rva) {
+        uint32_t tib = r86_process_alloc(process, R86_NT_TIB_SIZE);
+        return tib && r86_win86_set_tib(tib);
+    }
+    uint32_t teb = r86_process_alloc(process, R86_TEB_TLS_SIZE);
+    uint32_t vector = r86_process_alloc(process, 4);
+    uint32_t size = tls->template_size + tls->zero_fill;
+    uint32_t mask = tls->alignment - 1;
+    uint32_t storage = r86_process_alloc(process, (size ? size : 1) + mask);
+    if (!teb || !vector || !storage || !r86_win86_set_teb_tls(teb, vector)) return 0;
+    uint32_t aligned = (storage + mask) & ~mask;
+    uint8_t *block = image->bytes + (aligned - image->base);
+    memcpy(block, image->bytes + tls->template_rva, tls->template_size);
+    memset(block + tls->template_size, 0, tls->zero_fill);
+    r86_put_u32(image->bytes + (vector - image->base), aligned);
+    r86_put_u32(image->bytes + tls->index_rva, 0); /* One PE image in the static vector. */
+    return 1;
+}
+
+static R86Result callback_status(const RunnerImports *imports, R86Result result)
+{
+    if (imports->console.callback_error.status != R86_RETURNED) return imports->console.callback_error;
+    if (imports->crt.callback_error.status != R86_RETURNED) return imports->crt.callback_error;
+    if (imports->window.callback_error.status != R86_RETURNED) return imports->window.callback_error;
+    return result;
+}
+
+static int execute_image(const R86PeImage *image, RunnerImports *imports, int process)
+{
+    int trace = imports->trace;
+    const R86PeTls *tls = &image->tls;
+    if (trace && tls->index_rva)
+        fprintf(stderr, "stage=tls status=begin callbacks=%u\n", tls->callback_count);
+    for (unsigned i = 0; i < tls->callback_count; ++i) {
+        uint32_t proc = tls->callbacks[i];
+        if (trace) fprintf(stderr, "stage=tls-callback status=begin va=0x%08" PRIx32 "\n", proc);
+        R86Win86Outcome call = r86_win86_tls_attach(proc, image->base);
+        R86Result result = callback_status(imports, call.result);
+        if (result.status == R86_PROCESS_EXIT) {
+            if (trace) fprintf(stderr, "stage=tls status=exit guest_exit=%" PRIu32 "\n", call.cpu.eax);
+            return (int)call.cpu.eax;
+        }
+        if (result.status == R86_RETURNED) continue;
+        if (trace) fputs("stage=tls status=fail\n", stderr);
+        report_failure(result, &imports->variant);
+        return 1;
+    }
+    if (trace && tls->index_rva)
+        fprintf(stderr, "stage=tls status=pass callbacks=%u\n", tls->callback_count);
+
+    if (trace) fprintf(stderr, "stage=entry status=begin va=0x%08" PRIx32 "\n", image->entry);
+    uint32_t value = EmuExecute(image->entry, 0);
+    R86Result result = callback_status(imports, r86_win86_last().result);
+    if (result.status == R86_RETURNED || result.status == R86_PROCESS_EXIT) {
+        if (trace) fprintf(stderr, "stage=entry status=pass guest_exit=%" PRIu32 "\n", value);
+        if (!process) printf("%" PRIu32 "\n", value);
+        return process ? (int)value : 0;
+    }
+    if (trace) fputs("stage=entry status=fail\n", stderr);
+    report_failure(result, &imports->variant);
+    return 1;
+}
+
 static int run_entry(const R86PeImage *image, int argc, char **argv, int trace)
 {
     R86CodeRange code = {.rva = image->code_rva, .size = image->code_size};
@@ -122,8 +189,7 @@ static int run_entry(const R86PeImage *image, int argc, char **argv, int trace)
     if (argc) {
         imports.window.process = &imports.process;
         imports.window.icons = &imports.icons;
-        uint32_t tib = r86_process_alloc(&imports.process, R86_NT_TIB_SIZE);
-        if (!tib || !r86_win86_set_tib(tib)) {
+        if (!bind_initial_thread(&imports.process)) {
             fputs("Cannot initialize guest thread information block\n", stderr);
             goto done;
         }
@@ -131,23 +197,7 @@ static int run_entry(const R86PeImage *image, int argc, char **argv, int trace)
         r86_win86_set_step_limit(20000000);
     }
     r86_win86_set_imports(r86_runner_dispatch, &imports);
-    if (trace) fprintf(stderr, "stage=entry status=begin va=0x%08" PRIx32 "\n", image->entry);
-    uint32_t value = EmuExecute(image->entry, 0);
-    R86Result result = r86_win86_last().result;
-    if (imports.window.callback_error.status != R86_RETURNED)
-        result = imports.window.callback_error;
-    if (imports.crt.callback_error.status != R86_RETURNED)
-        result = imports.crt.callback_error;
-    if (imports.console.callback_error.status != R86_RETURNED)
-        result = imports.console.callback_error;
-    if (result.status == R86_RETURNED || result.status == R86_PROCESS_EXIT) {
-        if (trace) fprintf(stderr, "stage=entry status=pass guest_exit=%" PRIu32 "\n", value);
-        if (!argc) printf("%" PRIu32 "\n", value);
-        rc = argc ? (int)value : 0;
-    } else {
-        if (trace) fputs("stage=entry status=fail\n", stderr);
-        report_failure(result, &imports.variant);
-    }
+    rc = execute_image(image, &imports, argc != 0);
 done:
     r86_local_close(&imports.local);
     r86_resource_close(&imports.platform);

@@ -130,6 +130,8 @@ Windows에서 `c9819f0`의 네이티브 x86 SumatraPDF는 열람 시험 7단계�
 
 Windows RT 8.1(ARM32, 빌드 6.3.9600)을 실행하는 Surface RT에서 `120aec3`으로 다시 시험했습니다. 대조 시험 두 건과 공식 i386 SumatraPDF 3.1.2 ZIP 압축 해제를 통과했고, ZIP과 실행 파일의 SHA-256이 모두 기준과 일치했습니다. Rift86은 게스트 진입 전 Windows x64 시험과 같은 PE 디렉터리 #9에서 멈췄습니다. 보고서에는 `[open] BLOCKED`와 시험 프로그램 종료 코드 2가 기록됐습니다.
 
+SumatraPDF 시험 패키지는 뷰어를 실행하기 전에 `tls-control.exe`도 실행합니다. 첫 게스트 스레드의 TLS 초기 데이터와 0으로 채운 영역을 확인하고, 시작 콜백 두 개가 순서대로 같은 스레드의 저장소를 갱신한 뒤 진입점에 도달하는지 검사합니다. 같은 PE32 프로그램을 네이티브 x86 Windows와 Rift86 프로세스 모드에서 실행합니다. [TLS 대조 시험](tests/test_pe_tls.py)
+
 ## 7-Zip 25.01 기동 시험 이력
 
 시험 게스트는 공식 `7z2501-extra.7z` 최상위의 i386용 `7za.exe`(858,112바이트)입니다. 커밋 `eb100c4`에서 Linux 실행기(런타임 소스는 `3e7dba2`와 동일)에 `./build/rift86-run /path/to/7za.exe`로 파일을 전달했을 때 게스트 진입점에 도달하기 전에 종료 코드 `1`로 끝났습니다. 진단 메시지는 `PE32 load: unsupported nonempty PE data directory`였습니다. 당시 로더가 처음 거부한 항목은 2번 리소스 디렉터리(RVA `0xd8000`, 크기 `0x7d0`)였습니다. 당시 실행기는 실행 파일 경로만 인수로 받았습니다. [시험에 사용한 릴리스 파일](tests/sevenzip_release.json)

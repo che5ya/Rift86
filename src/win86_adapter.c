@@ -77,24 +77,42 @@ static int dispatch(void *unused, uint32_t target, uint32_t args_va, uint32_t *a
     return handled;
 }
 
-int r86_win86_set_tib(uint32_t guest_va)
+static int thread_data_range(uint32_t guest_va, uint32_t size)
 {
     if (thread.running || !thread.ram.bytes || !guest_va || (guest_va & 3) ||
         guest_va < thread.ram.base || guest_va > thread.binding.stack_min ||
-        R86_NT_TIB_SIZE > thread.binding.stack_min - guest_va)
+        size > thread.binding.stack_min - guest_va)
         return 0;
     uint32_t rva = guest_va - thread.ram.base;
-    if (rva < thread.ram.code_size && rva + R86_NT_TIB_SIZE > thread.binding.code_rva)
-        return 0;
+    return rva >= thread.ram.code_size || rva + size <= thread.binding.code_rva;
+}
 
-    /* winnt.h NT_TIB32 layout, including three unused pointer-sized fields. */
-    uint32_t words[] = {UINT32_MAX, thread.stack_top, thread.binding.stack_min, 0, 0, 0, guest_va};
-    uint8_t *tib = thread.ram.bytes + rva;
-    for (unsigned i = 0; i < sizeof words / sizeof words[0]; ++i)
+static int set_thread_block(uint32_t guest_va, uint32_t size, uint32_t tls_vector)
+{
+    if (!thread_data_range(guest_va, size)) return 0;
+    /* winnt.h NT_TIB32 followed by fields up to the x86 static TLS vector. */
+    uint32_t words[R86_TEB_TLS_SIZE / 4] = {
+        UINT32_MAX, thread.stack_top, thread.binding.stack_min, 0, 0, 0, guest_va,
+        [R86_TEB_TLS_OFFSET / 4] = tls_vector
+    };
+    uint8_t *data = thread.ram.bytes + (guest_va - thread.ram.base);
+    for (uint32_t i = 0; i < size / 4; ++i)
         for (unsigned j = 0; j < 4; ++j)
-            tib[4 * i + j] = (uint8_t)(words[i] >> (8 * j));
+            data[4 * i + j] = (uint8_t)(words[i] >> (8 * j));
     thread.binding.tib_va = guest_va;
+    thread.binding.tib_size = size;
     return 1;
+}
+
+int r86_win86_set_tib(uint32_t guest_va)
+{
+    return set_thread_block(guest_va, R86_NT_TIB_SIZE, 0);
+}
+
+int r86_win86_set_teb_tls(uint32_t guest_va, uint32_t tls_vector)
+{
+    return thread_data_range(tls_vector, 4) &&
+           set_thread_block(guest_va, R86_TEB_TLS_SIZE, tls_vector);
 }
 
 void r86_win86_set_step_limit(uint32_t limit)
@@ -210,13 +228,33 @@ void r86_win86_exit(uint32_t value)
     }
 }
 
+static R86Win86Outcome execute(uint32_t proc, const uint32_t *args, size_t count, bool stdcall)
+{
+    R86Win86Outcome outcome = initial(proc, thread.stack_top);
+    if (thread.running) return outcome;
+    if (thread.ram.bytes) {
+        thread.running = true;
+        thread.exiting = false;
+        thread.steps_left = thread.step_limit;
+        run(&outcome, args, count, stdcall);
+        thread.running = false;
+    }
+    thread.last = outcome;
+    return outcome;
+}
+
+R86Win86Outcome r86_win86_tls_attach(uint32_t proc, uint32_t module)
+{
+    const uint32_t args[] = {module, 1 /* DLL_PROCESS_ATTACH */, 0};
+    return execute(proc, args, sizeof args / sizeof args[0], true);
+}
+
 DWORD R86_CDECL EmuExecute(DWORD Addr, int NParams, ...)
 {
     if (thread.running)
         return 0;
-    R86Win86Outcome outcome = initial(Addr, thread.stack_top);
     if (!thread.ram.bytes || NParams < 0 || NParams > R86_MAX_ARGS) {
-        thread.last = outcome;
+        thread.last = initial(Addr, thread.stack_top);
         return 0;
     }
     uint32_t args[R86_MAX_ARGS];
@@ -226,12 +264,7 @@ DWORD R86_CDECL EmuExecute(DWORD Addr, int NParams, ...)
         args[i] = va_arg(ap, DWORD);
     va_end(ap);
 
-    thread.running = true;
-    thread.exiting = false;
-    thread.steps_left = thread.step_limit;
-    run(&outcome, args, (size_t)NParams, false);
-    thread.running = false;
-    thread.last = outcome;
+    R86Win86Outcome outcome = execute(Addr, args, (size_t)NParams, false);
     return (outcome.result.status == R86_RETURNED || outcome.result.status == R86_PROCESS_EXIT)
            ? outcome.cpu.eax : 0;
 }

@@ -36,6 +36,11 @@ EMU_EXPORT int r86_win86_bind_section(uint32_t base, uint8_t *bytes, size_t size
  * non-code, non-stack guest RAM. Sets ExceptionList, stack bounds and Self.
  * A successful rebind of the guest image clears the FS segment binding. */
 EMU_EXPORT int r86_win86_set_tib(uint32_t guest_va);
+/* Bind the x86 TEB prefix through FS:[0x2c], the static TLS vector. */
+enum { R86_TEB_TLS_OFFSET = 0x2c, R86_TEB_TLS_SIZE = R86_TEB_TLS_OFFSET + 4 };
+EMU_EXPORT int r86_win86_set_teb_tls(uint32_t guest_va, uint32_t tls_vector);
+/* Run a top-level stdcall TLS initializer (module, DLL_PROCESS_ATTACH, NULL). */
+EMU_EXPORT R86Win86Outcome r86_win86_tls_attach(uint32_t proc, uint32_t module);
 
 /* The entry and nested callbacks share this instruction budget (default 65536). */
 EMU_EXPORT void r86_win86_set_step_limit(uint32_t limit);

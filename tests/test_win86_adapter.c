@@ -242,6 +242,47 @@ static void check_guest_tib(void)
     CHECK(!r86_win86_set_tib(tib));
 }
 
+static void bind_guest_tls(uint8_t *ram, size_t size, uint8_t marker)
+{
+    const uint32_t base = 0x1000;
+    const uint8_t code[] = {0x64,0xa1,0x2c,0,0,0, 0x8b,0x00, 0x8b,0x00, 0xc3,
+                            0x64,0xa1,0x30,0,0,0, 0xc3};
+    memcpy(ram, code, sizeof code);
+    ram[97] = 0x10;
+    ram[96] = 0x70; /* Vector points to the guest TLS block at 0x1070. */
+    ram[112] = marker;
+    CHECK(r86_win86_bind_section(base, ram, size, 128, (R86CodeRange){0, sizeof code}));
+    CHECK(!r86_win86_set_teb_tls(base + 96, base + 96)); /* TEB crosses into the stack. */
+    CHECK(!r86_win86_set_teb_tls(base + 32, base));
+    CHECK(r86_win86_set_teb_tls(base + 32, base + 96));
+    CHECK(EmuExecute(base, 0) == marker);
+}
+
+static void *read_other_tls(void *unused)
+{
+    (void)unused;
+    uint8_t ram[192] = {0};
+    bind_guest_tls(ram, sizeof ram, 19);
+    r86_win86_unbind();
+    return NULL;
+}
+
+static void check_guest_tls(void)
+{
+    uint8_t ram[192] = {0};
+    bind_guest_tls(ram, sizeof ram, 42);
+    pthread_t worker;
+    CHECK(!pthread_create(&worker, NULL, read_other_tls, NULL));
+    CHECK(!pthread_join(worker, NULL));
+    CHECK(EmuExecute(0x1000, 0) == 42);
+    CHECK(EmuExecute(0x100b, 0) == 0);
+    CHECK(r86_win86_last().result.status == R86_MEMORY_FAULT);
+    CHECK(r86_win86_set_tib(0x1020));
+    CHECK(EmuExecute(0x1000, 0) == 0);
+    CHECK(r86_win86_last().result.status == R86_MEMORY_FAULT);
+    r86_win86_unbind();
+}
+
 int main(void)
 {
     uint8_t ram[RAM_SIZE] = {0};
@@ -252,6 +293,7 @@ int main(void)
     check_import_faults();
     check_startup_thunk();
     check_guest_tib();
+    check_guest_tls();
     CHECK(r86_win86_bind(image_base, ram, sizeof ram, IMAGE_SIZE));
     CHECK(EmuInitialize());
     check_call_and_frame(ram);
