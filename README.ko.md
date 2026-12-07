@@ -138,6 +138,8 @@ Windows RT 8.1(ARM32, 빌드 6.3.9600)을 실행하는 Surface RT에서도 `5930
 
 SumatraPDF 시험 패키지에는 함수 테이블이 없는 PE32 CFG 대조 프로그램도 들어 있습니다. Win32 x86의 CFG 검사 포인터 호출로 이미지 안의 정상 대상을 확인하고 ECX에 든 대상 주소와 스택이 유지되는지 검사합니다. Rift86 모드의 별도 대조 시험은 널 대상을 호출 전에 거부하는지 확인합니다. [CFG 대조 시험](tests/test_pe_cfg.py)
 
+`c8e3727`에서 네이티브 x86 Windows는 CFG 대조 시험과 열람 시험 7단계를 통과했습니다. Windows x64용 Rift86은 정상 CFG 대조 시험을 통과하고 널 대상을 거부했습니다. Rift86은 SumatraPDF의 가져오기 602개를 연결하고 CFG 검사 포인터와 정적 TLS를 초기화한 뒤 `0x0064a269`의 앱 진입점에 도달했습니다. 접두사 붙은 근거리 `RET`를 처리한 뒤, 게스트 주소 `0x0064bc6a`에서 `LOCK` 접두사 `F0`로 시작하는 미지원 명령을 보고했습니다. ARM32 패키지를 빌드했고 기기 시험은 남아 있습니다. [Windows 시험 결과](https://github.com/che5ya/Rift86/actions/runs/47836743205/job/146689579548)
+
 ## 7-Zip 25.01 기동 시험 이력
 
 시험 게스트는 공식 `7z2501-extra.7z` 최상위의 i386용 `7za.exe`(858,112바이트)입니다. 커밋 `eb100c4`에서 Linux 실행기(런타임 소스는 `3e7dba2`와 동일)에 `./build/rift86-run /path/to/7za.exe`로 파일을 전달했을 때 게스트 진입점에 도달하기 전에 종료 코드 `1`로 끝났습니다. 진단 메시지는 `PE32 load: unsupported nonempty PE data directory`였습니다. 당시 로더가 처음 거부한 항목은 2번 리소스 디렉터리(RVA `0xd8000`, 크기 `0x7d0`)였습니다. 당시 실행기는 실행 파일 경로만 인수로 받았습니다. [시험에 사용한 릴리스 파일](tests/sevenzip_release.json)

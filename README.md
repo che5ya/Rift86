@@ -138,6 +138,8 @@ On Surface RT running Windows RT 8.1 (ARM32, build 6.3.9600), the `59302e0` kit 
 
 The SumatraPDF package includes a table-free PE32 CFG control. It checks an in-image target through the Win32 x86 check-pointer ABI and confirms that the guard call keeps the target in ECX and preserves stack balance. In Rift86 mode, a second control expects rejection of a null target before transfer. [CFG controls](tests/test_pe_cfg.py)
 
+At `c8e3727`, native x86 Windows passed the CFG control and all seven viewer checks. Windows x64 Rift86 accepted the valid CFG control and rejected the null target. Rift86 bound all 602 SumatraPDF imports, initialized its guard slot and static TLS, and entered the application at `0x0064a269`. After executing the prefixed near RET that had previously stopped startup, it reported an unsupported instruction beginning with the `LOCK` prefix `F0` at guest address `0x0064bc6a`. The ARM32 package has been built. Its device checks are pending. [Windows trial](https://github.com/che5ya/Rift86/actions/runs/47836743205/job/146689579548)
+
 ## 7-Zip 25.01 startup test history
 
 The test guest is the root-level i386 `7za.exe` in the official `7z2501-extra.7z` archive (858,112 bytes). On Linux at `eb100c4` (runtime unchanged since `3e7dba2`), `./build/rift86-run /path/to/7za.exe` exited with code `1` before the guest entry point. The diagnostic was `PE32 load: unsupported nonempty PE data directory`. The first directory unsupported by that runner was #2, resources, at RVA `0xd8000` with size `0x7d0`. That runner accepted only the executable path. [Pinned release files](tests/sevenzip_release.json)
