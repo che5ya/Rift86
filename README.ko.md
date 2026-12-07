@@ -132,7 +132,9 @@ Windows RT 8.1(ARM32, 빌드 6.3.9600)을 실행하는 Surface RT에서 `120aec3
 
 SumatraPDF 시험 패키지는 뷰어를 실행하기 전에 `tls-control.exe`도 실행합니다. 첫 게스트 스레드의 TLS 초기 데이터를 확인하고, 시작 콜백 두 개가 순서대로 같은 스레드의 저장소를 갱신한 뒤 진입점에 도달하는지 검사합니다. 같은 PE32 프로그램을 네이티브 x86 Windows와 Rift86 프로세스 모드에서 실행합니다. [TLS 대조 시험](tests/test_pe_tls.py)
 
-`59302e0`에서 TLS 대조 프로그램은 네이티브 x86 Windows와 x64용 Rift86에서 모두 종료 코드 42를 반환했습니다. 네이티브 뷰어는 열람 시험 7단계를 통과했습니다. Rift86은 SumatraPDF의 PE TLS 디렉터리를 처리하고 게스트 진입 전 PE 로드 구성에서 멈췄습니다. 실행 파일에는 92바이트 로드 구성과 제어 흐름 보호(CFG) 계측을 나타내는 `GuardFlags = 0x100`이 들어 있습니다. 수정 빌드의 Surface RT 검증은 남아 있습니다. [Windows 시험 결과](https://github.com/che5ya/Rift86/actions/runs/47829050150/job/146662787237)
+`59302e0`에서 TLS 대조 프로그램은 네이티브 x86 Windows와 x64용 Rift86에서 모두 종료 코드 42를 반환했습니다. 네이티브 뷰어는 열람 시험 7단계를 통과했습니다. Rift86은 SumatraPDF의 PE TLS 디렉터리를 처리하고 게스트 진입 전 PE 로드 구성에서 멈췄습니다. 실행 파일에는 92바이트 로드 구성과 제어 흐름 보호(CFG) 계측을 나타내는 `GuardFlags = 0x100`이 들어 있습니다. [Windows 시험 결과](https://github.com/che5ya/Rift86/actions/runs/47829050150/job/146662787237)
+
+Windows RT 8.1(ARM32, 빌드 6.3.9600)을 실행하는 Surface RT에서도 `59302e0`의 대조 시험 세 건이 모두 통과했습니다. TLS 대조 프로그램은 시작 콜백 두 개를 실행하고 종료 코드 42를 반환했습니다. 공식 i386 SumatraPDF 3.1.2 ZIP과 압축을 푼 실행 파일의 SHA-256은 모두 기준과 일치했습니다. SumatraPDF는 Windows x64 시험과 같은 PE 로드 구성에서 게스트 진입 전에 멈췄고, 실기 보고서에는 `[open] BLOCKED`가 기록됐습니다.
 
 ## 7-Zip 25.01 기동 시험 이력
 

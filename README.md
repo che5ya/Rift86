@@ -132,7 +132,9 @@ On Surface RT running Windows RT 8.1 (ARM32, build 6.3.9600), the `120aec3` rete
 
 The SumatraPDF kit also runs `tls-control.exe` before the viewer. It checks that the initial guest thread receives the TLS template and that two ordered process-attach callbacks update the same thread's storage before entry. The same PE32 fixture runs in native x86 Windows and in Rift86 process mode. [TLS control fixture](tests/test_pe_tls.py)
 
-At `59302e0`, the TLS control exited with 42 on both native x86 Windows and the x64 Rift86 runner. The native viewer passed all seven stages. Rift86 accepted SumatraPDF's PE TLS directory and stopped in load configuration before guest entry. The guest declares a 92-byte embedded load configuration and sets `GuardFlags = 0x100` for Control Flow Guard (CFG) instrumentation. The updated build awaits Surface RT validation. [Windows trial](https://github.com/che5ya/Rift86/actions/runs/47829050150/job/146662787237)
+At `59302e0`, the TLS control exited with 42 on both native x86 Windows and the x64 Rift86 runner. The native viewer passed all seven stages. Rift86 accepted SumatraPDF's PE TLS directory and stopped in load configuration before guest entry. The guest declares a 92-byte embedded load configuration and sets `GuardFlags = 0x100` for Control Flow Guard (CFG) instrumentation. [Windows trial](https://github.com/che5ya/Rift86/actions/runs/47829050150/job/146662787237)
+
+On Surface RT running Windows RT 8.1 (ARM32, build 6.3.9600), the `59302e0` kit passed all three controls. The TLS control ran both process-attach callbacks and returned 42. The downloaded SumatraPDF 3.1.2 i386 ZIP and extracted executable matched the pinned SHA-256 digests. The viewer stopped in PE load configuration before guest entry, matching the Windows x64 Rift86 trial. The device report marked `[open] BLOCKED`.
 
 ## 7-Zip 25.01 startup test history
 
