@@ -6,7 +6,7 @@ import sys
 import tempfile
 import unittest
 
-from test_file_cli import DATA_RAW, DATA_RVA, IAT, LIBRARY, LOOKUP_TABLE, call_import, dword, file_fixture, load_eax, push, va
+from test_file_cli import DATA_RAW, DATA_RVA, IAT, LIBRARY, LOOKUP_TABLE, call_import, dword, file_fixture, load_eax, push, store_eax, va
 from test_pe_cli import return_value
 from test_window_cli import guard
 
@@ -48,6 +48,15 @@ def library_search_fixture():
     return image(['LoadLibraryExW', 'FreeLibrary', 'GetLastError'], code,
                  [(SOURCE, 'Kernel32.dll\0'.encode('utf-16-le')),
                   (SYMBOL, 'rift86-absent-runtime.dll\0'.encode('utf-16-le'))])
+
+
+def dynamic_tls_fixture():
+    code = call(0) + guard(0xffffffff, 1, nonzero=True) + store_eax(DEST)
+    tls_index = load_eax(DEST) + b'\x50'
+    code += tls_index + call_import(2) + guard(0, 2)
+    code += push(0x12345678) + tls_index + call_import(1) + guard(0, 3, nonzero=True)
+    code += tls_index + call_import(2) + guard(0x12345678, 4)
+    return image(['TlsAlloc', 'TlsSetValue', 'TlsGetValue'], code)
 
 
 def cpp_string_fixture():
@@ -138,6 +147,9 @@ class ProcessLookupTests(unittest.TestCase):
 
     def test_library_search_modes_and_missing_module(self):
         self.check(library_search_fixture())
+
+    def test_dynamic_tls_round_trip(self):
+        self.check(dynamic_tls_fixture())
 
     def test_library_search_rejects_unhandled_arguments_and_paths(self):
         code = b''

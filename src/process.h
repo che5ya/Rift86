@@ -5,6 +5,7 @@
 #include "import_catalog.h"
 
 typedef struct R86Allocation R86Allocation;
+enum { R86_TLS_SLOTS = 1088 };
 typedef struct {
     const R86PeImage *image;
     uint32_t crt, argc, argv, envp, command_line_w, module_name_w;
@@ -13,6 +14,8 @@ typedef struct {
     int file_apis_oem; /* Narrow Win32 filename APIs start in ANSI mode. */
     uint32_t unhandled_filter, error_mode;
     int error_mode_initialized;
+    uint32_t tls_values[R86_TLS_SLOTS]; /* Win32 dynamic TLS on the initial guest thread. */
+    uint8_t tls_allocated[R86_TLS_SLOTS];
     R86Allocation *allocations;
     R86ImportTargets cfg_dynamic_imports;
 } R86Process;

@@ -5,7 +5,7 @@
 #include <string.h>
 
 enum { INITIALIZE, INITIALIZE_SPIN, ENTER, TRY_ENTER, LEAVE, DELETE_SECTION,
-       INCREMENT, DECREMENT, ALLOCATE, RELEASE, MUL_DIV };
+       INCREMENT, DECREMENT, ALLOCATE, RELEASE, MUL_DIV, TLS_ALLOC, TLS_FREE, TLS_GET, TLS_SET };
 static const struct { const char *name; unsigned words; } exports[] = {
     [INITIALIZE] = {"InitializeCriticalSection", 1},
     [INITIALIZE_SPIN] = {"InitializeCriticalSectionAndSpinCount", 2},
@@ -16,7 +16,9 @@ static const struct { const char *name; unsigned words; } exports[] = {
     [INCREMENT] = {"InterlockedIncrement", 1},
     [DECREMENT] = {"InterlockedDecrement", 1},
     [ALLOCATE] = {"VirtualAlloc", 4},
-    [RELEASE] = {"VirtualFree", 3}, [MUL_DIV] = {"MulDiv", 3}
+    [RELEASE] = {"VirtualFree", 3}, [MUL_DIV] = {"MulDiv", 3},
+    [TLS_ALLOC] = {"TlsAlloc", 0}, [TLS_FREE] = {"TlsFree", 1},
+    [TLS_GET] = {"TlsGetValue", 1}, [TLS_SET] = {"TlsSetValue", 2}
 };
 
 static int fault(uint32_t *value, uint32_t va)
@@ -96,6 +98,38 @@ static uint32_t multiply_divide(const uint8_t *args)
     return rounded < INT32_MIN || rounded > INT32_MAX ? UINT32_MAX : (uint32_t)rounded;
 }
 
+static uint32_t allocate_tls_slot(R86PlatformBridge *bridge)
+{
+    for (uint32_t slot = 0; slot < R86_TLS_SLOTS; ++slot) {
+        if (bridge->process->tls_allocated[slot]) continue;
+        bridge->process->tls_allocated[slot] = 1;
+        return slot;
+    }
+    bridge->last_error = 259; /* ERROR_NO_MORE_ITEMS */
+    return UINT32_MAX; /* TLS_OUT_OF_INDEXES */
+}
+
+static uint32_t tls_slot(R86PlatformBridge *bridge, unsigned op, const uint8_t *args)
+{
+    if (op == TLS_ALLOC) return allocate_tls_slot(bridge);
+    R86Process *process = bridge->process;
+    uint32_t slot = pe_u32(args);
+    if (slot >= R86_TLS_SLOTS || !process->tls_allocated[slot]) {
+        bridge->last_error = 87; /* ERROR_INVALID_PARAMETER */
+        return 0;
+    }
+    if (op == TLS_GET) {
+        bridge->last_error = 0; /* A zero value can also mean failure. */
+        return process->tls_values[slot];
+    }
+    if (op == TLS_SET) process->tls_values[slot] = pe_u32(args + 4);
+    else {
+        process->tls_values[slot] = 0;
+        process->tls_allocated[slot] = 0;
+    }
+    return 1;
+}
+
 static size_t find_export(const char *name)
 {
     size_t i = 0;
@@ -116,12 +150,13 @@ int r86_kernel_dispatch(R86PlatformBridge *bridge, const char *name, uint32_t ar
     if (op == sizeof exports / sizeof exports[0])
         return 0;
     unsigned words = exports[op].words;
-    const uint8_t *args = r86_process_span(bridge->process, args_va, 4 * words, 0);
-    if (!args || *argc < words)
+    const uint8_t *args = words ? r86_process_span(bridge->process, args_va, 4 * words, 0) : NULL;
+    if (*argc < words || (words && !args))
         return fault(value, args_va);
     *argc = words;
     *value = 0;
     if (op == MUL_DIV) { *value = multiply_divide(args); return 1; }
+    if (op >= TLS_ALLOC && op <= TLS_SET) { *value = tls_slot(bridge, op, args); return 1; }
     if (op == ALLOCATE || op == RELEASE) {
         virtual_memory(bridge, op, args, value);
         return 1;

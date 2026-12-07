@@ -120,9 +120,24 @@ set "control_rc=%ERRORLEVEL%"
 if "%control_rc%"=="49" goto :library_search_pass
 >>"%report%" echo [library-search-control] FAIL (exit=%control_rc%)
 set "checks_failed=1"
-goto :obtain
+goto :dynamic_tls
 :library_search_pass
 >>"%report%" echo [library-search-control] PASS (exit=49)
+
+:dynamic_tls
+if "%route%"=="Native x86" goto :dynamic_tls_native
+"%kit%\rift86-run.exe" --trace --process "%kit%\dynamic-tls-control.exe" <nul >>"%report%" 2>&1
+goto :dynamic_tls_result
+:dynamic_tls_native
+"%kit%\dynamic-tls-control.exe" <nul >>"%report%" 2>&1
+:dynamic_tls_result
+set "control_rc=%ERRORLEVEL%"
+if "%control_rc%"=="49" goto :dynamic_tls_pass
+>>"%report%" echo [dynamic-tls-control] FAIL (exit=%control_rc%)
+set "checks_failed=1"
+goto :obtain
+:dynamic_tls_pass
+>>"%report%" echo [dynamic-tls-control] PASS (exit=49)
 
 :obtain
 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%kit%\get-guest.ps1" >>"%report%" 2>&1

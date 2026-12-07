@@ -113,6 +113,28 @@ static void test_critical_spin_and_try_enter(void)
     assert(invoke("InitializeCriticalSectionAndSpinCount", 2, -1) == base + 96);
 }
 
+static void test_tls_slots(void)
+{
+    uint32_t first = invoke("TlsAlloc", 0, 1), second = invoke("TlsAlloc", 0, 1);
+    assert(first != UINT32_MAX && second != UINT32_MAX && first != second);
+    r86_put_u32(ram, first);
+    bridge.last_error = 123;
+    assert(!invoke("TlsGetValue", 1, 1) && !bridge.last_error);
+    r86_put_u32(ram + 4, 0x12345678);
+    assert(invoke("TlsSetValue", 2, 1) == 1);
+    assert(invoke("TlsGetValue", 1, 1) == 0x12345678);
+    r86_put_u32(ram, second);
+    assert(!invoke("TlsGetValue", 1, 1));
+    r86_put_u32(ram, first);
+    assert(invoke("TlsFree", 1, 1) == 1);
+    assert(invoke("TlsAlloc", 0, 1) == first);
+    assert(!invoke("TlsGetValue", 1, 1) && !bridge.last_error);
+    r86_put_u32(ram, UINT32_MAX);
+    assert(!invoke("TlsSetValue", 2, 1) && bridge.last_error == 87);
+    assert(!invoke("TlsGetValue", 1, 1) && bridge.last_error == 87);
+    assert(!invoke("TlsFree", 1, 1) && bridge.last_error == 87);
+}
+
 int main(void)
 {
     assert(r86_kernel_supported("VirtualAlloc"));
@@ -121,6 +143,7 @@ int main(void)
     test_multiply_divide();
     test_critical_and_interlocked();
     test_critical_spin_and_try_enter();
+    test_tls_slots();
     r86_process_close(&process);
     puts("PASS: guest virtual pages, recursive critical sections and InterlockedIncrement");
     return 0;
