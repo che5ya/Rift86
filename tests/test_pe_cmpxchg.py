@@ -1,4 +1,4 @@
-"""Exercise the CMPXCHG instruction used by SumatraPDF's startup code."""
+"""Exercise the locked instructions used by SumatraPDF's startup code."""
 from pathlib import Path
 import struct
 import subprocess
@@ -34,6 +34,15 @@ def cmpxchg_fixture():
         expect_equal(b"\x81\x3b", expected)
         expect_equal(b"\x81\xf9", 0x55667788)
 
+    dword(b"\xb8", address)  # MOV EAX, data
+    dword(b"\xc7\x00", 0x7fffffff)
+    for modrm, expected, flags in ((0x00, 0x80000000, 0x895), (0x08, 0x7fffffff, 0x815)):
+        code.extend(b"\x83\x38\xff")  # CMP DWORD PTR [EAX], -1 sets CF.
+        code.extend(bytes((0xf0, 0xff, modrm)))  # LOCK INC/DEC DWORD PTR [EAX].
+        code.extend(b"\x9c\x5a\x81\xe2\xd5\x08\0\0")
+        expect_equal(b"\x81\xfa", flags)
+        expect_equal(b"\x81\x38", expected)
+
     code.extend(b"\x5b" + return_value(42))
     for displacement in branches:
         struct.pack_into("<i", code, displacement, len(code) - displacement - 4)
@@ -50,7 +59,7 @@ class CmpxchgTests(unittest.TestCase):
             guest.write_bytes(image)
             return subprocess.run([runner, str(guest)], capture_output=True, text=True, timeout=5)
 
-    def test_memory_match_and_mismatch(self):
+    def test_locked_operations_and_flags(self):
         run = self.run_guest(cmpxchg_fixture())
         self.assertEqual((run.returncode, run.stdout), (0, "42\n"), run.stderr)
 
@@ -73,7 +82,7 @@ class CmpxchgTests(unittest.TestCase):
                 self.assertEqual((run.returncode, run.stdout), (0, f"{expected}\n"), run.stderr)
 
     def test_lock_rejects_register_destinations_and_non_rmw_opcodes(self):
-        for opcode in (b"\x0f\xb1\xc8", b"\x89\x0b", b"\x90"):
+        for opcode in (b"\x0f\xb1\xc8", b"\xff\xc0", b"\xff\xc8", b"\x89\x0b", b"\x90"):
             with self.subTest(opcode=opcode.hex()):
                 run = self.run_guest(fixture(b"\xf0" + opcode + b"\xc3"))
                 self.assertEqual(run.returncode, 1, run.stderr)

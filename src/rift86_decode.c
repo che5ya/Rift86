@@ -261,7 +261,9 @@ Operation r86_decode(GuestMemory code, Instruction *ins)
     }
     Operation op = d.failed ? INVALID : simple(&d, b);
     if (d.failed) return INVALID;
-    if (lock && (op != CMPXCHG || ins->dst.kind != MEMORY || ins->repeat)) op = INVALID;
+    /* The runner executes a whole read/modify/write on the one guest thread. */
+    bool lockable = op == CMPXCHG || op == INC || op == DEC;
+    if (lock && (!lockable || ins->dst.kind != MEMORY || ins->repeat)) op = INVALID;
     /* F2 is BND on near control transfers when MPX is enabled. Here MPX
      * is disabled, so the encoded target and stack effects are unchanged. */
     bool bnd_branch = ins->repeat == 0xf2 && op >= CALL_DIRECT && op <= CONDITIONAL;
