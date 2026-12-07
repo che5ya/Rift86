@@ -258,7 +258,9 @@ Operation r86_decode(GuestMemory code, Instruction *ins)
     }
     Operation op = d.failed ? INVALID : simple(&d, b);
     if (d.failed) return INVALID;
-    if (ins->repeat && op != STRING && !(ins->repeat == 0xf3 && op == NEAR_RET)) op = INVALID;
+    /* F2 acts as BND on near RET only with MPX enabled. The virtual CPU
+     * exposes no MPX, so both F2 and the redundant F3 leave RET unchanged. */
+    if (ins->repeat && op != STRING && op != NEAR_RET) op = INVALID;
     if (op == INVALID) ins->status = R86_UNSUPPORTED;
     return op;
 }

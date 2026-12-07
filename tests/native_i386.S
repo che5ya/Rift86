@@ -69,6 +69,7 @@ native_file_code:
     movl $0, %eax
     .byte 0xa1
     .long native_file_word
+    .byte 0xf2                 /* BND prefix, ignored with MPX disabled. */
     ret
 native_file_end:
 
@@ -122,6 +123,7 @@ native_window_code:
 .Lreturn_hwnd:
     movl 4(%esp), %eax
 .Lwindow_ret:
+    .byte 0xf2
     ret $16
 native_window_end:
 

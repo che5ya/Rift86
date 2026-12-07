@@ -51,7 +51,7 @@ def cfg_fixture(target=TARGET_VA, *, use_iat=False, write_slot=False):
     code = checked_call(target, use_iat)
     if write_slot:
         code = b"\xc7\x05" + struct.pack("<II", SLOT_VA, TARGET_VA) + code
-    code = code.ljust(0xf0, b"\x90") + return_value(42)
+    code = code.ljust(0xf0, b"\x90") + return_value(42)[:-1] + b"\xf2\xc3"
     if use_iat:
         image = oleaut_fixture(code, bytes(16), bytes(16), symbol=7)
     else:

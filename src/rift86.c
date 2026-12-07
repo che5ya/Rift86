@@ -247,8 +247,10 @@ R86Result r86_call_mapped_from(R86Cpu *cpu, R86Memory memory, const R86Call *cal
     project(cpu, &context);
     if (result.status == R86_RETURNED) {
         uint32_t expected_esp = binding.callee_cleanup ? caller_esp : frame_start + 4;
+        size_t opcode = result.bytes[0] == 0xf2 || result.bytes[0] == 0xf3 ? 1 : 0;
         bool correct_ret = !binding.callee_cleanup ||
-            (result.bytes[0] == 0xc2 && result.bytes[1] == request.arg_count * 4 && result.bytes[2] == 0);
+            (result.byte_count >= opcode + 3 && result.bytes[opcode] == 0xc2 &&
+             result.bytes[opcode + 1] == request.arg_count * 4 && result.bytes[opcode + 2] == 0);
         if (cpu->esp != expected_esp || !correct_ret)
             result.status = R86_STACK_IMBALANCE;
         else

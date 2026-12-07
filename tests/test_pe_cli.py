@@ -413,6 +413,14 @@ class PeCliTests(unittest.TestCase):
                 struct.pack_into("<I", data, offset, value)
                 self.assert_rejected(data, "PE32 load:")
 
+    def test_bnd_prefix_on_near_return(self):
+        code = return_value(42)[:-1] + b"\xf2\xc3"
+        run = self.run_file(fixture(code))
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(run.stdout, "42\n")
+        self.assert_rejected(fixture(b"\xf2" + return_value(42)), "Guest execution: unsupported instruction")
+        self.assert_rejected(fixture(b"\xf2\xc2\x0c"), "Guest execution: truncated instruction")
+
     def test_instruction_fetch_stops_at_virtual_text_end(self):
         # Padding in the file follows the B8 opcode, but isn't in .text in memory.
         diagnostic = self.assert_rejected(fixture(b"\xb8"), "Guest execution:")
