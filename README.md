@@ -146,7 +146,9 @@ At `b08f598`, the `LOCK CMPXCHG`, `LoadLibraryExW` and dynamic TLS controls pass
 
 On the first-generation Surface RT running Windows RT 8.1 (ARM32, build 6.3.9600), the `6432fa5` kit passed all eight controls. The publisher's SumatraPDF 3.1.2 i386 ZIP and extracted executable matched their pinned SHA-256 digests. Rift86 bound all 602 imports and reached `KERNEL32!GetProcessHeap` at `0x00666d85`, the same call as on Windows x64. The report recorded `[open] BLOCKED` before any page rendered and driver exit code 2.
 
-At `d7964eb`, the Windows x64 Rift86 runner passed all ten controls. The heap and file-type controls also passed in native x86 Windows. Rift86 ran past `GetProcessHeap`, `LOCK INC`, `GetFileType` and `GetCommandLineA`. The viewer stopped at `KERNEL32!GetStringTypeW` at `0x00667f3d`, before PDF rendering. The native viewer completed all seven viewing stages. The updated kit awaits its Surface RT trial. [Windows trial](https://github.com/che5ya/Rift86/actions/runs/47865792604/job/146791633365)
+At `d7964eb`, the Windows x64 Rift86 runner passed all ten controls. The heap and file-type controls also passed in native x86 Windows. Rift86 ran past `GetProcessHeap`, `LOCK INC`, `GetFileType` and `GetCommandLineA`. The viewer stopped at `KERNEL32!GetStringTypeW` at `0x00667f3d`, before PDF rendering. The native viewer completed all seven viewing stages. [Windows trial](https://github.com/che5ya/Rift86/actions/runs/47865792604/job/146791633365)
+
+On the first-generation Surface RT with Windows RT 8.1 (ARM32, build 6.3.9600), all ten controls in the `e185e3d` kit passed. The publisher's ZIP and extracted SumatraPDF 3.1.2 i386 executable matched their pinned SHA-256 digests. The viewer bound 602 imports and ran through heap and command-line initialization. It passed `GetACP`, `GetCPInfo` and `MultiByteToWideChar` before stopping at the same `GetStringTypeW` call at `0x00667f3d`. The device recorded `[open] BLOCKED` and driver exit code 2.
 
 ## 7-Zip 25.01 startup test history
 

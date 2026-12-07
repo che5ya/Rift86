@@ -146,7 +146,9 @@ Windows RT 8.1(ARM32, 빌드 6.3.9600)을 실행하는 Surface RT에서는 `c8e3
 
 1세대 Surface RT의 Windows RT 8.1(ARM32, 빌드 6.3.9600)에서 `6432fa5`의 대조 시험 8건이 모두 통과했습니다. 공식 SumatraPDF 3.1.2 i386 ZIP과 압축을 푼 실행 파일의 SHA-256이 기준과 일치했습니다. Rift86은 가져오기 602개를 연결한 뒤 Windows x64 시험과 같은 `0x00666d85`의 `KERNEL32!GetProcessHeap`까지 진행했습니다. 첫 쪽을 표시하기 전에 `[open] BLOCKED`가 기록됐고, 시험 프로그램은 코드 2로 종료했습니다.
 
-`d7964eb`에서 Windows x64용 Rift86은 대조 시험 10건을 모두 통과했습니다. 힙과 파일 유형 대조 시험은 네이티브 x86 Windows에서도 통과했습니다. Rift86은 `GetProcessHeap`, `LOCK INC`, `GetFileType`, `GetCommandLineA`를 처리했고, PDF를 표시하기 전에 `0x00667f3d`의 `KERNEL32!GetStringTypeW`에서 멈췄습니다. 네이티브 뷰어는 열람 시험 7단계를 모두 통과했습니다. 새 패키지의 Surface RT 실기 시험은 남아 있습니다. [Windows 시험 결과](https://github.com/che5ya/Rift86/actions/runs/47865792604/job/146791633365)
+`d7964eb`에서 Windows x64용 Rift86은 대조 시험 10건을 모두 통과했습니다. 힙과 파일 유형 대조 시험은 네이티브 x86 Windows에서도 통과했습니다. Rift86은 `GetProcessHeap`, `LOCK INC`, `GetFileType`, `GetCommandLineA`를 처리했고, PDF를 표시하기 전에 `0x00667f3d`의 `KERNEL32!GetStringTypeW`에서 멈췄습니다. 네이티브 뷰어는 열람 시험 7단계를 모두 통과했습니다. [Windows 시험 결과](https://github.com/che5ya/Rift86/actions/runs/47865792604/job/146791633365)
+
+1세대 Surface RT의 Windows RT 8.1(ARM32, 빌드 6.3.9600)에서 `e185e3d`의 대조 시험 10건을 모두 통과했습니다. 공식 ZIP과 압축을 푼 SumatraPDF 3.1.2 i386 실행 파일의 SHA-256이 기준과 일치했습니다. 뷰어는 가져오기 602개를 연결한 뒤 힙과 명령줄 초기화를 진행했습니다. `GetACP`, `GetCPInfo`, `MultiByteToWideChar`를 처리한 후 Windows 시험과 같은 `0x00667f3d`의 `GetStringTypeW`에서 멈췄습니다. 실기 보고서에는 `[open] BLOCKED`와 시험 프로그램 종료 코드 2가 기록됐습니다.
 
 ## 7-Zip 25.01 기동 시험 이력
 
