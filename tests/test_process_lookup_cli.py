@@ -68,6 +68,25 @@ def file_type_fixture():
     return image(['GetStdHandle', 'GetFileType', 'GetLastError'], code)
 
 
+def string_type_fixture():
+    source, output = SOURCE + 1, DEST + 1  # Unaligned guest WCHAR and WORD arrays.
+    text = 'Az7 한\0'.encode('utf-16-le')
+
+    def word(offset):
+        return b'\x0f\xb7\x05' + dword(va(output + offset))
+
+    code = call(0, 1, va(source), 5, va(output)) + guard(0, 1, nonzero=True)
+    for i, mask in enumerate((0x181, 0x102, 0x84, 0x48, 0x100)):
+        code += word(i * 2) + b'\x25' + dword(mask) + guard(mask, i + 2)
+    code += word(10) + guard(0xaaaa, 7)  # Explicit length excludes the NUL.
+    code += call(0, 1, va(source), 0xfffffffe, va(output)) + guard(0, 8, nonzero=True)
+    code += word(10) + b'\x25' + dword(0x20) + guard(0x20, 9)
+    code += word(12) + guard(0xaaaa, 10)
+    code += call(0, 1, va(source), 5, va(source)) + guard(0, 11)
+    code += call(1) + guard(87, 12)
+    return image(['GetStringTypeW', 'GetLastError'], code, [(source, text), (output, b'\xaa' * 14)])
+
+
 def cpp_string_fixture():
     text, obj = 0x1a0, 0x1c0
     code = push(va(text + 8)) + push(va(text)) + b'\xb9' + dword(va(obj))
@@ -162,6 +181,9 @@ class ProcessLookupTests(unittest.TestCase):
 
     def test_file_type_for_redirected_stdin_and_invalid_handle(self):
         self.check(file_type_fixture(), stdin=subprocess.DEVNULL)
+
+    def test_string_type_utf16_length_and_output(self):
+        self.check(string_type_fixture())
 
     def test_startup_command_line_and_environment_block(self):
         code = call(0) + guard(0, 1, nonzero=True) + store_eax(DEST)

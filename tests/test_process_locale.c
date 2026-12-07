@@ -131,11 +131,39 @@ static void check_charset(void)
 #endif
 }
 
+static void check_string_type(void)
+{
+    enum { INPUT = 115, OUTPUT = 143 };
+    static const uint8_t text[] = {'A',0, 'z',0, '7',0, ' ',0, 0x5c,0xd5, 0,0};
+    static const unsigned masks[] = {0x181, 0x102, 0x84, 0x48, 0x100, 0x20};
+    memcpy(ram + INPUT, text, sizeof text);
+    memset(ram + OUTPUT - 1, 0xcc, 14);
+    r86_put_u32(ram, 1);
+    r86_put_u32(ram + 4, BASE + INPUT);
+    r86_put_u32(ram + 8, (uint32_t)-2); /* Any negative length includes the NUL. */
+    r86_put_u32(ram + 12, BASE + OUTPUT);
+    assert(call("GetStringTypeW", 4, 1) == 1);
+    for (unsigned i = 0; i < sizeof masks / sizeof masks[0]; ++i)
+        assert((pe_u16(ram + OUTPUT + i * 2) & masks[i]) == masks[i]);
+    assert(ram[OUTPUT - 1] == 0xcc && ram[OUTPUT + sizeof text] == 0xcc);
+
+    r86_put_u32(ram + 12, BASE + INPUT);
+    assert(!call("GetStringTypeW", 4, 1) && bridge.last_error == 87);
+    assert(!memcmp(ram + INPUT, text, sizeof text));
+    r86_put_u32(ram + 12, BASE + 216); /* Overlap the code window. */
+    assert(call("GetStringTypeW", 4, -1) == BASE + 216);
+    r86_put_u32(ram + 12, BASE + OUTPUT);
+    r86_put_u32(ram + 4, BASE + sizeof ram - 3);
+    memset(ram + sizeof ram - 3, 0xa5, 3);
+    assert(call("GetStringTypeW", 4, -1) == BASE + sizeof ram - 3);
+}
+
 int main(void)
 {
     check_pages();
     check_locale();
     check_charset();
+    check_string_type();
     puts("PASS: guest code-page tables, keyboard layout, locale data and GDI charset translation");
     return 0;
 }
