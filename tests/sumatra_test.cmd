@@ -150,9 +150,24 @@ set "control_rc=%ERRORLEVEL%"
 if "%control_rc%"=="50" goto :heap_pass
 >>"%report%" echo [heap-control] FAIL (exit=%control_rc%)
 set "checks_failed=1"
-goto :obtain
+goto :file_type
 :heap_pass
 >>"%report%" echo [heap-control] PASS (exit=50)
+
+:file_type
+if "%route%"=="Native x86" goto :file_type_native
+"%kit%\rift86-run.exe" --trace --process "%kit%\file-type-control.exe" <nul >>"%report%" 2>&1
+goto :file_type_result
+:file_type_native
+"%kit%\file-type-control.exe" <nul >>"%report%" 2>&1
+:file_type_result
+set "control_rc=%ERRORLEVEL%"
+if "%control_rc%"=="49" goto :file_type_pass
+>>"%report%" echo [file-type-control] FAIL (exit=%control_rc%)
+set "checks_failed=1"
+goto :obtain
+:file_type_pass
+>>"%report%" echo [file-type-control] PASS (exit=49)
 
 :obtain
 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%kit%\get-guest.ps1" >>"%report%" 2>&1

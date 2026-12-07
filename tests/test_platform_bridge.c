@@ -129,6 +129,7 @@ static void file_calls(void)
     assert(call("GetFileAttributesW", 1, (uint32_t[]){BASE + PATH}) & 16);
     uint32_t h = open_file("R:\\nested\\file.bin", 0xc0000000u, 1);
     assert(h != UINT32_MAX);
+    assert(call("GetFileType", 1, &h) == 1);
     memcpy(ram + DATA, "x\0yz", 4);
     uint32_t io[] = {h, BASE + DATA, 4, BASE + COUNT, 0};
     assert(call("WriteFile", 5, io) && pe_u32(ram + COUNT) == 4);
@@ -146,6 +147,7 @@ static void file_calls(void)
     assert(call("ReadFile", 5, io) && pe_u32(ram + COUNT) == 0);
     assert(call("CloseHandle", 1, &h));
     assert(!call("CloseHandle", 1, &h) && call("GetLastError", 0, NULL) == 6);
+    assert(!call("GetFileType", 1, &h) && call("GetLastError", 0, NULL) == 6);
 
     assert(open_file("../escape", 0x40000000u, 1) == UINT32_MAX);
     assert(open_file("NUL", 0x40000000u, 1) == UINT32_MAX);

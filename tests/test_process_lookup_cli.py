@@ -59,6 +59,15 @@ def dynamic_tls_fixture():
     return image(['TlsAlloc', 'TlsSetValue', 'TlsGetValue'], code)
 
 
+def file_type_fixture():
+    # The runner and the native guest get NUL as stdin from run-test.cmd.
+    code = call(0, 0xfffffff6) + guard(0, 1, nonzero=True)
+    code += b'\x50' + call_import(1) + guard(2, 2)  # FILE_TYPE_CHAR.
+    code += call(1, 0) + guard(0, 3)                # FILE_TYPE_UNKNOWN.
+    code += call(2) + guard(6, 4)                   # ERROR_INVALID_HANDLE.
+    return image(['GetStdHandle', 'GetFileType', 'GetLastError'], code)
+
+
 def cpp_string_fixture():
     text, obj = 0x1a0, 0x1c0
     code = push(va(text + 8)) + push(va(text)) + b'\xb9' + dword(va(obj))
@@ -87,12 +96,12 @@ def qsort_fixture():
 
 
 class ProcessLookupTests(unittest.TestCase):
-    def check(self, data):
+    def check(self, data, *, stdin=None):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory, "lookup.exe")
             path.write_bytes(data)
             run = subprocess.run([runner, '--process', str(path)], cwd=directory,
-                                 capture_output=True, timeout=5)
+                                 stdin=stdin, capture_output=True, timeout=5)
         self.assertEqual(run.returncode, PASS, run.stderr)
         self.assertEqual((run.stdout, run.stderr), (b'', b''))
 
@@ -150,6 +159,9 @@ class ProcessLookupTests(unittest.TestCase):
 
     def test_dynamic_tls_round_trip(self):
         self.check(dynamic_tls_fixture())
+
+    def test_file_type_for_redirected_stdin_and_invalid_handle(self):
+        self.check(file_type_fixture(), stdin=subprocess.DEVNULL)
 
     def test_library_search_rejects_unhandled_arguments_and_paths(self):
         code = b''

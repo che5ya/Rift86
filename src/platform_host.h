@@ -17,6 +17,7 @@ uint32_t r86_platform_size(uintptr_t handle, uint64_t *out);
 uint32_t r86_platform_seek(uintptr_t handle, int64_t offset, uint32_t method, uint64_t *out);
 uint32_t r86_platform_truncate(uintptr_t handle);
 uint32_t r86_platform_std(unsigned index, uintptr_t *handle);
+uint32_t r86_platform_file_type(uintptr_t handle, uint32_t *type);
 uint32_t r86_platform_console(uintptr_t handle, uint32_t *mode);
 #ifndef _WIN32
 uint32_t r86_platform_errno(int error);

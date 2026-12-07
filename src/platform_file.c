@@ -34,6 +34,14 @@ static uint32_t get_std(R86PlatformCall *c)
     return R86_STDIN_HANDLE + stream;
 }
 
+static uint32_t file_type(R86PlatformCall *c)
+{
+    uintptr_t native;
+    uint32_t error = handle(c, c->a[0], &native), type = 0;
+    if (!error) error = r86_platform_file_type(native, &type);
+    return type ? type : failure(c, error, 0);
+}
+
 static uint32_t close_file(R86PlatformCall *c)
 {
     uint32_t id = c->a[0];
@@ -252,6 +260,7 @@ uint32_t r86_platform_file(R86PlatformCall *c)
     case R86P_SetFileAttributesW: case R86P_RemoveDirectoryW: case R86P_DeleteFileW:
     case R86P_MoveFileW: case R86P_MoveFileWithProgressW: return change_path(c);
     case R86P_GetStdHandle: return get_std(c);
+    case R86P_GetFileType: return file_type(c);
     case R86P_CreateFileW: return create(c);
     case R86P_CloseHandle: return close_file(c);
     case R86P_ReadFile: case R86P_WriteFile: return read_write(c);

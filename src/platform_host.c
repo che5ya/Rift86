@@ -15,6 +15,13 @@ uint32_t r86_platform_std(unsigned index, uintptr_t *handle)
     return h ? 0 : ERROR_INVALID_HANDLE;
 }
 
+uint32_t r86_platform_file_type(uintptr_t handle, uint32_t *type)
+{
+    SetLastError(ERROR_SUCCESS);
+    *type = GetFileType((HANDLE)handle);
+    return *type == FILE_TYPE_UNKNOWN ? GetLastError() : 0;
+}
+
 uint32_t r86_platform_console(uintptr_t handle, uint32_t *mode)
 {
     DWORD m;
@@ -119,6 +126,18 @@ uint32_t r86_platform_std(unsigned index, uintptr_t *h)
 {
     if (fcntl((int)index, F_GETFD) < 0) return r86_platform_errno(errno);
     *h = index;
+    return 0;
+}
+
+uint32_t r86_platform_file_type(uintptr_t handle, uint32_t *type)
+{
+    enum { DISK = 1, CHAR = 2, PIPE = 3 };
+    struct stat s;
+    if (fstat((int)handle, &s)) return r86_platform_errno(errno);
+    *type = 0;
+    if (S_ISREG(s.st_mode) || S_ISDIR(s.st_mode) || S_ISBLK(s.st_mode)) *type = DISK;
+    else if (S_ISCHR(s.st_mode)) *type = CHAR;
+    else if (S_ISFIFO(s.st_mode) || S_ISSOCK(s.st_mode)) *type = PIPE;
     return 0;
 }
 
