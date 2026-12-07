@@ -118,7 +118,7 @@ Extract `build/Rift86-SurfaceRT-Notepad2.zip` on Surface RT and run `run-test.cm
 
 ## SumatraPDF 3.1.2 viewing trial
 
-Build the Surface RT ZIP with `make device-sumatra-test` using the ARM32 toolchain below. Extract `build/Rift86-SurfaceRT-SumatraPDF.zip` into a fresh directory and run `run-test.cmd` with a visible desktop. The script runs eight controls before starting the original portable i386 SumatraPDF from the publisher. It downloads and verifies the pinned ZIP if `SumatraPDF-3.1.2.zip` is absent beside the script. Each run uses a fresh working directory and its own viewer settings.
+Build the Surface RT ZIP with `make device-sumatra-test` using the ARM32 toolchain below. Extract `build/Rift86-SurfaceRT-SumatraPDF.zip` into a fresh directory and run `run-test.cmd` with a visible desktop. The script runs ten controls before starting the original portable i386 SumatraPDF from the publisher. It downloads and verifies the pinned ZIP if `SumatraPDF-3.1.2.zip` is absent beside the script. Each run uses a fresh working directory and its own viewer settings.
 
 The trial opens a generated PDF, checks that the last page is the third by its rendered marker, navigates to pages 2 and 3, checks that 200% zoom increases the rendered area of a colored marker, closes the viewer, and verifies page 1 again in a fresh process. See `result.txt` for each stage, the captured Rift86 trace and any skipped checks. The last recorded device trial reached guest startup. [Test driver](tests/sumatra_driver.c) · [Windows reference workflow](.github/workflows/windows-sumatra-reference.yml)
 
@@ -145,6 +145,8 @@ Surface RT running Windows RT 8.1 (ARM32, build 6.3.9600) passed all five contro
 At `b08f598`, the `LOCK CMPXCHG`, `LoadLibraryExW` and dynamic TLS controls passed in native x86 Windows and Windows x64 Rift86. The Rift86 viewer passed critical-section initialization and the BND-prefixed branches, then stopped at `KERNEL32!GetProcessHeap` at `0x00666d85` before opening the PDF. The native viewer passed all seven viewing stages. With `--trace`, unsupported instructions report up to 15 bytes from the executable section. [Windows trial](https://github.com/che5ya/Rift86/actions/runs/47851821822/job/146742204761)
 
 On the first-generation Surface RT running Windows RT 8.1 (ARM32, build 6.3.9600), the `6432fa5` kit passed all eight controls. The publisher's SumatraPDF 3.1.2 i386 ZIP and extracted executable matched their pinned SHA-256 digests. Rift86 bound all 602 imports and reached `KERNEL32!GetProcessHeap` at `0x00666d85`, the same call as on Windows x64. The report recorded `[open] BLOCKED` before any page rendered and driver exit code 2.
+
+At `d7964eb`, the Windows x64 Rift86 runner passed all ten controls. The heap and file-type controls also passed in native x86 Windows. Rift86 ran past `GetProcessHeap`, `LOCK INC`, `GetFileType` and `GetCommandLineA`. The viewer stopped at `KERNEL32!GetStringTypeW` at `0x00667f3d`, before PDF rendering. The native viewer completed all seven viewing stages. The updated kit awaits its Surface RT trial. [Windows trial](https://github.com/che5ya/Rift86/actions/runs/47865792604/job/146791633365)
 
 ## 7-Zip 25.01 startup test history
 
