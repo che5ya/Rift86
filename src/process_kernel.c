@@ -5,7 +5,8 @@
 #include <string.h>
 
 enum { INITIALIZE, INITIALIZE_SPIN, ENTER, TRY_ENTER, LEAVE, DELETE_SECTION,
-       INCREMENT, DECREMENT, ALLOCATE, RELEASE, MUL_DIV, TLS_ALLOC, TLS_FREE, TLS_GET, TLS_SET };
+       INCREMENT, DECREMENT, ALLOCATE, RELEASE, MUL_DIV, TLS_ALLOC, TLS_FREE, TLS_GET, TLS_SET,
+       HEAP_PROCESS, HEAP_CREATE, HEAP_DESTROY, HEAP_ALLOC, HEAP_REALLOC, HEAP_FREE, HEAP_SIZE };
 static const struct { const char *name; unsigned words; } exports[] = {
     [INITIALIZE] = {"InitializeCriticalSection", 1},
     [INITIALIZE_SPIN] = {"InitializeCriticalSectionAndSpinCount", 2},
@@ -18,7 +19,10 @@ static const struct { const char *name; unsigned words; } exports[] = {
     [ALLOCATE] = {"VirtualAlloc", 4},
     [RELEASE] = {"VirtualFree", 3}, [MUL_DIV] = {"MulDiv", 3},
     [TLS_ALLOC] = {"TlsAlloc", 0}, [TLS_FREE] = {"TlsFree", 1},
-    [TLS_GET] = {"TlsGetValue", 1}, [TLS_SET] = {"TlsSetValue", 2}
+    [TLS_GET] = {"TlsGetValue", 1}, [TLS_SET] = {"TlsSetValue", 2},
+    [HEAP_PROCESS] = {"GetProcessHeap", 0}, [HEAP_CREATE] = {"HeapCreate", 3},
+    [HEAP_DESTROY] = {"HeapDestroy", 1}, [HEAP_ALLOC] = {"HeapAlloc", 3},
+    [HEAP_REALLOC] = {"HeapReAlloc", 4}, [HEAP_FREE] = {"HeapFree", 3}, [HEAP_SIZE] = {"HeapSize", 3}
 };
 
 static int fault(uint32_t *value, uint32_t va)
@@ -130,6 +134,45 @@ static uint32_t tls_slot(R86PlatformBridge *bridge, unsigned op, const uint8_t *
     return 1;
 }
 
+static uint32_t heap_block(R86PlatformBridge *b, R86Heap *heap, unsigned op, const uint8_t *args)
+{
+    enum { NO_SERIALIZE = 1 };
+    uint32_t flags = pe_u32(args + 4), operand = pe_u32(args + 8);
+    if (op == HEAP_ALLOC && !(flags & ~(uint32_t)(NO_SERIALIZE | R86_HEAP_ZERO_MEMORY)))
+        return r86_heap_alloc(b->process, heap, operand, flags);
+    if (op == HEAP_REALLOC && !(flags & ~(uint32_t)(NO_SERIALIZE | R86_HEAP_ZERO_MEMORY | R86_HEAP_IN_PLACE_ONLY)))
+        return r86_heap_realloc(b->process, heap, operand, pe_u32(args + 12), flags);
+    if (op == HEAP_SIZE && !(flags & ~(uint32_t)NO_SERIALIZE))
+        return r86_heap_size(b->process, heap, operand);
+    if (op == HEAP_FREE) {
+        if (!(flags & ~(uint32_t)NO_SERIALIZE) && r86_heap_free(b->process, heap, operand)) return 1;
+        b->last_error = 87;
+    }
+    return op == HEAP_SIZE ? UINT32_MAX : 0;
+}
+
+static uint32_t heap_operation(R86PlatformBridge *b, unsigned op, const uint8_t *args)
+{
+    if (op == HEAP_PROCESS) return R86_DEFAULT_HEAP;
+    uint32_t first = pe_u32(args);
+    if (op == HEAP_CREATE) {
+        /* The runner has one guest thread and nonexecutable heap storage. */
+        if (first & ~UINT32_C(1)) { b->last_error = 87; return 0; }
+        uint32_t handle = r86_heap_create(b->process, pe_u32(args + 4), pe_u32(args + 8));
+        if (!handle) b->last_error = 8;
+        return handle;
+    }
+    R86Heap *heap = r86_process_heap(b->process, first);
+    if (op == HEAP_DESTROY) {
+        if (heap && r86_heap_destroy(b->process, heap)) return 1;
+        b->last_error = 6;
+        return 0;
+    }
+    if (heap) return heap_block(b, heap, op, args);
+    if (op == HEAP_FREE) b->last_error = 6;
+    return op == HEAP_SIZE ? UINT32_MAX : 0;
+}
+
 static size_t find_export(const char *name)
 {
     size_t i = 0;
@@ -155,6 +198,7 @@ int r86_kernel_dispatch(R86PlatformBridge *bridge, const char *name, uint32_t ar
         return fault(value, args_va);
     *argc = words;
     *value = 0;
+    if (op >= HEAP_PROCESS && op <= HEAP_SIZE) { *value = heap_operation(bridge, op, args); return 1; }
     if (op == MUL_DIV) { *value = multiply_divide(args); return 1; }
     if (op >= TLS_ALLOC && op <= TLS_SET) { *value = tls_slot(bridge, op, args); return 1; }
     if (op == ALLOCATE || op == RELEASE) {

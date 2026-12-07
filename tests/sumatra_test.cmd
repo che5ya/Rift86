@@ -135,9 +135,24 @@ set "control_rc=%ERRORLEVEL%"
 if "%control_rc%"=="49" goto :dynamic_tls_pass
 >>"%report%" echo [dynamic-tls-control] FAIL (exit=%control_rc%)
 set "checks_failed=1"
-goto :obtain
+goto :heap
 :dynamic_tls_pass
 >>"%report%" echo [dynamic-tls-control] PASS (exit=49)
+
+:heap
+if "%route%"=="Native x86" goto :heap_native
+"%kit%\rift86-run.exe" --trace --process "%kit%\heap-control.exe" <nul >>"%report%" 2>&1
+goto :heap_result
+:heap_native
+"%kit%\heap-control.exe" <nul >>"%report%" 2>&1
+:heap_result
+set "control_rc=%ERRORLEVEL%"
+if "%control_rc%"=="50" goto :heap_pass
+>>"%report%" echo [heap-control] FAIL (exit=%control_rc%)
+set "checks_failed=1"
+goto :obtain
+:heap_pass
+>>"%report%" echo [heap-control] PASS (exit=50)
 
 :obtain
 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%kit%\get-guest.ps1" >>"%report%" 2>&1

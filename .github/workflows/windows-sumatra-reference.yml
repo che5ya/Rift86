@@ -11,6 +11,7 @@ on:
       - 'tests/test_pe_tls.py'
       - 'tests/test_pe_cfg.py'
       - 'tests/test_pe_cmpxchg.py'
+      - 'tests/test_pe_heap.py'
       - 'tests/test_process_lookup_cli.py'
       - 'tests/build_windows_x64.cmd'
 

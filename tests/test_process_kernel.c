@@ -135,6 +135,65 @@ static void test_tls_slots(void)
     assert(!invoke("TlsFree", 1, 1) && bridge.last_error == 87);
 }
 
+static uint32_t heap_call(const char *name, unsigned count, uint32_t handle,
+                          uint32_t flags, uint32_t block, uint32_t size)
+{
+    r86_put_u32(ram, handle);
+    r86_put_u32(ram + 4, flags);
+    r86_put_u32(ram + 8, block);
+    r86_put_u32(ram + 12, size);
+    return invoke(name, count, 1);
+}
+
+static void test_process_heap_realloc(void)
+{
+    uint32_t heap = invoke("GetProcessHeap", 0, 1);
+    assert(heap && heap == invoke("GetProcessHeap", 0, 1));
+    uint32_t block = heap_call("HeapAlloc", 3, heap, 8, 16, 0);
+    uint32_t neighbor = heap_call("HeapAlloc", 3, heap, 0, 16, 0);
+    assert(block && neighbor && block != neighbor);
+    assert(!memcmp(ram + block - base, (uint8_t[16]){0}, 16));
+    memset(ram + block - base, 0x55, 16);
+    assert(!heap_call("HeapReAlloc", 4, heap, 0x10, block, 80));
+    bridge.last_error = 0x1234;
+    assert(!heap_call("HeapReAlloc", 4, heap, 0, block, UINT32_MAX));
+    assert(bridge.last_error == 0x1234);
+    assert(heap_call("HeapSize", 3, heap, 0, block, 0) == 16);
+    uint32_t grown = heap_call("HeapReAlloc", 4, heap, 8, block, 80);
+    assert(grown && grown != block);
+    for (unsigned i = 0; i < 16; ++i) assert(ram[grown - base + i] == 0x55);
+    assert(!memcmp(ram + grown - base + 16, (uint8_t[64]){0}, 64));
+    assert(heap_call("HeapSize", 3, heap, 0, grown, 0) == 80);
+    assert(heap_call("HeapSize", 3, heap, 0, block, 0) == UINT32_MAX);
+    assert(heap_call("HeapReAlloc", 4, heap, 0x10, grown, 1) == grown);
+    assert(heap_call("HeapReAlloc", 4, heap, 8, grown, 0) == grown);
+    assert(heap_call("HeapFree", 3, heap, 0, grown, 0) == 1);
+    assert(heap_call("HeapFree", 3, heap, 0, neighbor, 0) == 1);
+    assert(heap_call("HeapFree", 3, heap, 0, 0, 0) == 1);
+}
+
+static void test_private_heap_ownership(void)
+{
+    uint32_t shared = invoke("GetProcessHeap", 0, 1);
+    assert(!heap_call("HeapCreate", 3, 0, 8192, 4096, 0));
+    uint32_t heap = heap_call("HeapCreate", 3, 1, 0, 4096, 0);
+    assert(heap && heap != shared);
+    uint32_t before = r86_process_available(&process);
+    uint32_t block = heap_call("HeapAlloc", 3, heap, 8, 3500, 0);
+    assert(block);
+    assert(!heap_call("HeapAlloc", 3, heap, 0, 700, 0));
+    assert(!r86_process_free(&process, block));
+    assert(!heap_call("HeapFree", 3, shared, 0, block, 0));
+    assert(heap_call("HeapSize", 3, heap, 0, block, 0) == 3500);
+    assert(heap_call("HeapDestroy", 1, heap, 0, 0, 0) == 1);
+    assert(r86_process_available(&process) == before);
+    assert(!heap_call("HeapAlloc", 3, heap, 0, 8, 0));
+    assert(!heap_call("HeapDestroy", 1, shared, 0, 0, 0));
+    uint32_t replacement = heap_call("HeapCreate", 3, 0, 0, 0, 0);
+    assert(replacement && replacement != heap);
+    assert(heap_call("HeapDestroy", 1, replacement, 0, 0, 0) == 1);
+}
+
 int main(void)
 {
     assert(r86_kernel_supported("VirtualAlloc"));
@@ -144,6 +203,8 @@ int main(void)
     test_critical_and_interlocked();
     test_critical_spin_and_try_enter();
     test_tls_slots();
+    test_process_heap_realloc();
+    test_private_heap_ownership();
     r86_process_close(&process);
     puts("PASS: guest virtual pages, recursive critical sections and InterlockedIncrement");
     return 0;

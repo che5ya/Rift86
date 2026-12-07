@@ -8,6 +8,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from package_notepad2_test import assert_machine, assert_rt_imports
 from test_pe_cfg import cfg_fixture
 from test_pe_cmpxchg import cmpxchg_fixture
+from test_pe_heap import heap_fixture
 from test_pe_tls import tls_fixture
 from test_process_lookup_cli import dynamic_tls_fixture, library_search_fixture
 from test_window_cli import window_fixture
@@ -78,6 +79,7 @@ def main():
     files["cmpxchg-control.exe"] = cmpxchg_fixture()
     files["library-search-control.exe"] = library_search_fixture()
     files["dynamic-tls-control.exe"] = dynamic_tls_fixture()
+    files["heap-control.exe"] = heap_fixture()
     for source, name in (("sumatra_test.cmd", "run-test.cmd"), ("sumatra_release.ps1", "get-guest.ps1")):
         files[name] = (TESTS / source).read_text(encoding="ascii").replace("\n", "\r\n").encode("ascii")
     files["SHA256.txt"] = "".join(
