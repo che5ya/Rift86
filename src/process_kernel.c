@@ -4,13 +4,17 @@
 
 #include <string.h>
 
-enum { INITIALIZE, ENTER, LEAVE, DELETE_SECTION, INCREMENT, ALLOCATE, RELEASE, MUL_DIV };
+enum { INITIALIZE, INITIALIZE_SPIN, ENTER, TRY_ENTER, LEAVE, DELETE_SECTION,
+       INCREMENT, DECREMENT, ALLOCATE, RELEASE, MUL_DIV };
 static const struct { const char *name; unsigned words; } exports[] = {
     [INITIALIZE] = {"InitializeCriticalSection", 1},
+    [INITIALIZE_SPIN] = {"InitializeCriticalSectionAndSpinCount", 2},
     [ENTER] = {"EnterCriticalSection", 1},
+    [TRY_ENTER] = {"TryEnterCriticalSection", 1},
     [LEAVE] = {"LeaveCriticalSection", 1},
     [DELETE_SECTION] = {"DeleteCriticalSection", 1},
     [INCREMENT] = {"InterlockedIncrement", 1},
+    [DECREMENT] = {"InterlockedDecrement", 1},
     [ALLOCATE] = {"VirtualAlloc", 4},
     [RELEASE] = {"VirtualFree", 3}, [MUL_DIV] = {"MulDiv", 3}
 };
@@ -51,26 +55,26 @@ static void virtual_memory(R86PlatformBridge *b, unsigned op, const uint8_t *arg
  * and recursion fields track nested entry on the executing guest thread. */
 static int critical_section(unsigned op, uint8_t *section)
 {
+    bool init = op == INITIALIZE || op == INITIALIZE_SPIN;
     uint32_t depth = pe_u32(section + 8);
-    if (op != INITIALIZE && pe_u32(section + 4) != depth - 1)
-        return 0;
-    if (op == INITIALIZE || op == DELETE_SECTION) {
-        if (op == DELETE_SECTION && depth)
-            return 0;
+    if (!init && (pe_u32(section + 4) != depth - 1 || (op == DELETE_SECTION && depth)))
+        return -1;
+    if (init || op == DELETE_SECTION) {
+        /* Windows ignores the spin count on a single-processor system. */
         memset(section, 0, 24);
-        if (op == INITIALIZE)
+        if (init)
             r86_put_u32(section + 4, UINT32_MAX); /* Unlocked LockCount. */
         return 1;
     }
     uint32_t owner = pe_u32(section + 12);
     uint32_t current = r86_platform_current_id(true);
-    if (op == ENTER) {
-        if (depth == UINT32_MAX || (depth && owner != current))
-            return 0;
+    if (op == ENTER || op == TRY_ENTER) {
+        if (depth && owner != current) return op == TRY_ENTER ? 0 : -1;
+        if (depth == UINT32_MAX) return -1;
         ++depth;
     } else {
         if (!depth || owner != current)
-            return 0;
+            return -1;
         --depth;
     }
     r86_put_u32(section + 4, depth - 1);
@@ -123,13 +127,18 @@ int r86_kernel_dispatch(R86PlatformBridge *bridge, const char *name, uint32_t ar
         return 1;
     }
     uint32_t address = pe_u32(args);
-    uint8_t *data = r86_process_span(bridge->process, address, op == INCREMENT ? 4 : 24, 1);
+    bool interlocked = op == INCREMENT || op == DECREMENT;
+    uint8_t *data = r86_process_span(bridge->process, address, interlocked ? 4 : 24, 1);
     if (!data)
         return fault(value, address);
-    if (op == INCREMENT) {
-        *value = pe_u32(data) + UINT32_C(1);
+    if (interlocked) {
+        uint32_t current = pe_u32(data);
+        *value = op == INCREMENT ? current + 1 : current - 1;
         r86_put_u32(data, *value);
         return 1;
     }
-    return critical_section(op, data) ? 1 : fault(value, address);
+    int result = critical_section(op, data);
+    if (result < 0) return fault(value, address);
+    if (op == INITIALIZE_SPIN || op == TRY_ENTER) *value = (uint32_t)result;
+    return 1;
 }

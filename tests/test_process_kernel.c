@@ -92,6 +92,27 @@ static void test_multiply_divide(void)
     }
 }
 
+static void test_critical_spin_and_try_enter(void)
+{
+    uint8_t *section = ram + 48;
+    r86_put_u32(ram, base + 48);
+    r86_put_u32(ram + 4, 4000);
+    assert(invoke("InitializeCriticalSectionAndSpinCount", 2, 1) == 1);
+    assert(pe_u32(section + 4) == UINT32_MAX && pe_u32(section + 20) == 0);
+    assert(invoke("TryEnterCriticalSection", 1, 1) == 1);
+    assert(invoke("TryEnterCriticalSection", 1, 1) == 1 && pe_u32(section + 8) == 2);
+    uint32_t owner = pe_u32(section + 12);
+    r86_put_u32(section + 12, owner ^ 1);
+    assert(!invoke("TryEnterCriticalSection", 1, 1) && pe_u32(section + 8) == 2);
+    r86_put_u32(section + 12, owner);
+    invoke("LeaveCriticalSection", 1, 1);
+    invoke("LeaveCriticalSection", 1, 1);
+    invoke("DeleteCriticalSection", 1, 1);
+    assert(invoke("InterlockedDecrement", 1, 1) == UINT32_MAX && pe_u32(section) == UINT32_MAX);
+    r86_put_u32(ram, base + 96);
+    assert(invoke("InitializeCriticalSectionAndSpinCount", 2, -1) == base + 96);
+}
+
 int main(void)
 {
     assert(r86_kernel_supported("VirtualAlloc"));
@@ -99,6 +120,7 @@ int main(void)
     test_virtual_pages();
     test_multiply_divide();
     test_critical_and_interlocked();
+    test_critical_spin_and_try_enter();
     r86_process_close(&process);
     puts("PASS: guest virtual pages, recursive critical sections and InterlockedIncrement");
     return 0;
