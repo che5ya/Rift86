@@ -333,6 +333,28 @@ class PeCliTests(unittest.TestCase):
                 struct.pack_into("<I", malformed, offset, value)
                 self.assert_rejected(malformed, "PE32 load: invalid or unsupported PE load configuration")
 
+    def test_vc14_legacy_load_config_with_uninstrumented_guard_slot(self):
+        image = fixture()
+        config, slot = DATA_RAW + 0x20, DATA_RAW + 0x100
+        image[config:config + 92] = bytes(92)
+        struct.pack_into("<II", image, OPTIONAL + 96 + 10 * 8, DATA_RVA + 0x20, 64)
+        struct.pack_into("<I", image, config, 92)
+        struct.pack_into("<I", image, config + 72, 0x400000 + DATA_RVA + 0x100)
+        struct.pack_into("<I", image, slot, 0x400000 + TEXT_RVA + ENTRY_OFFSET)
+        run = self.run_file(image)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(run.stdout, "42\n")
+        for offset, value in [
+            (config + 72, 0x400000 + DATA_RVA + 0x200),
+            (config + 80, 0x400000 + DATA_RVA + 0x100),
+            (config + 88, 0x100),  # Guard CF instrumentation.
+            (slot, 0x400000 + DATA_RVA),
+        ]:
+            with self.subTest(offset=offset):
+                invalid = bytearray(image)
+                struct.pack_into("<I", invalid, offset, value)
+                self.assert_rejected(invalid, "PE32 load: invalid or unsupported PE load configuration")
+
     def test_process_import_ordinals_and_literal_names(self):
         from test_variant_cli import oleaut_fixture
         for dll, ordinal in [("COMCTL32.dll", 8), ("SHELL32.dll", 180)]:

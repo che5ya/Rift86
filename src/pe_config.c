@@ -1,6 +1,6 @@
-/* PE Format, "Load Configuration Structure (Image Only)". VC9 can set the
- * directory size to 64 and the embedded Size to 72, including both SafeSEH
- * fields. Every read follows the embedded extent after checking file bounds. */
+/* PE Format, "Load Configuration Structure (Image Only)". Legacy linkers
+ * advertise 64 bytes in the directory while the embedded Size includes SafeSEH
+ * or guard metadata. Read the embedded extent only after checking file bounds. */
 #include "pe_config.h"
 #include "pe_bytes.h"
 #include <string.h>
@@ -70,19 +70,36 @@ static int safe_handlers(const uint8_t *p, const R86PeRegion *regions, unsigned 
     return 1;
 }
 
+/* VC14 can publish an idle guard-check function pointer even when GuardFlags
+ * and the remaining CFG fields are zero. Leave the linked slot unchanged. */
+static int idle_guard_slot(const uint8_t *fields, const R86PeRegion *regions, unsigned count,
+                            const R86PeImage *image)
+{
+    const uint8_t absent[16] = {0};
+    if (memcmp(fields + 4, absent, sizeof absent)) return 0;
+    uint32_t slot = pe_u32(fields);
+    if (!slot) return 1;
+    if (slot < image->base || slot % 4 || !region(regions, count, slot - image->base, 4))
+        return 0;
+    uint32_t target = pe_u32(image->bytes + (slot - image->base));
+    return target >= image->base + image->code_rva &&
+           target - image->base - image->code_rva < image->code_size;
+}
+
 R86PeStatus r86_pe_load_config(R86PeRange config, const R86PeRegion *regions,
                                unsigned count, R86PeImage *image)
 {
     if (!config.size) return R86_PE_OK;
-    if (config.size != 64 && config.size != 72) return R86_PE_LOAD_CONFIG;
+    if (config.size != 64 && config.size != 72 && config.size != 92) return R86_PE_LOAD_CONFIG;
     const uint8_t *p = image->bytes + config.rva;
     uint32_t size = pe_u32(p);
-    if ((size != 64 && size != 72) || size < config.size ||
+    if ((size != 64 && size != 72 && size != 92) || size < config.size ||
         !region(regions, count, config.rva, size)) return R86_PE_LOAD_CONFIG;
     /* Global flags, critical-section timeout, heap, affinity and edit-list
      * settings are unsupported. Timestamp and version are descriptive only. */
     const uint8_t zero[48] = {0};
     if (memcmp(p + 12, zero, sizeof zero)) return R86_PE_LOAD_CONFIG;
-    if (size == 72 && !safe_handlers(p + 64, regions, count, image)) return R86_PE_LOAD_CONFIG;
+    if (size >= 72 && !safe_handlers(p + 64, regions, count, image)) return R86_PE_LOAD_CONFIG;
+    if (size == 92 && !idle_guard_slot(p + 72, regions, count, image)) return R86_PE_LOAD_CONFIG;
     return init_cookie(image, pe_u32(p + 60), regions, count);
 }
