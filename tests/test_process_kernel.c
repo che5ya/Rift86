@@ -5,7 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 
-static uint8_t ram[0x40000];
+static uint8_t ram[0x100000];
 static const uint32_t base = 0x400000;
 static R86PeImage image = {.base = 0x400000, .bytes = ram, .size = sizeof ram,
                            .process_size = sizeof ram, .code_rva = 96, .code_size = 32};
@@ -194,6 +194,17 @@ static void test_private_heap_ownership(void)
     assert(heap_call("HeapDestroy", 1, replacement, 0, 0, 0) == 1);
 }
 
+static void test_fixed_heap_allocation_limit(void)
+{
+    uint32_t heap = heap_call("HeapCreate", 3, 0, 0, sizeof ram, 0);
+    assert(heap);
+    assert(!heap_call("HeapAlloc", 3, heap, 0, 0x7fff8, 0));
+    uint32_t block = heap_call("HeapAlloc", 3, heap, 0, 0x70000, 0);
+    assert(block && !heap_call("HeapReAlloc", 4, heap, 0, block, 0x7fff8));
+    assert(heap_call("HeapSize", 3, heap, 0, block, 0) == 0x70000);
+    assert(heap_call("HeapDestroy", 1, heap, 0, 0, 0) == 1);
+}
+
 int main(void)
 {
     assert(r86_kernel_supported("VirtualAlloc"));
@@ -205,7 +216,8 @@ int main(void)
     test_tls_slots();
     test_process_heap_realloc();
     test_private_heap_ownership();
+    test_fixed_heap_allocation_limit();
     r86_process_close(&process);
-    puts("PASS: guest virtual pages, recursive critical sections and InterlockedIncrement");
+    puts("PASS: guest virtual pages, critical sections, interlocked arithmetic, TLS and Win32 heaps");
     return 0;
 }

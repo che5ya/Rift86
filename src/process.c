@@ -181,8 +181,9 @@ R86Heap *r86_process_heap(R86Process *p, uint32_t handle)
 uint32_t r86_heap_create(R86Process *p, uint32_t initial, uint32_t maximum)
 {
     uint64_t limit = ((uint64_t)maximum + 4095) & ~UINT64_C(4095);
-    if (limit > UINT32_MAX || (limit && initial > limit) ||
-        initial > r86_process_available(p) || p->heap_serial == 0xffffff)
+    uint64_t committed = ((uint64_t)footprint(initial) + 4095) & ~UINT64_C(4095);
+    if (limit > UINT32_MAX || (limit && committed > limit) ||
+        committed > r86_process_available(p) || p->heap_serial == 0xffffff)
         return 0;
     R86Heap *heap = malloc(sizeof *heap);
     if (!heap) return 0;
@@ -212,10 +213,16 @@ int r86_heap_destroy(R86Process *p, R86Heap *heap)
     return 1;
 }
 
+static bool heap_fits(const R86Heap *heap, uint32_t space, uint32_t used)
+{
+    /* The Win32 contract caps a single 32-bit non-growable heap block. */
+    return !heap->limit || (space < 0x7fff8 && space <= heap->limit - used);
+}
+
 uint32_t r86_heap_alloc(R86Process *p, R86Heap *heap, uint32_t size, uint32_t flags)
 {
     uint32_t space = footprint(size);
-    if (heap->limit && space > heap->limit - heap->used) return 0;
+    if (!heap_fits(heap, space, heap->used)) return 0;
     uint32_t va = allocate(p, size, heap->handle);
     if (va) {
         heap->used += space;
@@ -230,7 +237,7 @@ uint32_t r86_heap_realloc(R86Process *p, R86Heap *heap, uint32_t va, uint32_t si
     R86Allocation *old = block_at(p, va, heap->handle);
     if (!old) return 0;
     uint32_t before = old->size, used = heap->used - footprint(before);
-    if (heap->limit && footprint(size) > heap->limit - used) return 0;
+    if (!heap_fits(heap, footprint(size), used)) return 0;
     uint32_t address = resize(p, old, size, (flags & R86_HEAP_IN_PLACE_ONLY) != 0);
     if (address) {
         heap->used = used + footprint(size);
