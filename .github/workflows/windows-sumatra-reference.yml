@@ -64,6 +64,15 @@ jobs:
               foreach ($entry in [regex]::Matches(($entries -join "`n"), '\{"([^"]+)",\s*"([^"]+)"\}')) {
                 [void]$catalog.Add($entry.Groups[1].Value.ToLowerInvariant() + '!' + $entry.Groups[2].Value)
               }
+              # The loader also binds these direct tokens through its core fallback tables.
+              $fallbacks = Get-Content -Raw -LiteralPath 'src/pe_imports.c'
+              foreach ($table in [regex]::Matches($fallbacks, '(?s)static const ApiExport (\w+)\[\] = \{(.*?)\};')) {
+                $module = $table.Groups[1].Value.ToLowerInvariant() + '.dll!'
+                foreach ($entry in [regex]::Matches($table.Groups[2].Value, '\{"([^"]+)",\s*\w+,\s*(\d+)\}')) {
+                  [void]$catalog.Add($module + $entry.Groups[1].Value)
+                  if ($entry.Groups[2].Value -ne '0') { [void]$catalog.Add($module + '#' + $entry.Groups[2].Value) }
+                }
+              }
               $dump = & "${env:ProgramFiles}\LLVM\bin\llvm-readobj.exe" --coff-imports $exe
               $dll = ''
               $outsideCatalog = @()
