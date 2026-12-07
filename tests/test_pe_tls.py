@@ -43,7 +43,7 @@ def callback_checks(value, code):
     )
 
 
-def tls_fixture(*, bad_cleanup=False):
+def tls_fixture(*, bad_cleanup=False, zero_tail=False):
     template_va = BASE + DATA_RVA + TEMPLATE - DATA_RAW
     entry = (
         b"\xa1" + struct.pack("<I", CHECKPOINT)
@@ -56,14 +56,16 @@ def tls_fixture(*, bad_cleanup=False):
     )
     first = callback_checks(7, 21) + b"\xc7\x00\x15\x00\x00\x00"
     first += b"\xc3" if bad_cleanup else RET12
-    second = callback_checks(21, 31) + b"\xc7\x00\x2a\x00\x00\x00\xc7\x40\x04\x03\x00\x00\x00" + RET12
+    previous_failure = (b"\x83\x3d" + struct.pack("<I", CHECKPOINT) + b"\x00\x74\x03" + RET12)
+    second = previous_failure + callback_checks(21, 31) + b"\xc7\x00\x2a\x00\x00\x00\xc7\x40\x04\x03\x00\x00\x00" + RET12
     first_va = BASE + TEXT_RVA + ENTRY_OFFSET + len(entry)
     data = fixture(entry + first + second)
     struct.pack_into("<II", data, TLS_DIR, DATA_RVA + TLS_RECORD - DATA_RAW, 24)
-    struct.pack_into("<6I", data, TLS_RECORD, template_va, template_va + 4, TLS_INDEX,
-                     BASE + DATA_RVA + CALLBACKS - DATA_RAW, 4, 0)
+    raw_size = 4 if zero_tail else 8
+    struct.pack_into("<6I", data, TLS_RECORD, template_va, template_va + raw_size, TLS_INDEX,
+                     BASE + DATA_RVA + CALLBACKS - DATA_RAW, 8 - raw_size, 0)
     struct.pack_into("<3I", data, CALLBACKS, first_va, first_va + len(first), 0)
-    struct.pack_into("<I", data, TEMPLATE, 7)
+    struct.pack_into("<II", data, TEMPLATE, 7, 0)
     struct.pack_into("<I", data, DATA_RAW + 0x90, 0)
     return data
 
@@ -78,10 +80,13 @@ class PeTlsTests(unittest.TestCase):
                                   timeout=5, check=False)
 
     def test_static_tls_initializers_and_entry_share_the_main_thread(self):
-        run = self.run_file(tls_fixture())
-        self.assertEqual(run.returncode, 42, run.stderr)
-        self.assertIn("stage=tls status=pass callbacks=2", run.stderr)
-        self.assertLess(run.stderr.index("stage=tls status=pass"), run.stderr.index("stage=entry status=begin"))
+        for zero_tail in (False, True):
+            with self.subTest(zero_tail=zero_tail):
+                run = self.run_file(tls_fixture(zero_tail=zero_tail))
+                self.assertEqual(run.returncode, 42, run.stderr)
+                self.assertIn("stage=tls status=pass callbacks=2", run.stderr)
+                self.assertLess(run.stderr.index("stage=tls status=pass"),
+                                run.stderr.index("stage=entry status=begin"))
 
     def test_callbacks_must_restore_their_stdcall_stack(self):
         run = self.run_file(tls_fixture(bad_cleanup=True))

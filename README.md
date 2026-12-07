@@ -130,7 +130,7 @@ At `120aec3`, the Windows native x86 test extracted the verified ZIP with `Defla
 
 On Surface RT running Windows RT 8.1 (ARM32, build 6.3.9600), the `120aec3` retest passed both controls, extracted the original i386 SumatraPDF 3.1.2 ZIP and matched the pinned SHA-256 digests of the ZIP and executable. Rift86 stopped before guest entry at the same PE directory #9. The report recorded `[open] BLOCKED` and driver exit code 2.
 
-The SumatraPDF kit also runs `tls-control.exe` before the viewer. It checks that the initial guest thread receives the TLS template and zero-filled tail, and that two ordered process-attach callbacks update the same thread's storage before entry. The same PE32 fixture runs in native x86 Windows and in Rift86 process mode. [TLS control fixture](tests/test_pe_tls.py)
+The SumatraPDF kit also runs `tls-control.exe` before the viewer. It checks that the initial guest thread receives the TLS template and that two ordered process-attach callbacks update the same thread's storage before entry. The same PE32 fixture runs in native x86 Windows and in Rift86 process mode. [TLS control fixture](tests/test_pe_tls.py)
 
 ## 7-Zip 25.01 startup test history
 

@@ -130,7 +130,7 @@ Windows에서 `c9819f0`의 네이티브 x86 SumatraPDF는 열람 시험 7단계�
 
 Windows RT 8.1(ARM32, 빌드 6.3.9600)을 실행하는 Surface RT에서 `120aec3`으로 다시 시험했습니다. 대조 시험 두 건과 공식 i386 SumatraPDF 3.1.2 ZIP 압축 해제를 통과했고, ZIP과 실행 파일의 SHA-256이 모두 기준과 일치했습니다. Rift86은 게스트 진입 전 Windows x64 시험과 같은 PE 디렉터리 #9에서 멈췄습니다. 보고서에는 `[open] BLOCKED`와 시험 프로그램 종료 코드 2가 기록됐습니다.
 
-SumatraPDF 시험 패키지는 뷰어를 실행하기 전에 `tls-control.exe`도 실행합니다. 첫 게스트 스레드의 TLS 초기 데이터와 0으로 채운 영역을 확인하고, 시작 콜백 두 개가 순서대로 같은 스레드의 저장소를 갱신한 뒤 진입점에 도달하는지 검사합니다. 같은 PE32 프로그램을 네이티브 x86 Windows와 Rift86 프로세스 모드에서 실행합니다. [TLS 대조 시험](tests/test_pe_tls.py)
+SumatraPDF 시험 패키지는 뷰어를 실행하기 전에 `tls-control.exe`도 실행합니다. 첫 게스트 스레드의 TLS 초기 데이터를 확인하고, 시작 콜백 두 개가 순서대로 같은 스레드의 저장소를 갱신한 뒤 진입점에 도달하는지 검사합니다. 같은 PE32 프로그램을 네이티브 x86 Windows와 Rift86 프로세스 모드에서 실행합니다. [TLS 대조 시험](tests/test_pe_tls.py)
 
 ## 7-Zip 25.01 기동 시험 이력
 
