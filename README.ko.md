@@ -120,13 +120,15 @@ Surface RT에서 `build/Rift86-SurfaceRT-Notepad2.zip`을 풀고 그 폴더의 `
 
 아래 ARM32 도구 체인으로 `make device-sumatra-test`를 실행해 Surface RT용 ZIP을 빌드합니다. `build/Rift86-SurfaceRT-SumatraPDF.zip`을 풀고 데스크톱이 표시된 상태에서 `run-test.cmd`를 실행합니다. 실행 파일 누락과 창 콜백 대조 시험을 먼저 수행합니다. 스크립트 옆에 공식 i386 포터블 배포본 `SumatraPDF-3.1.2.zip`이 없으면 자동으로 내려받고 고정된 해시와 대조합니다. 매번 새 작업 폴더와 별도 뷰어 설정을 사용합니다.
 
-자동 시험은 생성한 PDF를 열고 마지막 쪽으로 이동해 3쪽의 표식이 표시되는지 확인합니다. 2쪽과 3쪽으로 이동하고 200% 확대에서 색 표식이 화면에 차지하는 면적이 커지는지 확인합니다. 종료 후 새 프로세스에서 1쪽을 다시 엽니다. `result.txt`에 단계별 결과, 생략한 시험과 Rift86 진단 로그가 기록됩니다. Surface RT 실기 결과는 확인 전입니다. [시험 프로그램](tests/sumatra_driver.c) · [Windows 기준 시험](.github/workflows/windows-sumatra-reference.yml)
+자동 시험은 생성한 PDF를 열고 마지막 쪽으로 이동해 3쪽의 표식이 표시되는지 확인합니다. 2쪽과 3쪽으로 이동하고 200% 확대에서 색 표식이 화면에 차지하는 면적이 커지는지 확인합니다. 종료 후 새 프로세스에서 1쪽을 다시 엽니다. `result.txt`에 단계별 결과, 생략한 시험과 Rift86 진단 로그가 기록됩니다. 실기에서는 게스트 준비를 마치고 PE 로더까지 도달했습니다. [시험 프로그램](tests/sumatra_driver.c) · [Windows 기준 시험](.github/workflows/windows-sumatra-reference.yml)
 
 Windows에서 `c9819f0`의 네이티브 x86 SumatraPDF는 열람 시험 7단계를 모두 통과했습니다. x64용 Rift86은 대조 시험 두 건을 통과하고 파일에 있는 PE 인증서 테이블을 처리했습니다. 게스트 진입 전 PE 디렉터리 #6(디버그 메타데이터)에서 멈췄습니다. 같은 실행 파일에는 PE TLS 디렉터리도 있습니다. [Windows 시험 결과](https://github.com/che5ya/Rift86/actions/runs/47669474175/job/146144978539)
 
 1세대 Surface RT의 Windows RT 8.1(ARM32, 빌드 6.3.9600)에서 `c9819f0`의 대조 시험 두 건과 공식 ZIP의 SHA-256 검증을 통과했습니다. PowerShell이 `System.IO.Compression.FileSystem`을 불러오지 못해 게스트 준비 중에 멈췄습니다. 수정한 패키지는 .NET 기본 `DeflateStream`으로 검증한 ZIP을 풉니다. 오프라인으로 실행하려면 공식 `SumatraPDF-3.1.2.zip`이나 그 안의 `SumatraPDF.exe`를 `run-test.cmd` 옆에 둡니다. 스크립트는 어느 경우든 고정된 SHA-256을 확인한 뒤 사용합니다.
 
-`120aec3`의 Windows 네이티브 x86 시험은 `DeflateStream`으로 검증된 ZIP을 풀고 열람 시험 7단계를 모두 통과했습니다. Windows x64용 Rift86은 오프라인 실행 파일의 해시를 확인하고 PE 디버그 디렉터리를 처리했습니다. 게스트 진입 전 디렉터리 #9(TLS, 스레드 로컬 저장소)에서 멈췄습니다. 수정한 압축 해제는 Surface RT에서 재시험이 필요합니다. [Windows 시험 결과](https://github.com/che5ya/Rift86/actions/runs/47712409698/job/146280914010)
+`120aec3`의 Windows 네이티브 x86 시험은 `DeflateStream`으로 검증된 ZIP을 풀고 열람 시험 7단계를 모두 통과했습니다. Windows x64용 Rift86은 오프라인 실행 파일의 해시를 확인하고 PE 디버그 디렉터리를 처리했습니다. 게스트 진입 전 디렉터리 #9(TLS, 스레드 로컬 저장소)에서 멈췄습니다. [Windows 시험 결과](https://github.com/che5ya/Rift86/actions/runs/47712409698/job/146280914010)
+
+Windows RT 8.1(ARM32, 빌드 6.3.9600)을 실행하는 Surface RT에서 `120aec3`으로 다시 시험했습니다. 대조 시험 두 건과 공식 i386 SumatraPDF 3.1.2 ZIP 압축 해제를 통과했고, ZIP과 실행 파일의 SHA-256이 모두 기준과 일치했습니다. Rift86은 게스트 진입 전 Windows x64 시험과 같은 PE 디렉터리 #9에서 멈췄습니다. 보고서에는 `[open] BLOCKED`와 시험 프로그램 종료 코드 2가 기록됐습니다.
 
 ## 7-Zip 25.01 기동 시험 이력
 
