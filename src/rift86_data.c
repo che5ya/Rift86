@@ -81,11 +81,32 @@ bool r86_write(const Machine *m, R86Context *cpu, Operand op, uint32_t v, uint32
     return true;
 }
 
+/* Intel SDM Vol. 2, CMPXCHG. The runner executes each instruction on the
+ * one guest thread that owns its RAM. No host callbacks occur in this step. */
+static bool compare_exchange(const Machine *m, R86Context *cpu, const Instruction *ins,
+                             uint32_t *fault)
+{
+    Operand accumulator = {.kind=REGISTER, .reg=R86_EAX, .width=ins->dst.width};
+    uint32_t expected, current, replacement, flags = cpu->eflags;
+    if (!r86_read(m, cpu, accumulator, &expected, fault) ||
+        !r86_read(m, cpu, ins->dst, &current, fault) ||
+        !r86_read(m, cpu, ins->src, &replacement, fault)) return false;
+    bool matches = expected == current;
+    r86_alu(CMP, expected, current, ins->dst.width, &flags);
+    /* A mismatch still issues a write cycle. Check destination permissions
+     * before committing any change to the accumulator or flags. */
+    if (!r86_write(m, cpu, ins->dst, matches ? replacement : current, fault)) return false;
+    if (!matches) r86_write(m, cpu, accumulator, current, fault);
+    cpu->eflags = flags;
+    return true;
+}
+
 bool r86_data_step(const Machine *m, R86Context *cpu, const Instruction *ins,
                    Operation op, uint32_t *fault)
 {
     uint32_t x, y, value, flags = cpu->eflags;
     if (op == NOP) return true;
+    if (op == CMPXCHG) return compare_exchange(m, cpu, ins, fault);
     if (op == CPUID) {
         /* Virtual scalar IA-32 CPU: leaf 1, no optional SIMD extensions. */
         uint32_t leaf = cpu->reg[R86_EAX];

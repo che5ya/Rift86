@@ -99,6 +99,7 @@ static Operation extended(Decoder *d)
         return d->sub == 0 ? NOP : INVALID;
     }
     if (b == 0xa2) return CPUID;
+    if (b == 0xb0 || b == 0xb1) return pair(d, CMPXCHG, (b & 1) ? d->width : 1, false);
     if (b == 0xbc || b == 0xbd) return pair(d, b == 0xbc ? BSF : BSR, d->width, true);
     if (b >= 0xc8 && b <= 0xcf && d->width == 4) {
         ins->dst = ins->src = reg(b & 7, 4);
@@ -249,15 +250,18 @@ static Operation simple(Decoder *d, uint8_t b)
 Operation r86_decode(GuestMemory code, Instruction *ins)
 {
     Decoder d = {.code=code, .ins=ins, .width=4};
+    bool lock = false;
     uint8_t b = (uint8_t)take(&d, 1);
-    while (!d.failed && (b == 0x64 || b == 0x66 || b == 0xf2 || b == 0xf3)) {
+    while (!d.failed && (b == 0x64 || b == 0x66 || b == 0xf0 || b == 0xf2 || b == 0xf3)) {
         if (b == 0x64) ins->fs = true;
         else if (b == 0x66) d.width = 2;
+        else if (b == 0xf0) lock = true;
         else ins->repeat = b;
         b = (uint8_t)take(&d, 1);
     }
     Operation op = d.failed ? INVALID : simple(&d, b);
     if (d.failed) return INVALID;
+    if (lock && (op != CMPXCHG || ins->dst.kind != MEMORY || ins->repeat)) op = INVALID;
     /* F2 acts as BND on near RET only with MPX enabled. The virtual CPU
      * exposes no MPX, so both F2 and the redundant F3 leave RET unchanged. */
     if (ins->repeat && op != STRING && op != NEAR_RET) op = INVALID;

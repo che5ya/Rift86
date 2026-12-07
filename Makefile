@@ -68,6 +68,7 @@ test: build/test_engine build/test_win86_adapter build/test_callbacks build/rift
 	$(PYTHON) -B tests/test_pe_cli.py build/rift86-run build/test_pe_mapping
 	$(PYTHON) -B tests/test_pe_tls.py build/rift86-run
 	$(PYTHON) -B tests/test_pe_cfg.py build/rift86-run
+	$(PYTHON) -B tests/test_pe_cmpxchg.py build/rift86-run
 	$(PYTHON) -B tests/test_pe_resources.py build/rift86-run
 	$(PYTHON) -B tests/test_file_cli.py build/rift86-run
 	$(PYTHON) -B tests/test_window_cli.py build/rift86-run

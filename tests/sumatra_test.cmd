@@ -81,7 +81,7 @@ goto :cfg_negative
 :cfg_pass
 >>"%report%" echo [cfg-control] PASS (exit=42)
 :cfg_negative
-if not "%route%"=="Rift86" goto :obtain
+if not "%route%"=="Rift86" goto :cmpxchg_native
 "%kit%\rift86-run.exe" --trace --process "%kit%\cfg-reject.exe" <nul >cfg-reject.log 2>&1
 set "control_rc=%ERRORLEVEL%"
 type cfg-reject.log >>"%report%"
@@ -91,9 +91,23 @@ if "%control_rc%"=="1" (
 )
 >>"%report%" echo [cfg-invalid-target] FAIL
 set "checks_failed=1"
-goto :obtain
+goto :cmpxchg
 :cfg_negative_pass
 >>"%report%" echo [cfg-invalid-target] PASS
+
+:cmpxchg
+"%kit%\rift86-run.exe" --trace --process "%kit%\cmpxchg-control.exe" <nul >>"%report%" 2>&1
+goto :cmpxchg_result
+:cmpxchg_native
+"%kit%\cmpxchg-control.exe" <nul >>"%report%" 2>&1
+:cmpxchg_result
+set "control_rc=%ERRORLEVEL%"
+if "%control_rc%"=="42" goto :cmpxchg_pass
+>>"%report%" echo [cmpxchg-control] FAIL (exit=%control_rc%)
+set "checks_failed=1"
+goto :obtain
+:cmpxchg_pass
+>>"%report%" echo [cmpxchg-control] PASS (exit=42)
 
 :obtain
 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%kit%\get-guest.ps1" >>"%report%" 2>&1
