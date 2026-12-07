@@ -13,7 +13,7 @@ enum { R86_TLS_SLOTS = 1088 };
 enum { R86_DEFAULT_HEAP = 0x72000000, R86_HEAP_ZERO_MEMORY = 8, R86_HEAP_IN_PLACE_ONLY = 16 };
 typedef struct {
     const R86PeImage *image;
-    uint32_t crt, argc, argv, envp, command_line_w, module_name_w;
+    uint32_t crt, argc, argv, envp, command_line_w, command_line_a, module_name_w;
     uint32_t exit_code;
     int exited;
     int file_apis_oem; /* Narrow Win32 filename APIs start in ANSI mode. */
@@ -30,6 +30,8 @@ typedef struct {
 int r86_process_init(R86Process *process, const R86PeImage *image, int argc, char **argv);
 /* Allocate the current Windows command line in the process ANSI code page. */
 uint32_t r86_process_ansi_command_line(R86Process *process);
+uint32_t r86_process_alloc_environment(R86Process *process);
+int r86_process_free_environment(R86Process *process, uint32_t address);
 int r86_process_ansi_lead_byte(unsigned byte);
 void r86_process_close(R86Process *process);
 uint32_t r86_process_alloc(R86Process *process, uint32_t bytes);

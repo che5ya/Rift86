@@ -217,6 +217,11 @@ uint32_t r86_platform_system(R86PlatformCall *c)
     case R86P_GetVersion: return win_version();
     case R86P_GetVersionExW: return version_ex(c);
     case R86P_GetCommandLineW: return c->bridge->process->command_line_w;
+    case R86P_GetEnvironmentStringsW: return r86_process_alloc_environment(c->bridge->process);
+    case R86P_FreeEnvironmentStringsW:
+        if (r86_process_free_environment(c->bridge->process, c->a[0])) return 1;
+        c->bridge->last_error = 87;
+        return 0;
     case R86P_ExpandEnvironmentStringsW: return expand_environment(c);
     case R86P_GetModuleFileNameW: return file_name(c);
     case R86P_GetWindowsDirectoryW: return windows_directory(c);

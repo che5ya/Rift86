@@ -163,6 +163,17 @@ class ProcessLookupTests(unittest.TestCase):
     def test_file_type_for_redirected_stdin_and_invalid_handle(self):
         self.check(file_type_fixture(), stdin=subprocess.DEVNULL)
 
+    def test_startup_command_line_and_environment_block(self):
+        code = call(0) + guard(0, 1, nonzero=True) + store_eax(DEST)
+        code += b'\x0f\xb6\x00' + guard(ord('"'), 2)
+        code += call(0) + b'\x3b\x05' + dword(va(DEST)) + b'\x74\x06' + return_value(3)
+        code += call(1) + guard(0, 4, nonzero=True) + store_eax(DEST)
+        code += b'\x8b\x00' + guard(0, 5)
+        free = load_eax(DEST) + b'\x50' + call_import(2)
+        code += free + guard(0, 6, nonzero=True) + free + guard(0, 7)
+        code += call(2, va(DEST)) + guard(0, 8)
+        self.check(image(['GetCommandLineA', 'GetEnvironmentStringsW', 'FreeEnvironmentStringsW'], code))
+
     def test_library_search_rejects_unhandled_arguments_and_paths(self):
         code = b''
         for name, file, flags, error in ((SOURCE, 1, 0, 87), (SOURCE, 0, 2, 87),

@@ -28,12 +28,14 @@ _Static_assert(sizeof modules / sizeof modules[0] == sizeof(((R86PlatformBridge 
 /* Opaque IDs cannot alias a 64-KiB-aligned PE base. */
 #define MODULE_ID(i) (UINT32_C(0x71000001) + 2u * (uint32_t)(i))
 
-typedef enum { HANDLE_A, HANDLE_W, LOAD_W, LOAD_EX_W, RELEASE, PROC, OEM, ACP, MB_TO_W, W_TO_MB } LookupOp;
+typedef enum { HANDLE_A, HANDLE_W, LOAD_W, LOAD_EX_W, RELEASE, PROC, OEM, ACP, MB_TO_W, W_TO_MB,
+               COMMAND_LINE_A } LookupOp;
 static const struct { const char *name; LookupOp op; unsigned args; } apis[] = {
     {"GetModuleHandleA", HANDLE_A, 1}, {"GetModuleHandleW", HANDLE_W, 1},
     {"LoadLibraryW", LOAD_W, 1}, {"LoadLibraryExW", LOAD_EX_W, 3},
     {"FreeLibrary", RELEASE, 1}, {"GetProcAddress", PROC, 2},
-    {"GetACP", ACP, 0}, {"GetOEMCP", OEM, 0}, {"MultiByteToWideChar", MB_TO_W, 6}, {"WideCharToMultiByte", W_TO_MB, 8}
+    {"GetACP", ACP, 0}, {"GetOEMCP", OEM, 0}, {"MultiByteToWideChar", MB_TO_W, 6}, {"WideCharToMultiByte", W_TO_MB, 8},
+    {"GetCommandLineA", COMMAND_LINE_A, 0}
 };
 
 static int error(R86LookupCall *call, uint32_t code)
@@ -180,6 +182,7 @@ int r86_lookup_dispatch(R86PlatformBridge *bridge, const char *name, uint32_t ar
         case RELEASE: case PROC: return resolve(&call, apis[i].op);
         case ACP: *value = r86_codepage_ansi(); return 1;
         case OEM: *value = r86_codepage_oem(); return 1;
+        case COMMAND_LINE_A: *value = r86_process_ansi_command_line(bridge->process); return 1;
         case MB_TO_W: case W_TO_MB: return r86_codepage_convert(&call, apis[i].op == MB_TO_W);
         }
     }

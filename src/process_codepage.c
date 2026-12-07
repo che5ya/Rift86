@@ -182,6 +182,7 @@ int r86_process_ansi_lead_byte(unsigned byte)
 
 uint32_t r86_process_ansi_command_line(R86Process *p)
 {
+    if (p->command_line_a) return p->command_line_a;
     uint32_t va = p->command_line_w;
     const uint8_t *wide = r86_process_span(p, va, 2, 0);
     if (!wide) return 0;
@@ -196,7 +197,10 @@ uint32_t r86_process_ansi_command_line(R86Process *p)
     if (!length || length > INT_MAX) return 0;
     uint32_t dest = r86_process_alloc(p, (uint32_t)length);
     uint8_t *out = r86_process_span(p, dest, length, 1);
-    if (out && convert(&c, out, length) == length) return dest;
+    if (out && convert(&c, out, length) == length) {
+        p->command_line_a = dest;
+        return dest;
+    }
     r86_process_free(p, dest);
     return 0;
 }

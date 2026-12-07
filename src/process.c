@@ -5,7 +5,7 @@
 #include <string.h>
 
 /* Owner zero is the default Win32 heap. Private heaps use their handle IDs. */
-enum { RUNTIME_BLOCK = 1, VIRTUAL_PAGES, LOCAL_BLOCK };
+enum { RUNTIME_BLOCK = 1, VIRTUAL_PAGES, LOCAL_BLOCK, ENVIRONMENT_BLOCK };
 
 struct R86Allocation {
     uint32_t va, size, owner;
@@ -107,6 +107,19 @@ uint32_t r86_process_alloc_local(R86Process *p, uint32_t size)
 int r86_process_free_local(R86Process *p, uint32_t va)
 {
     return release(p, va, LOCAL_BLOCK);
+}
+
+uint32_t r86_process_alloc_environment(R86Process *p)
+{
+    /* The guest starts with an empty environment. Return a fresh UTF-16 block. */
+    uint32_t va = allocate(p, 4, ENVIRONMENT_BLOCK);
+    if (va) r86_put_u32(p->image->bytes + (va - p->image->base), 0);
+    return va;
+}
+
+int r86_process_free_environment(R86Process *p, uint32_t va)
+{
+    return va && release(p, va, ENVIRONMENT_BLOCK);
 }
 
 /* Free spans usable by the 16-byte-aligned process allocator. Page-aligned
