@@ -105,9 +105,24 @@ set "control_rc=%ERRORLEVEL%"
 if "%control_rc%"=="42" goto :cmpxchg_pass
 >>"%report%" echo [cmpxchg-control] FAIL (exit=%control_rc%)
 set "checks_failed=1"
-goto :obtain
+goto :library_search
 :cmpxchg_pass
 >>"%report%" echo [cmpxchg-control] PASS (exit=42)
+
+:library_search
+if "%route%"=="Native x86" goto :library_search_native
+"%kit%\rift86-run.exe" --trace --process "%kit%\library-search-control.exe" <nul >>"%report%" 2>&1
+goto :library_search_result
+:library_search_native
+"%kit%\library-search-control.exe" <nul >>"%report%" 2>&1
+:library_search_result
+set "control_rc=%ERRORLEVEL%"
+if "%control_rc%"=="49" goto :library_search_pass
+>>"%report%" echo [library-search-control] FAIL (exit=%control_rc%)
+set "checks_failed=1"
+goto :obtain
+:library_search_pass
+>>"%report%" echo [library-search-control] PASS (exit=49)
 
 :obtain
 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%kit%\get-guest.ps1" >>"%report%" 2>&1

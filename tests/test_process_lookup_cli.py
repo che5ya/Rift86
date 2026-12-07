@@ -36,6 +36,20 @@ def call(slot, *args):
     return b''.join(push(x) for x in reversed(args)) + call_import(slot)
 
 
+def library_search_fixture():
+    # Use an ordinary load and LoadLibraryExW's system-only search. Check
+    # both release calls and the missing DLL's Win32 error code.
+    code = b''
+    for flags in (0, 0x800, 0x1000):
+        code += call(0, va(SOURCE), 0, flags) + guard(0, 1, nonzero=True)
+        code += b'\x50' + call_import(1) + guard(0, 2, nonzero=True)
+    code += call(0, va(SYMBOL), 0, 0x800) + guard(0, 3)
+    code += call(2) + guard(126, 4)
+    return image(['LoadLibraryExW', 'FreeLibrary', 'GetLastError'], code,
+                 [(SOURCE, 'Kernel32.dll\0'.encode('utf-16-le')),
+                  (SYMBOL, 'rift86-absent-runtime.dll\0'.encode('utf-16-le'))])
+
+
 def cpp_string_fixture():
     text, obj = 0x1a0, 0x1c0
     code = push(va(text + 8)) + push(va(text)) + b'\xb9' + dword(va(obj))
@@ -121,6 +135,19 @@ class ProcessLookupTests(unittest.TestCase):
         self.check(image(['LoadLibraryW', 'FreeLibrary', 'GetModuleHandleW'], code,
                          [(SOURCE, 'MSVCRT\0'.encode('utf-16-le')),
                           (SYMBOL, 'absent-runtime.dll\0'.encode('utf-16-le'))]))
+
+    def test_library_search_modes_and_missing_module(self):
+        self.check(library_search_fixture())
+
+    def test_library_search_rejects_unhandled_arguments_and_paths(self):
+        code = b''
+        for name, file, flags, error in ((SOURCE, 1, 0, 87), (SOURCE, 0, 2, 87),
+                                        (SYMBOL, 0, 0x800, 126)):
+            code += call(0, va(name), file, flags) + guard(0, 1)
+            code += call(1) + guard(error, 2)
+        self.check(image(['LoadLibraryExW', 'GetLastError'], code,
+                         [(SOURCE, 'Kernel32.dll\0'.encode('utf-16-le')),
+                          (SYMBOL, r'R:\kernel32.dll'.encode('utf-16-le') + b'\0\0')]))
 
     def test_conversion_round_trip_and_sizes(self):
         src = '한🙂\0'.encode('utf-8')

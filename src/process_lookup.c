@@ -28,10 +28,11 @@ _Static_assert(sizeof modules / sizeof modules[0] == sizeof(((R86PlatformBridge 
 /* Opaque IDs cannot alias a 64-KiB-aligned PE base. */
 #define MODULE_ID(i) (UINT32_C(0x71000001) + 2u * (uint32_t)(i))
 
-typedef enum { HANDLE_A, HANDLE_W, LOAD_W, RELEASE, PROC, OEM, ACP, MB_TO_W, W_TO_MB } LookupOp;
+typedef enum { HANDLE_A, HANDLE_W, LOAD_W, LOAD_EX_W, RELEASE, PROC, OEM, ACP, MB_TO_W, W_TO_MB } LookupOp;
 static const struct { const char *name; LookupOp op; unsigned args; } apis[] = {
     {"GetModuleHandleA", HANDLE_A, 1}, {"GetModuleHandleW", HANDLE_W, 1},
-    {"LoadLibraryW", LOAD_W, 1}, {"FreeLibrary", RELEASE, 1}, {"GetProcAddress", PROC, 2},
+    {"LoadLibraryW", LOAD_W, 1}, {"LoadLibraryExW", LOAD_EX_W, 3},
+    {"FreeLibrary", RELEASE, 1}, {"GetProcAddress", PROC, 2},
     {"GetACP", ACP, 0}, {"GetOEMCP", OEM, 0}, {"MultiByteToWideChar", MB_TO_W, 6}, {"WideCharToMultiByte", W_TO_MB, 8}
 };
 
@@ -87,6 +88,15 @@ static int module(R86LookupCall *call, LookupOp op)
         return 1;
     }
     return error(call, 126); /* ERROR_MOD_NOT_FOUND */
+}
+
+static int load_library_ex(R86LookupCall *call)
+{
+    enum { SEARCH_SYSTEM32 = 0x800, SEARCH_DEFAULT_DIRS = 0x1000 };
+    uint32_t search = SEARCH_SYSTEM32 | SEARCH_DEFAULT_DIRS;
+    if (call->a[1] || (call->a[2] & ~search)) return error(call, 87);
+    /* For all three search modes the only providers are the virtual system DLLs. */
+    return module(call, LOAD_W);
 }
 
 static int supported(const char *dll, const char *name)
@@ -166,6 +176,7 @@ int r86_lookup_dispatch(R86PlatformBridge *bridge, const char *name, uint32_t ar
         *argc = n;
         switch (apis[i].op) {
         case HANDLE_A: case HANDLE_W: case LOAD_W: return module(&call, apis[i].op);
+        case LOAD_EX_W: return load_library_ex(&call);
         case RELEASE: case PROC: return resolve(&call, apis[i].op);
         case ACP: *value = r86_codepage_ansi(); return 1;
         case OEM: *value = r86_codepage_oem(); return 1;
