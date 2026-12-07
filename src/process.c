@@ -28,6 +28,10 @@ uint8_t *r86_process_span(const R86Process *p, uint32_t va, size_t count, int wr
     if (writable && count && off < image->code_rva + image->code_size &&
         off + count > image->code_rva)
         return NULL;
+    if (writable && count && image->cfg_slot) {
+        size_t slot = image->cfg_slot - image->base;
+        if (off < slot + 4 && slot < off + count) return NULL;
+    }
     return image->bytes + off;
 }
 

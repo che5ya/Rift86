@@ -136,6 +136,8 @@ SumatraPDF 시험 패키지는 뷰어를 실행하기 전에 `tls-control.exe`�
 
 Windows RT 8.1(ARM32, 빌드 6.3.9600)을 실행하는 Surface RT에서도 `59302e0`의 대조 시험 세 건이 모두 통과했습니다. TLS 대조 프로그램은 시작 콜백 두 개를 실행하고 종료 코드 42를 반환했습니다. 공식 i386 SumatraPDF 3.1.2 ZIP과 압축을 푼 실행 파일의 SHA-256은 모두 기준과 일치했습니다. SumatraPDF는 Windows x64 시험과 같은 PE 로드 구성에서 게스트 진입 전에 멈췄고, 실기 보고서에는 `[open] BLOCKED`가 기록됐습니다.
 
+SumatraPDF 시험 패키지에는 함수 테이블이 없는 PE32 CFG 대조 프로그램도 들어 있습니다. Win32 x86의 CFG 검사 포인터 호출로 이미지 안의 정상 대상을 확인하고 레지스터와 스택이 유지되는지 검사합니다. Rift86 모드의 별도 대조 시험은 널 대상을 호출 전에 거부하는지 확인합니다. [CFG 대조 시험](tests/test_pe_cfg.py)
+
 ## 7-Zip 25.01 기동 시험 이력
 
 시험 게스트는 공식 `7z2501-extra.7z` 최상위의 i386용 `7za.exe`(858,112바이트)입니다. 커밋 `eb100c4`에서 Linux 실행기(런타임 소스는 `3e7dba2`와 동일)에 `./build/rift86-run /path/to/7za.exe`로 파일을 전달했을 때 게스트 진입점에 도달하기 전에 종료 코드 `1`로 끝났습니다. 진단 메시지는 `PE32 load: unsupported nonempty PE data directory`였습니다. 당시 로더가 처음 거부한 항목은 2번 리소스 디렉터리(RVA `0xd8000`, 크기 `0x7d0`)였습니다. 당시 실행기는 실행 파일 경로만 인수로 받았습니다. [시험에 사용한 릴리스 파일](tests/sevenzip_release.json)

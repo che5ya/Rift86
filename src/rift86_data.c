@@ -68,6 +68,10 @@ bool r86_write(const Machine *m, R86Context *cpu, Operand op, uint32_t v, uint32
     }
     if (op.fs && !tib_address(&m->binding, fault, op.width)) return false;
     if (!m->writable || !contains(m->ram, *fault, op.width)) return false;
+    uint32_t guard_slot = m->binding.guard_slot;
+    if (guard_slot && (*fault >= guard_slot ? *fault - guard_slot < 4
+                                           : guard_slot - *fault < op.width))
+        return false;
     if (m->binding.protect_code && m->code.size &&
         (*fault >= m->code.base ? *fault - m->code.base < m->code.size
                                 : m->code.base - *fault < op.width))

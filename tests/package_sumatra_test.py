@@ -6,6 +6,7 @@ import subprocess
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from package_notepad2_test import assert_machine, assert_rt_imports
+from test_pe_cfg import cfg_fixture
 from test_pe_tls import tls_fixture
 from test_window_cli import window_fixture
 
@@ -70,6 +71,8 @@ def main():
     files["Rift86-pages.pdf"] = sample_pdf()
     files["window-control.exe"] = window_fixture()
     files["tls-control.exe"] = tls_fixture()
+    files["cfg-control.exe"] = cfg_fixture()
+    files["cfg-reject.exe"] = cfg_fixture(target=0)
     for source, name in (("sumatra_test.cmd", "run-test.cmd"), ("sumatra_release.ps1", "get-guest.ps1")):
         files[name] = (TESTS / source).read_text(encoding="ascii").replace("\n", "\r\n").encode("ascii")
     files["SHA256.txt"] = "".join(

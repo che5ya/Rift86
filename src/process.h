@@ -14,6 +14,7 @@ typedef struct {
     uint32_t unhandled_filter, error_mode;
     int error_mode_initialized;
     R86Allocation *allocations;
+    R86ImportTargets cfg_dynamic_imports;
 } R86Process;
 
 int r86_process_init(R86Process *process, const R86PeImage *image, int argc, char **argv);

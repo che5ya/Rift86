@@ -70,20 +70,26 @@ static int safe_handlers(const uint8_t *p, const R86PeRegion *regions, unsigned 
     return 1;
 }
 
-/* VC14 can publish an idle guard-check function pointer even when GuardFlags
- * and the remaining CFG fields are zero. Leave the linked slot unchanged. */
-static int idle_guard_slot(const uint8_t *fields, const R86PeRegion *regions, unsigned count,
-                            const R86PeImage *image)
+/* PE32 check-only CFG can declare instrumentation without a function table.
+ * An uninstrumented image can also contain an idle guard pointer. */
+static int load_guard_slot(const uint8_t *fields, const R86PeRegion *regions, unsigned count,
+                           R86PeImage *image)
 {
-    const uint8_t absent[16] = {0};
-    if (memcmp(fields + 4, absent, sizeof absent)) return 0;
-    uint32_t slot = pe_u32(fields);
-    if (!slot) return 1;
-    if (slot < image->base || slot % 4 || !region(regions, count, slot - image->base, 4))
+    enum { CF_INSTRUMENTED = 0x100 };
+    const uint8_t absent[12] = {0}; /* Dispatch pointer, function table and count. */
+    uint32_t flags = pe_u32(fields + 16);
+    if ((flags != 0 && flags != CF_INSTRUMENTED) || memcmp(fields + 4, absent, sizeof absent))
         return 0;
+    uint32_t slot = pe_u32(fields);
+    if (!slot) return !flags;
+    if (slot < image->base || slot % 4) return 0;
+    const R86PeRegion *section = region(regions, count, slot - image->base, 4);
+    if (!section || (flags && (section->writable || section->executable))) return 0;
     uint32_t target = pe_u32(image->bytes + (slot - image->base));
-    return target >= image->base + image->code_rva &&
-           target - image->base - image->code_rva < image->code_size;
+    if (target < image->base + image->code_rva ||
+        target - image->base - image->code_rva >= image->code_size) return 0;
+    if (flags) image->cfg_slot = slot;
+    return 1;
 }
 
 R86PeStatus r86_pe_load_config(R86PeRange config, const R86PeRegion *regions,
@@ -100,6 +106,6 @@ R86PeStatus r86_pe_load_config(R86PeRange config, const R86PeRegion *regions,
     const uint8_t zero[48] = {0};
     if (memcmp(p + 12, zero, sizeof zero)) return R86_PE_LOAD_CONFIG;
     if (size >= 72 && !safe_handlers(p + 64, regions, count, image)) return R86_PE_LOAD_CONFIG;
-    if (size == 92 && !idle_guard_slot(p + 72, regions, count, image)) return R86_PE_LOAD_CONFIG;
+    if (size == 92 && !load_guard_slot(p + 72, regions, count, image)) return R86_PE_LOAD_CONFIG;
     return init_cookie(image, pe_u32(p + 60), regions, count);
 }

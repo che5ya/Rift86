@@ -1,5 +1,7 @@
 /* Static imports from the supported x86 trials and additional callable bridge exports. */
 #include "import_catalog.h"
+#include "file_imports.h"
+#include "oleaut_imports.h"
 
 #include <stddef.h>
 #include <string.h>
@@ -149,7 +151,30 @@ static const R86ProcessImport symbols[] = {
     {"KERNEL32.dll", "WriteFile"},
 #include "notepad2_imports.inc"
 };
-_Static_assert(sizeof symbols / sizeof symbols[0] <= 4096, "process import trace capacity");
+_Static_assert(sizeof symbols / sizeof symbols[0] <= R86_PROCESS_IMPORT_SLOTS,
+               "process import trace capacity");
+_Static_assert(R86_API_VARIANT_CLEAR - R86_API_CREATE_FILE_W + 1 == R86_FIXED_IMPORT_SLOTS,
+               "consecutive fixed import slots");
+
+static uint32_t target_index(uint32_t target)
+{
+    if (r86_process_symbol(target)) return target - R86_PROCESS_IMPORT_BASE;
+    uint32_t fixed = target - R86_API_CREATE_FILE_W;
+    if (fixed < R86_FIXED_IMPORT_SLOTS) return R86_PROCESS_IMPORT_SLOTS + fixed;
+    return UINT32_MAX; /* Includes data imports and the runner's internal guard token. */
+}
+
+void r86_import_target_add(R86ImportTargets *set, uint32_t target)
+{
+    uint32_t index = target_index(target);
+    if (index != UINT32_MAX) set->bits[index / 8] |= (uint8_t)(1u << (index % 8));
+}
+
+int r86_import_target_has(const R86ImportTargets *set, uint32_t target)
+{
+    uint32_t index = target_index(target);
+    return index != UINT32_MAX && (set->bits[index / 8] & (1u << (index % 8))) != 0;
+}
 
 int r86_same_dll(const char *name, const char *canonical)
 {

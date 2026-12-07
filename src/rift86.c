@@ -81,6 +81,21 @@ static R86Status import_step(const Machine *m, R86Context *cpu, const Instructio
     return R86_RETURNED;
 }
 
+/* i386 CFG receives the indirect destination in ECX. The check returns
+ * without consuming any arguments or changing registers or flags. */
+static R86Status check_guard(const Machine *m, R86Context *cpu, uint32_t next,
+                            Operation op, uint32_t *fault)
+{
+    uint32_t destination = cpu->reg[R86_ECX];
+    *fault = destination;
+    if (op != CALL_INDIRECT || (!contains(m->code, destination, 1) &&
+        !m->binding.guard_import(m->binding.context, destination))) return R86_CFG_FAULT;
+    if (!push(m, cpu, next, fault)) return R86_MEMORY_FAULT;
+    cpu->reg[R86_ESP] += 4;
+    cpu->eip = next;
+    return R86_RETURNED;
+}
+
 static R86Status transfer(const Machine *m, R86Context *cpu, const Instruction *ins,
                           Operation op, uint32_t *fault)
 {
@@ -88,6 +103,8 @@ static R86Status transfer(const Machine *m, R86Context *cpu, const Instruction *
     if (!r86_read(m, cpu, ins->src, &target, fault)) return R86_MEMORY_FAULT;
     uint32_t next = cpu->eip + ins->length;
     bool indirect = op == CALL_INDIRECT || op == JMP_INDIRECT;
+    if (indirect && m->binding.guard_slot && target == R86_GUARD_CHECK)
+        return check_guard(m, cpu, next, op, fault);
     if (indirect && !contains(m->code, target, 1))
         return import_step(m, cpu, ins, target, op == JMP_INDIRECT, fault);
     if ((op == CALL_DIRECT || op == CALL_INDIRECT) && !push(m, cpu, next, fault))

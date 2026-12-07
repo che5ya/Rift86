@@ -15,7 +15,6 @@ typedef struct {
     uint32_t stack_top;
     R86Win86Outcome last;
     R86ImportHandler imports;
-    void *import_context;
     uint32_t callback_top;
     uint32_t import_ecx;
     uint32_t steps_left, step_limit;
@@ -65,14 +64,13 @@ int r86_win86_bind(uint32_t base, uint8_t *bytes, size_t size, size_t image_size
                                   (R86CodeRange){0, (uint32_t)image_size});
 }
 
-static int dispatch(void *unused, uint32_t target, uint32_t args_va, uint32_t *argc, uint32_t *value)
+static int dispatch(void *context, uint32_t target, uint32_t args_va, uint32_t *argc, uint32_t *value)
 {
-    (void)unused;
     /* import_step has already pushed the guest CALL return VA just below the
      * argument block; callbacks grow down from that saved slot. */
     uint32_t previous = thread.callback_top;
     thread.callback_top = args_va - 4;
-    int handled = thread.imports(thread.import_context, target, args_va, argc, value);
+    int handled = thread.imports(context, target, args_va, argc, value);
     thread.callback_top = previous;
     return handled;
 }
@@ -126,8 +124,19 @@ void r86_win86_set_imports(R86ImportHandler handler, void *context)
     if (thread.running)
         return;
     thread.imports = handler;
-    thread.import_context = context;
+    thread.binding.context = context;
     thread.binding.handler = handler ? dispatch : NULL;
+}
+
+int r86_win86_set_guard(uint32_t slot, int (*allows_import)(void *, uint32_t))
+{
+    if (!allows_import || !thread_data_range(slot, 4)) return 0;
+    uint8_t *pointer = thread.ram.bytes + (slot - thread.ram.base);
+    for (unsigned i = 0; i < 4; ++i)
+        pointer[i] = (uint8_t)(R86_GUARD_CHECK >> (8 * i));
+    thread.binding.guard_slot = slot;
+    thread.binding.guard_import = allows_import;
+    return 1;
 }
 
 void r86_win86_unbind(void)

@@ -1,6 +1,8 @@
 #ifndef RIFT86_PE32_H
 #define RIFT86_PE32_H
 
+#include "import_catalog.h"
+
 #include <stddef.h>
 #include <stdint.h>
 
@@ -48,6 +50,8 @@ typedef struct {
     uint32_t code_rva;    /* Executable section containing entry. */
     uint32_t code_size;   /* Initialized bytes, excluding file padding. */
     R86PeTls tls;
+    uint32_t cfg_slot; /* Guest VA of the active x86 CFG check pointer. */
+    R86ImportTargets cfg_imports;
 } R86PeImage;
 
 typedef struct {

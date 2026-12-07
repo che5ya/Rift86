@@ -4,6 +4,8 @@
 #include "rift86.h"
 #include <stdbool.h>
 
+#define R86_GUARD_CHECK UINT32_C(0xfffffffe)
+
 #if defined(__GNUC__) && !defined(_WIN32)
 #define R86_LOCAL __attribute__((visibility("hidden")))
 #else
@@ -52,6 +54,8 @@ typedef struct {
     uint32_t tib_size;
     uint32_t stack_min;
     R86ImportHandler handler;
+    uint32_t guard_slot;
+    int (*guard_import)(void *context, uint32_t target);
     void *context;
     bool protect_code;
     bool callee_cleanup;

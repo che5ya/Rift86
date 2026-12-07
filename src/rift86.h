@@ -22,13 +22,14 @@ typedef enum {
     R86_IMPORT_FAULT,
     R86_CALLBACK_LIMIT,
     R86_PROCESS_EXIT,
-    R86_DIVIDE_ERROR
+    R86_DIVIDE_ERROR,
+    R86_CFG_FAULT
 } R86Status;
 
 typedef struct {
     R86Status status;
     uint32_t instruction_address;
-    uint32_t access_address; /* Memory fault VA or unhandled import token. */
+    uint32_t access_address; /* Memory VA, unhandled import token, or rejected CFG target. */
     uint8_t bytes[4];        /* First four bytes fetched at instruction_address. */
     uint8_t byte_count;
 } R86Result;

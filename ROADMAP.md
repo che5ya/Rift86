@@ -32,4 +32,6 @@ For each report, record the app version and hash, Rift86 commit, test input, exp
 
 ## Application launcher
 
+Complete the SumatraPDF viewing trial on Surface RT, then implement the launcher. Use one Surface RT package to try 7-Zip, Notepad2 and SumatraPDF through it before milestone 5 performance measurements and release preparation.
+
 Plan a Windows RT launcher in the style of PlayOnLinux or Bottles. Users can register an installed x86 executable, choose it from the app list, and launch it with a saved working directory, arguments and Rift86 options. Each app profile should record its runtime version and expose its last execution log. Start with locally installed applications and the existing runner interface. Evaluate isolated per-app files or settings as the runtime gains the necessary support.

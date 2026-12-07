@@ -23,7 +23,7 @@ typedef struct {
     const R86PeDirectories *dirs;
     const R86PeRegion *regions;
     unsigned count;
-    uint8_t *image;
+    R86PeImage *image;
     R86PeImportError *error;
     unsigned thunks;
     uint32_t crt_base;
@@ -151,6 +151,11 @@ static R86PeStatus resolve(const Imports *imports, const char *dll, uint32_t loo
 
 static int record_iat(Imports *imports, uint32_t rva, uint32_t size)
 {
+    const R86PeImage *image = imports->image;
+    if (image->cfg_slot) {
+        uint32_t slot = image->cfg_slot - image->base;
+        if (rva < slot + 4 && slot < rva + size) return 0;
+    }
     for (unsigned i = 0; i < imports->tables; ++i) {
         R86PeRange previous = imports->written[i];
         if (rva < previous.rva + previous.size && previous.rva < rva + size)
@@ -198,7 +203,8 @@ static R86PeStatus bind_thunks(Imports *imports, const uint8_t *desc)
         R86PeStatus status = resolve(imports, dll, thunk, &id);
         if (status != R86_PE_OK)
             return status;
-        put_dword(imports->image + iat_rva + off, id);
+        if (imports->image->cfg_slot) r86_import_target_add(&imports->image->cfg_imports, id);
+        put_dword(imports->image->bytes + iat_rva + off, id);
     }
     return R86_PE_IMPORT;
 }
@@ -208,7 +214,7 @@ R86PeStatus r86_pe_bind_imports(const R86PeDirectories *dirs, const R86PeRegion 
 {
     if (!dirs->descriptors.size)
         return dirs->iat.size ? R86_PE_IMPORT : R86_PE_OK;
-    Imports imports = {.dirs = dirs, .regions = regions, .count = count, .image = image->bytes,
+    Imports imports = {.dirs = dirs, .regions = regions, .count = count, .image = image,
                        .crt_base = image->process_size ? image->base + image->process_rva : 0,
                        .error = error};
     /* A linker can merge its import data into .text. Only the declared IAT

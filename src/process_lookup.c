@@ -147,6 +147,8 @@ static int resolve(R86LookupCall *call, LookupOp op)
     }
     if (i == 3) result = oleaut(symbol > UINT16_MAX ? name : NULL, symbol);
     if (!result) return error(call, 127); /* ERROR_PROC_NOT_FOUND */
+    if (call->bridge->image->cfg_slot)
+        r86_import_target_add(&call->bridge->process->cfg_dynamic_imports, result);
     *call->value = result;
     return 1;
 }

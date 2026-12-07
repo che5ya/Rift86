@@ -9,6 +9,7 @@ on:
       - 'src/**'
       - 'tests/*sumatra*'
       - 'tests/test_pe_tls.py'
+      - 'tests/test_pe_cfg.py'
       - 'tests/build_windows_x64.cmd'
 
 permissions:
@@ -40,7 +41,7 @@ jobs:
             Write-Output "::group::$route report (exit $code)"
             $lines
             Write-Output '::endgroup::'
-            $key = @($lines | Where-Object { $_ -cmatch '^\[|^Download(?:[: ]|$)|Guest (setup|archive|executable|source)|^stage=(load|tls|entry)|^PE32 load:|^Guest execution:|^Canvas pixels|^Timed out|^Viewer exit:|^Driver exit:|^SumatraPDF viewer:' })
+            $key = @($lines | Where-Object { $_ -cmatch '^\[|^Download(?:[: ]|$)|Guest (setup|archive|executable|source)|^stage=(load|cfg|tls|entry)|^PE32 load:|^Guest execution:|^Canvas pixels|^Timed out|^Viewer exit:|^Driver exit:|^SumatraPDF viewer:' })
             $note = ($key -join "`n").Replace('%','%25').Replace("`r",'%0D').Replace("`n",'%0A')
             $label = if ($code) { 'error' } else { 'notice' }
             Write-Output "::${label} title=$route SumatraPDF (exit $code)::$note"
@@ -58,6 +59,26 @@ jobs:
               $config = & "${env:ProgramFiles}\LLVM\bin\llvm-readobj.exe" --coff-load-config --coff-tls-directory $exe
               $fields = @($config | Where-Object { $_ -match ':|GuardFlags' } | Select-Object -First 55 | ForEach-Object { $_.Trim() })
               if ($fields.Count) { Write-Output "::notice title=SumatraPDF TLS and load configuration::$($fields -join ', ')" }
+              $catalog = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+              $entries = Get-Content -Raw -LiteralPath @('src/import_catalog.c','src/notepad2_imports.inc')
+              foreach ($entry in [regex]::Matches(($entries -join "`n"), '\{"([^"]+)",\s*"([^"]+)"\}')) {
+                [void]$catalog.Add($entry.Groups[1].Value.ToLowerInvariant() + '!' + $entry.Groups[2].Value)
+              }
+              $dump = & "${env:ProgramFiles}\LLVM\bin\llvm-readobj.exe" --coff-imports $exe
+              $dll = ''
+              $outsideCatalog = @()
+              foreach ($line in $dump) {
+                if ($line -match '^\s+Name: (\S+)') { $dll = $Matches[1].ToLowerInvariant() }
+                if ($line -match '^\s+Symbol:\s*(\S*)\s*\((\d+)\)') {
+                  $name = if ($Matches[1]) { $Matches[1] } else { '#' + $Matches[2] }
+                  if (!$catalog.Contains($dll + '!' + $name)) { $outsideCatalog += "$dll!$name" }
+                }
+              }
+              foreach ($group in ($outsideCatalog | Group-Object { ($_ -split '!')[0] })) {
+                $names = $group.Group | ForEach-Object { ($_ -split '!')[1] }
+                $note = ($names -join ', ').Replace('%','%25')
+                Write-Output "::notice title=SumatraPDF imports outside the process catalog ($($group.Name), $($group.Count))::$note"
+              }
               # The native route exercises extraction. The Rift86 route verifies the offline EXE path.
               Copy-Item -LiteralPath $exe -Destination $kit
             }

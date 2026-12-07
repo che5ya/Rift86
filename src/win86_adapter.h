@@ -47,6 +47,9 @@ EMU_EXPORT void r86_win86_set_step_limit(uint32_t limit);
 /* Install the import dispatcher on this thread after binding. A successful
  * rebind or an unbind clears it. A NULL handler disables imports. */
 EMU_EXPORT void r86_win86_set_imports(R86ImportHandler handler, void *context);
+/* Install the x86 check hook at a validated guest pointer slot. The target
+ * predicate admits only issued import tokens and uses the import context. */
+EMU_EXPORT int r86_win86_set_guard(uint32_t slot, int (*allows_import)(void *, uint32_t));
 EMU_EXPORT void r86_win86_unbind(void);
 
 /* During a synchronous host import, run a guest stdcall window procedure

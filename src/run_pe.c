@@ -61,6 +61,7 @@ static const char *execution_error(R86Status status)
     case R86_CALLBACK_LIMIT: return "callback nesting limit reached";
     case R86_STACK_IMBALANCE: return "unbalanced stack";
     case R86_IMPORT_FAULT: return "unknown guest import target";
+    case R86_CFG_FAULT: return "invalid CFG call target";
     case R86_INVALID_ARGUMENT: return "invalid call";
     default: return "unexpected engine status";
     }
@@ -83,7 +84,7 @@ static void report_failure(R86Result result, const R86VariantBridge *variant)
         fprintf(stderr, " %02x", (unsigned)result.bytes[i]);
     if (result.status == R86_MEMORY_FAULT)
         fprintf(stderr, " (access 0x%08" PRIx32 ")", result.access_address);
-    if (result.status == R86_IMPORT_FAULT)
+    if (result.status == R86_IMPORT_FAULT || result.status == R86_CFG_FAULT)
         fprintf(stderr, " (target 0x%08" PRIx32 ")", result.access_address);
     fputc('\n', stderr);
 }
@@ -155,6 +156,13 @@ static int execute_image(const R86PeImage *image, RunnerImports *imports, int pr
     return 1;
 }
 
+static int guard_import(void *context, uint32_t target)
+{
+    const RunnerImports *imports = context;
+    return r86_import_target_has(&imports->variant.image->cfg_imports, target) ||
+           r86_import_target_has(&imports->process.cfg_dynamic_imports, target);
+}
+
 static int run_entry(const R86PeImage *image, int argc, char **argv, int trace)
 {
     R86CodeRange code = {.rva = image->code_rva, .size = image->code_size};
@@ -197,6 +205,12 @@ static int run_entry(const R86PeImage *image, int argc, char **argv, int trace)
         r86_win86_set_step_limit(20000000);
     }
     r86_win86_set_imports(r86_runner_dispatch, &imports);
+    if (image->cfg_slot && !r86_win86_set_guard(image->cfg_slot, guard_import)) {
+        fputs("Cannot initialize guest CFG check\n", stderr);
+        goto done;
+    }
+    if (trace && image->cfg_slot)
+        fprintf(stderr, "stage=cfg status=ready slot=0x%08" PRIx32 "\n", image->cfg_slot);
     rc = execute_image(image, &imports, argc != 0);
 done:
     r86_local_close(&imports.local);

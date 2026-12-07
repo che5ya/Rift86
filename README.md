@@ -136,6 +136,8 @@ At `59302e0`, the TLS control exited with 42 on both native x86 Windows and the 
 
 On Surface RT running Windows RT 8.1 (ARM32, build 6.3.9600), the `59302e0` kit passed all three controls. The TLS control ran both process-attach callbacks and returned 42. The downloaded SumatraPDF 3.1.2 i386 ZIP and extracted executable matched the pinned SHA-256 digests. The viewer stopped in PE load configuration before guest entry, matching the Windows x64 Rift86 trial. The device report marked `[open] BLOCKED`.
 
+The SumatraPDF package includes a table-free PE32 CFG control. It checks an in-image target through the Win32 x86 check-pointer ABI and confirms that the guard call preserves guest registers and stack balance. In Rift86 mode, a second control expects rejection of a null target before transfer. [CFG controls](tests/test_pe_cfg.py)
+
 ## 7-Zip 25.01 startup test history
 
 The test guest is the root-level i386 `7za.exe` in the official `7z2501-extra.7z` archive (858,112 bytes). On Linux at `eb100c4` (runtime unchanged since `3e7dba2`), `./build/rift86-run /path/to/7za.exe` exited with code `1` before the guest entry point. The diagnostic was `PE32 load: unsupported nonempty PE data directory`. The first directory unsupported by that runner was #2, resources, at RVA `0xd8000` with size `0x7d0`. That runner accepted only the executable path. [Pinned release files](tests/sevenzip_release.json)
