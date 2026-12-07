@@ -111,9 +111,11 @@ native_window_observe:
 native_window_code:
     movl 8(%esp), %eax
     cmpl $0x8001, %eax
+    .byte 0xf2                 /* BND JNE, including both conditional paths. */
     jne .Lother_message
     movl 12(%esp), %eax
     addl 16(%esp), %eax
+    .byte 0xf2                 /* BND JMP through the stdcall return path. */
     jmp .Lwindow_ret
 .Lother_message:
     cmpl $0x205, %eax

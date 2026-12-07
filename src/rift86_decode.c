@@ -262,9 +262,10 @@ Operation r86_decode(GuestMemory code, Instruction *ins)
     Operation op = d.failed ? INVALID : simple(&d, b);
     if (d.failed) return INVALID;
     if (lock && (op != CMPXCHG || ins->dst.kind != MEMORY || ins->repeat)) op = INVALID;
-    /* F2 acts as BND on near RET only with MPX enabled. The virtual CPU
-     * exposes no MPX, so both F2 and the redundant F3 leave RET unchanged. */
-    if (ins->repeat && op != STRING && op != NEAR_RET) op = INVALID;
+    /* F2 is BND on near control transfers when MPX is enabled. Here MPX
+     * is disabled, so the encoded target and stack effects are unchanged. */
+    bool bnd_branch = ins->repeat == 0xf2 && op >= CALL_DIRECT && op <= CONDITIONAL;
+    if (ins->repeat && op != STRING && op != NEAR_RET && !bnd_branch) op = INVALID;
     if (op == INVALID) ins->status = R86_UNSUPPORTED;
     return op;
 }

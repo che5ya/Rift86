@@ -423,6 +423,15 @@ class PeCliTests(unittest.TestCase):
         self.assert_rejected(fixture(b"\xf2" + return_value(42)), "Guest execution: unsupported instruction")
         self.assert_rejected(fixture(b"\xf2\xc2\x0c"), "Guest execution: truncated instruction")
 
+    def test_bnd_prefix_on_near_branches(self):
+        # With ZF set, BND JNE falls through to BND JMP. With ZF clear, it
+        # skips a distinct failure return. Offsets include the whole prefix.
+        code = b"\x31\xc0\xf2\x75\x03\xf2\xeb\x06" + return_value(1)
+        code += b"\x83\xf8\x01\xf2\x75\x06" + return_value(2) + return_value(42)
+        run = self.run_file(fixture(code))
+        self.assertEqual((run.returncode, run.stdout), (0, "42\n"), run.stderr)
+        self.assert_rejected(fixture(b"\xf3\x75\x00\xc3"), "Guest execution: unsupported instruction")
+
     def test_instruction_fetch_stops_at_virtual_text_end(self):
         # Padding in the file follows the B8 opcode, but isn't in .text in memory.
         diagnostic = self.assert_rejected(fixture(b"\xb8"), "Guest execution:")
