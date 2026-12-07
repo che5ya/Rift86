@@ -67,8 +67,21 @@ static const char *execution_error(R86Status status)
     }
 }
 
-static void report_failure(R86Result result, const R86VariantBridge *variant)
+static void trace_guest_code(const R86PeImage *image, uint32_t address)
 {
+    uint32_t start = image->base + image->code_rva;
+    if (address < start || address - start >= image->code_size) return;
+    size_t available = image->code_size - (address - start);
+    const uint8_t *code = image->bytes + (address - image->base);
+    fprintf(stderr, "Guest code at 0x%08" PRIx32 ":", address);
+    for (size_t i = 0; i < available && i < 15; ++i)
+        fprintf(stderr, " %02x", (unsigned)code[i]);
+    fputc('\n', stderr);
+}
+
+static void report_failure(R86Result result, const RunnerImports *imports)
+{
+    const R86VariantBridge *variant = &imports->variant;
     const R86ProcessImport *symbol = r86_process_symbol(result.access_address);
     if (result.status == R86_IMPORT_FAULT && symbol)
         fprintf(stderr, "Guest execution: unsupported call %s!%s", symbol->dll, symbol->name);
@@ -87,6 +100,8 @@ static void report_failure(R86Result result, const R86VariantBridge *variant)
     if (result.status == R86_IMPORT_FAULT || result.status == R86_CFG_FAULT)
         fprintf(stderr, " (target 0x%08" PRIx32 ")", result.access_address);
     fputc('\n', stderr);
+    if (imports->trace && result.status == R86_UNSUPPORTED)
+        trace_guest_code(variant->image, result.instruction_address);
 }
 
 static int bind_initial_thread(R86Process *process)
@@ -137,7 +152,7 @@ static int execute_image(const R86PeImage *image, RunnerImports *imports, int pr
         }
         if (result.status == R86_RETURNED) continue;
         if (trace) fputs("stage=tls status=fail\n", stderr);
-        report_failure(result, &imports->variant);
+        report_failure(result, imports);
         return 1;
     }
     if (trace && tls->index_rva)
@@ -152,7 +167,7 @@ static int execute_image(const R86PeImage *image, RunnerImports *imports, int pr
         return process ? (int)value : 0;
     }
     if (trace) fputs("stage=entry status=fail\n", stderr);
-    report_failure(result, &imports->variant);
+    report_failure(result, imports);
     return 1;
 }
 

@@ -41,7 +41,7 @@ jobs:
             Write-Output "::group::$route report (exit $code)"
             $lines
             Write-Output '::endgroup::'
-            $key = @($lines | Where-Object { $_ -cmatch '^\[|^Download(?:[: ]|$)|Guest (setup|archive|executable|source)|^stage=(load|cfg|tls|entry)|^PE32 load:|^Guest execution:|^Canvas pixels|^Timed out|^Viewer exit:|^Driver exit:|^SumatraPDF viewer:' })
+            $key = @($lines | Where-Object { $_ -cmatch '^\[|^Download(?:[: ]|$)|Guest (setup|archive|executable|source)|^stage=(load|cfg|tls|entry)|^PE32 load:|^Guest (execution:|code at )|^Canvas pixels|^Timed out|^Viewer exit:|^Driver exit:|^SumatraPDF viewer:' })
             $note = ($key -join "`n").Replace('%','%25').Replace("`r",'%0D').Replace("`n",'%0A')
             $label = if ($code) { 'error' } else { 'notice' }
             Write-Output "::${label} title=$route SumatraPDF (exit $code)::$note"

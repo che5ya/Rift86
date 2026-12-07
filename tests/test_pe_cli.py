@@ -111,11 +111,13 @@ def relocation_fixture():
 
 
 class PeCliTests(unittest.TestCase):
-    def run_file(self, data, *, program=None, process=False):
+    def run_file(self, data, *, program=None, process=False, trace=False):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory, "entry fixture.exe")
             path.write_bytes(data)
             options = ["--process"] if process else []
+            if trace:
+                options.append("--trace")
             return subprocess.run([program or runner, *options, str(path)], capture_output=True, text=True,
                                   timeout=5, check=False)
 
@@ -426,6 +428,15 @@ class PeCliTests(unittest.TestCase):
         diagnostic = self.assert_rejected(fixture(b"\xb8"), "Guest execution:")
         self.assertIn("0x00401010", diagnostic.lower())
         self.assertIn("b8", diagnostic.lower())
+
+    def test_trace_includes_code_beyond_the_decoder_stop(self):
+        for code in (b"\x0f\x0b\xb8\x2a", b"\x0f\x0b" + bytes(range(1, 17))):
+            with self.subTest(code=code.hex()):
+                run = self.run_file(fixture(code), trace=True)
+                self.assertEqual(run.returncode, 1, run.stderr)
+                self.assertIn("Guest execution: unsupported instruction at 0x00401010 0f 0b\n", run.stderr)
+                expected = "Guest code at 0x00401010: " + code[:15].hex(" ")
+                self.assertIn(expected, run.stderr.splitlines())
 
 
 if __name__ == "__main__":
