@@ -13,6 +13,7 @@ TLS_DIR = OPTIONAL + 96 + 9 * 8
 TLS_RECORD = DATA_RAW + 0x40
 CALLBACKS = DATA_RAW + 0x60
 TEMPLATE = DATA_RAW + 0x80
+CHECKPOINT = BASE + DATA_RVA + 0x90
 TLS_INDEX = BASE + DATA_RVA + 0x200  # Writable section virtual tail (.bss).
 TLS_POINTER = (
     b"\x64\xa1\x2c\x00\x00\x00"            # mov eax, fs:[0x2c]
@@ -27,33 +28,35 @@ def require(equal):
     return equal + b"\x74\x06" + return_value(13)
 
 
-def callback_require(equal):
-    return equal + b"\x74\x03" + RET12
+def callback_require(equal, error):
+    failure = b"\xc7\x05" + struct.pack("<II", CHECKPOINT, error) + RET12
+    return equal + bytes([0x74, len(failure)]) + failure
 
 
-def callback_checks(value):
+def callback_checks(value, code):
     return (
-        callback_require(b"\x83\x7c\x24\x08\x01")   # DLL_PROCESS_ATTACH.
-        + callback_require(b"\x81\x7c\x24\x04" + struct.pack("<I", BASE))
-        + callback_require(b"\x83\x7c\x24\x0c\x00")  # Reserved.
+        b"\x83\x7c\x24\x08\x01\x74\x03" + RET12  # Skip Windows detach.
+        + callback_require(b"\x81\x7c\x24\x04" + struct.pack("<I", BASE), code)
         + TLS_POINTER
-        + callback_require(b"\x83\x38" + bytes([value]))
-        + callback_require(b"\x83\x78\x04\x00")      # Zero-fill tail.
+        + callback_require(b"\x83\x38" + bytes([value]), code + 1)
+        + callback_require(b"\x83\x78\x04\x00", code + 2)  # Zero-fill tail.
     )
 
 
 def tls_fixture(*, bad_cleanup=False):
     template_va = BASE + DATA_RVA + TEMPLATE - DATA_RAW
     entry = (
-        TLS_POINTER
+        b"\xa1" + struct.pack("<I", CHECKPOINT)
+        + b"\x85\xc0\x74\x01\xc3"
+        + TLS_POINTER
         + require(b"\x83\x38\x2a")                # Both callbacks updated the initial 7.
         + require(b"\x83\x78\x04\x03")            # Callback and entry share the TLS block.
         + require(b"\x83\x3d" + struct.pack("<I", template_va) + b"\x07")
         + return_value(42)
     )
-    first = callback_checks(7) + b"\xc7\x00\x15\x00\x00\x00"
+    first = callback_checks(7, 21) + b"\xc7\x00\x15\x00\x00\x00"
     first += b"\xc3" if bad_cleanup else RET12
-    second = callback_checks(21) + b"\xc7\x00\x2a\x00\x00\x00\xc7\x40\x04\x03\x00\x00\x00" + RET12
+    second = callback_checks(21, 31) + b"\xc7\x00\x2a\x00\x00\x00\xc7\x40\x04\x03\x00\x00\x00" + RET12
     first_va = BASE + TEXT_RVA + ENTRY_OFFSET + len(entry)
     data = fixture(entry + first + second)
     struct.pack_into("<II", data, TLS_DIR, DATA_RVA + TLS_RECORD - DATA_RAW, 24)
@@ -61,6 +64,7 @@ def tls_fixture(*, bad_cleanup=False):
                      BASE + DATA_RVA + CALLBACKS - DATA_RAW, 4, 0)
     struct.pack_into("<3I", data, CALLBACKS, first_va, first_va + len(first), 0)
     struct.pack_into("<I", data, TEMPLATE, 7)
+    struct.pack_into("<I", data, DATA_RAW + 0x90, 0)
     return data
 
 

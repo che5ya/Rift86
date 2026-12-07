@@ -55,6 +55,9 @@ jobs:
               $header = & "${env:ProgramFiles}\LLVM\bin\llvm-readobj.exe" --file-headers $exe
               $dirs = @($header | Where-Object { $_ -match '(RVA|Size): 0x[1-9A-F]' } | ForEach-Object { $_.Trim() })
               if ($dirs.Count) { Write-Output "::notice title=SumatraPDF PE32 directories::$($dirs -join ', ')" }
+              $config = & "${env:ProgramFiles}\LLVM\bin\llvm-readobj.exe" --coff-load-config --coff-tls-directory $exe
+              $fields = @($config | Where-Object { $_ -match ':' } | Select-Object -First 55 | ForEach-Object { $_.Trim() })
+              if ($fields.Count) { Write-Output "::notice title=SumatraPDF TLS and load configuration::$($fields -join ', ')" }
               # The native route exercises extraction. The Rift86 route verifies the offline EXE path.
               Copy-Item -LiteralPath $exe -Destination $kit
             }
