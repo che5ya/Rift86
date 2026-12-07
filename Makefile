@@ -11,7 +11,7 @@ test_headers := src/rift86.h src/rift86_internal.h tests/add_fixture.h
 adapter_headers := src/win86_adapter.h src/x86emul.h src/rift86.h src/rift86_internal.h
 adapter_library := build/libx86_emu.so
 pe_sources := src/pe_resources.c src/pe_config.c src/pe_tls.c src/import_catalog.c src/pe32.c src/pe_imports.c src/pe_reloc.c
-pe_headers := src/pe_resources.h src/pe_config.h src/pe_tls.h src/notepad2_imports.inc src/import_catalog.h src/pe32.h src/pe_bytes.h src/pe_imports.h src/pe_reloc.h \
+pe_headers := src/pe_resources.h src/pe_config.h src/pe_tls.h src/notepad2_imports.inc src/sumatra_imports.inc src/import_catalog.h src/pe32.h src/pe_bytes.h src/pe_imports.h src/pe_reloc.h \
               src/file_imports.h src/window_imports.h src/oleaut_imports.h
 process_sources := src/process.c src/process_args.c src/process_user.c src/crt_bridge.c src/msvcp60_bridge.c src/msvcp60_string.c \
                    src/crt_memory.c src/crt_sort.c src/crt_scan.c src/crt_stdio.c src/platform_bridge.c src/platform_system.c \

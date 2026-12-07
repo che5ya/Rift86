@@ -136,7 +136,7 @@ At `59302e0`, the TLS control exited with 42 on both native x86 Windows and the 
 
 On Surface RT running Windows RT 8.1 (ARM32, build 6.3.9600), the `59302e0` kit passed all three controls. The TLS control ran both process-attach callbacks and returned 42. The downloaded SumatraPDF 3.1.2 i386 ZIP and extracted executable matched the pinned SHA-256 digests. The viewer stopped in PE load configuration before guest entry, matching the Windows x64 Rift86 trial. The device report marked `[open] BLOCKED`.
 
-The SumatraPDF package includes a table-free PE32 CFG control. It checks an in-image target through the Win32 x86 check-pointer ABI and confirms that the guard call preserves guest registers and stack balance. In Rift86 mode, a second control expects rejection of a null target before transfer. [CFG controls](tests/test_pe_cfg.py)
+The SumatraPDF package includes a table-free PE32 CFG control. It checks an in-image target through the Win32 x86 check-pointer ABI and confirms that the guard call keeps the target in ECX and preserves stack balance. In Rift86 mode, a second control expects rejection of a null target before transfer. [CFG controls](tests/test_pe_cfg.py)
 
 ## 7-Zip 25.01 startup test history
 

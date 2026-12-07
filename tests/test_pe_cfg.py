@@ -32,16 +32,19 @@ def checked_call(target, use_iat=False):
         load = b"\xb9" + struct.pack("<I", target)
         args = b""
         check_value = b"\x83\xf8\x2a"
+    leave = b"\x5e\xc3"  # Restore the caller's ESI and return.
     check_caller = (
-        b"\x89\xe2"                       # Save ESP in EDX across the guard call.
-        b"\xb8\x07\x00\x00\x00"           # EAX survives the guard call.
+        b"\x56\x89\xe6"  # Keep ESP in nonvolatile ESI across both calls.
         + load + GUARD_CALL
-        + b"\x83\xf8\x07\x74\x06" + return_value(13)
-        + b"\x39\xd4\x74\x06" + return_value(15)
-        + args + b"\xff\xd1"               # Call the target in ECX.
+        + args + b"\xff\xd1"  # Call the candidate still in ECX.
     )
-    return (check_caller + check_value + b"\x74\x06" + return_value(14)
-            + return_value(42))
+    return (check_caller + check_value + guard_result(14, leave)
+            + b"\x39\xf4" + guard_result(15, leave) + return_value(42)[:-1] + leave)
+
+
+def guard_result(failure, leave):
+    bad = return_value(failure)[:-1] + leave
+    return bytes([0x74, len(bad)]) + bad
 
 
 def cfg_fixture(target=TARGET_VA, *, use_iat=False, write_slot=False):
@@ -122,6 +125,15 @@ class PeCfgTests(unittest.TestCase):
                 self.assertEqual(run.returncode, 1, run.stderr)
                 self.assertIn("PE32 load: invalid or unsupported PE load configuration", run.stderr)
                 self.assertNotIn("stage=entry", run.stderr)
+
+    def test_sumatra_named_and_ordinal_imports_can_be_bound(self):
+        for symbol in ("ImageList_Draw", 412):
+            with self.subTest(symbol=symbol):
+                pe = oleaut_fixture(return_value(42), bytes(16), bytes(16),
+                                    dll="COMCTL32.dll", symbol=symbol)
+                run = self.run_file(add_cfg(pe))
+                self.assertEqual(run.returncode, 42, run.stderr)
+                self.assertIn("stage=load status=pass imports=1", run.stderr)
 
     def test_guard_slot_cannot_overlap_the_iat(self):
         image = cfg_fixture(use_iat=True)

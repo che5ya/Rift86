@@ -60,7 +60,7 @@ jobs:
               $fields = @($config | Where-Object { $_ -match ':|GuardFlags' } | Select-Object -First 55 | ForEach-Object { $_.Trim() })
               if ($fields.Count) { Write-Output "::notice title=SumatraPDF TLS and load configuration::$($fields -join ', ')" }
               $catalog = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-              $entries = Get-Content -Raw -LiteralPath @('src/import_catalog.c','src/notepad2_imports.inc')
+              $entries = Get-Content -Raw -LiteralPath @('src/import_catalog.c','src/notepad2_imports.inc','src/sumatra_imports.inc')
               foreach ($entry in [regex]::Matches(($entries -join "`n"), '\{"([^"]+)",\s*"([^"]+)"\}')) {
                 [void]$catalog.Add($entry.Groups[1].Value.ToLowerInvariant() + '!' + $entry.Groups[2].Value)
               }
@@ -74,10 +74,13 @@ jobs:
                   if (!$catalog.Contains($dll + '!' + $name)) { $outsideCatalog += "$dll!$name" }
                 }
               }
-              foreach ($group in ($outsideCatalog | Group-Object { ($_ -split '!')[0] })) {
+              $groups = foreach ($group in ($outsideCatalog | Group-Object { ($_ -split '!')[0] })) {
                 $names = $group.Group | ForEach-Object { ($_ -split '!')[1] }
-                $note = ($names -join ', ').Replace('%','%25')
-                Write-Output "::notice title=SumatraPDF imports outside the process catalog ($($group.Name), $($group.Count))::$note"
+                "$($group.Name) [$($group.Count)]: $($names -join ', ')"
+              }
+              if ($groups) {
+                $note = ($groups -join "`n").Replace('%','%25').Replace("`n",'%0A')
+                Write-Output "::notice title=SumatraPDF imports outside the process catalog::$note"
               }
               # The native route exercises extraction. The Rift86 route verifies the offline EXE path.
               Copy-Item -LiteralPath $exe -Destination $kit
