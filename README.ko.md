@@ -142,7 +142,9 @@ SumatraPDF 시험 패키지에는 함수 테이블이 없는 PE32 CFG 대조 프
 
 Windows RT 8.1(ARM32, 빌드 6.3.9600)을 실행하는 Surface RT에서는 `c8e3727`의 대조 시험 5건이 모두 통과했습니다. 정상 CFG 호출이 성공했고 널 대상은 거부됐습니다. 공식 i386 SumatraPDF 3.1.2 ZIP과 실행 파일의 SHA-256은 기준과 일치했습니다. 실기 실행기는 가져오기 602개를 연결하고 CFG 검사 포인터와 정적 TLS를 초기화한 뒤 앱 진입점 `0x0064a269`에서 실행을 시작해 `KERNEL32!IsProcessorFeaturePresent`를 호출했습니다. 그 뒤 Windows x64와 같은 주소 `0x0064bc6a`의 `LOCK` 접두사(`F0`)에서 멈췄고 `[open] BLOCKED`를 기록했습니다.
 
-`b08f598`에서는 네이티브 x86 Windows와 Windows x64용 Rift86이 `LOCK CMPXCHG`, `LoadLibraryExW`, 동적 TLS 대조 시험을 모두 통과했습니다. Rift86에서는 임계 구역 초기화와 BND 접두사가 붙은 분기를 지나 PDF를 열기 전 `0x00666d85`의 `KERNEL32!GetProcessHeap`에서 멈췄습니다. 네이티브 뷰어는 열람 시험 7단계를 모두 통과했습니다. `--trace`로 실행하면 미지원 명령이 나올 때 실행 코드의 최대 15바이트를 기록합니다. 새 ARM32 패키지의 Surface RT 실기 시험은 남아 있습니다. [Windows 시험 결과](https://github.com/che5ya/Rift86/actions/runs/47851821822/job/146742204761)
+`b08f598`에서는 네이티브 x86 Windows와 Windows x64용 Rift86이 `LOCK CMPXCHG`, `LoadLibraryExW`, 동적 TLS 대조 시험을 모두 통과했습니다. Rift86에서는 임계 구역 초기화와 BND 접두사가 붙은 분기를 지나 PDF를 열기 전 `0x00666d85`의 `KERNEL32!GetProcessHeap`에서 멈췄습니다. 네이티브 뷰어는 열람 시험 7단계를 모두 통과했습니다. `--trace`로 실행하면 미지원 명령이 나올 때 실행 코드의 최대 15바이트를 기록합니다. [Windows 시험 결과](https://github.com/che5ya/Rift86/actions/runs/47851821822/job/146742204761)
+
+1세대 Surface RT의 Windows RT 8.1(ARM32, 빌드 6.3.9600)에서 `6432fa5`의 대조 시험 8건이 모두 통과했습니다. 공식 SumatraPDF 3.1.2 i386 ZIP과 압축을 푼 실행 파일의 SHA-256이 기준과 일치했습니다. Rift86은 가져오기 602개를 연결한 뒤 Windows x64 시험과 같은 `0x00666d85`의 `KERNEL32!GetProcessHeap`까지 진행했습니다. 첫 쪽을 표시하기 전에 `[open] BLOCKED`가 기록됐고, 시험 프로그램은 코드 2로 종료했습니다.
 
 ## 7-Zip 25.01 기동 시험 이력
 
