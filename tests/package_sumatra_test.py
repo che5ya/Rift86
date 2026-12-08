@@ -13,7 +13,7 @@ from test_pe_tls import tls_fixture
 from test_pe_x87 import x87_fixture
 from test_process_lookup_cli import (
     dynamic_tls_fixture, file_type_fixture, library_search_fixture, locale_map_fixture, module_name_fixture,
-    string_type_fixture,
+    slist_fixture, string_type_fixture,
 )
 from test_window_cli import window_fixture
 
@@ -89,6 +89,7 @@ def main():
     files["locale-map-control.exe"] = locale_map_fixture()
     files["x87-control.exe"] = x87_fixture()
     files["module-name-control.exe"] = module_name_fixture()
+    files["slist-control.exe"] = slist_fixture()
     for source, name in (("sumatra_test.cmd", "run-test.cmd"), ("sumatra_release.ps1", "get-guest.ps1")):
         files[name] = (TESTS / source).read_text(encoding="ascii").replace("\n", "\r\n").encode("ascii")
     files["SHA256.txt"] = "".join(

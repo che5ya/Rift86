@@ -225,9 +225,24 @@ set "control_rc=%ERRORLEVEL%"
 if "%control_rc%"=="49" goto :module_name_pass
 >>"%report%" echo [module-name-control] FAIL (exit=%control_rc%)
 set "checks_failed=1"
-goto :obtain
+goto :slist
 :module_name_pass
 >>"%report%" echo [module-name-control] PASS (exit=49)
+
+:slist
+if "%route%"=="Native x86" goto :slist_native
+"%kit%\rift86-run.exe" --trace --process "%kit%\slist-control.exe" <nul >>"%report%" 2>&1
+goto :slist_result
+:slist_native
+"%kit%\slist-control.exe" <nul >>"%report%" 2>&1
+:slist_result
+set "control_rc=%ERRORLEVEL%"
+if "%control_rc%"=="49" goto :slist_pass
+>>"%report%" echo [slist-control] FAIL (exit=%control_rc%)
+set "checks_failed=1"
+goto :obtain
+:slist_pass
+>>"%report%" echo [slist-control] PASS (exit=49)
 
 :obtain
 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%kit%\get-guest.ps1" >>"%report%" 2>&1

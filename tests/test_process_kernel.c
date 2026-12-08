@@ -205,6 +205,20 @@ static void test_fixed_heap_allocation_limit(void)
     assert(heap_call("HeapDestroy", 1, heap, 0, 0, 0) == 1);
 }
 
+static void test_slist_head(void)
+{
+    memset(ram + 63, 0x5a, 10);
+    r86_put_u32(ram, base + 65);
+    assert(invoke("InitializeSListHead", 1, -1) == base + 65);
+    assert(ram[64] == 0x5a && ram[71] == 0x5a);
+    r86_put_u32(ram, base + 96);
+    assert(invoke("InitializeSListHead", 1, -1) == base + 96);
+    r86_put_u32(ram, base + 64);
+    invoke("InitializeSListHead", 1, 1);
+    assert(!memcmp(ram + 64, (uint8_t[8]){0}, 8));
+    assert(ram[63] == 0x5a && ram[72] == 0x5a);
+}
+
 int main(void)
 {
     assert(r86_kernel_supported("VirtualAlloc"));
@@ -217,6 +231,7 @@ int main(void)
     test_process_heap_realloc();
     test_private_heap_ownership();
     test_fixed_heap_allocation_limit();
+    test_slist_head();
     r86_process_close(&process);
     puts("PASS: guest virtual pages, critical sections, interlocked arithmetic, TLS and Win32 heaps");
     return 0;

@@ -5,7 +5,7 @@
 #include <string.h>
 
 enum { INITIALIZE, INITIALIZE_SPIN, ENTER, TRY_ENTER, LEAVE, DELETE_SECTION,
-       INCREMENT, DECREMENT, ALLOCATE, RELEASE, MUL_DIV, TLS_ALLOC, TLS_FREE, TLS_GET, TLS_SET,
+       INCREMENT, DECREMENT, SLIST_INIT, ALLOCATE, RELEASE, MUL_DIV, TLS_ALLOC, TLS_FREE, TLS_GET, TLS_SET,
        HEAP_PROCESS, HEAP_CREATE, HEAP_DESTROY, HEAP_ALLOC, HEAP_REALLOC, HEAP_FREE, HEAP_SIZE };
 static const struct { const char *name; unsigned words; } exports[] = {
     [INITIALIZE] = {"InitializeCriticalSection", 1},
@@ -16,6 +16,7 @@ static const struct { const char *name; unsigned words; } exports[] = {
     [DELETE_SECTION] = {"DeleteCriticalSection", 1},
     [INCREMENT] = {"InterlockedIncrement", 1},
     [DECREMENT] = {"InterlockedDecrement", 1},
+    [SLIST_INIT] = {"InitializeSListHead", 1},
     [ALLOCATE] = {"VirtualAlloc", 4},
     [RELEASE] = {"VirtualFree", 3}, [MUL_DIV] = {"MulDiv", 3},
     [TLS_ALLOC] = {"TlsAlloc", 0}, [TLS_FREE] = {"TlsFree", 1},
@@ -29,6 +30,15 @@ static int fault(uint32_t *value, uint32_t va)
 {
     *value = va;
     return -1;
+}
+
+static int initialize_slist(R86Process *process, uint32_t address, uint32_t *value)
+{
+    /* The IA-32 SLIST_HEADER is an aligned pair of DWORDs. */
+    uint8_t *head = r86_process_span(process, address, 8, 1);
+    if ((address & 7) || !head) return fault(value, address);
+    memset(head, 0, 8);
+    return 1;
 }
 
 static void virtual_memory(R86PlatformBridge *b, unsigned op, const uint8_t *args,
@@ -206,6 +216,7 @@ int r86_kernel_dispatch(R86PlatformBridge *bridge, const char *name, uint32_t ar
         return 1;
     }
     uint32_t address = pe_u32(args);
+    if (op == SLIST_INIT) return initialize_slist(bridge->process, address, value);
     bool interlocked = op == INCREMENT || op == DECREMENT;
     uint8_t *data = r86_process_span(bridge->process, address, interlocked ? 4 : 24, 1);
     if (!data)

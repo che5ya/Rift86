@@ -79,6 +79,14 @@ def module_name_fixture():
     return image(['GetModuleFileNameA', 'GetLastError'], code)
 
 
+def slist_fixture():
+    code = call(0, va(DEST))
+    code += load_eax(DEST - 4) + guard(0x5a5a5a5a, 1)
+    code += load_eax(DEST) + guard(0, 2) + load_eax(DEST + 4) + guard(0, 3)
+    code += load_eax(DEST + 8) + guard(0x5a5a5a5a, 4)
+    return image(['InitializeSListHead'], code, [(DEST - 4, b'\x5a' * 16)])
+
+
 def string_type_fixture():
     source, output = SOURCE + 1, DEST + 1  # Unaligned guest WCHAR and WORD arrays.
     text = 'Az7 한\0'.encode('utf-16-le')
@@ -211,6 +219,9 @@ class ProcessLookupTests(unittest.TestCase):
 
     def test_ansi_module_path_and_truncation(self):
         self.check(module_name_fixture())
+
+    def test_i386_slist_header_and_neighbors(self):
+        self.check(slist_fixture())
 
     def test_string_type_utf16_length_and_output(self):
         self.check(string_type_fixture())
