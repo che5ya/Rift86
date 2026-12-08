@@ -118,7 +118,7 @@ Extract `build/Rift86-SurfaceRT-Notepad2.zip` on Surface RT and run `run-test.cm
 
 ## SumatraPDF 3.1.2 viewing trial
 
-Build the Surface RT ZIP with `make device-sumatra-test` using the ARM32 toolchain below. Extract `build/Rift86-SurfaceRT-SumatraPDF.zip` into a fresh directory and run `run-test.cmd` with a visible desktop. The script runs twelve controls before starting the original portable i386 SumatraPDF from the publisher. It downloads and verifies the pinned ZIP if `SumatraPDF-3.1.2.zip` is absent beside the script. Each run uses a fresh working directory and its own viewer settings.
+Build the Surface RT ZIP with `make device-sumatra-test` using the ARM32 toolchain below. Extract `build/Rift86-SurfaceRT-SumatraPDF.zip` into a fresh directory and run `run-test.cmd` with a visible desktop. The script runs fifteen controls before starting the original portable i386 SumatraPDF from the publisher. It downloads and verifies the pinned ZIP if `SumatraPDF-3.1.2.zip` is absent beside the script. Each run uses a fresh working directory and its own viewer settings.
 
 The trial opens a generated PDF, checks that the last page is the third by its rendered marker, navigates to pages 2 and 3, checks that 200% zoom increases the rendered area of a colored marker, closes the viewer, and verifies page 1 again in a fresh process. See `result.txt` for each stage, the captured Rift86 trace and any skipped checks. The last recorded device trial reached guest startup. [Test driver](tests/sumatra_driver.c) · [Windows reference workflow](.github/workflows/windows-sumatra-reference.yml)
 
@@ -150,7 +150,11 @@ At `d7964eb`, the Windows x64 Rift86 runner passed all ten controls. The heap an
 
 On the first-generation Surface RT with Windows RT 8.1 (ARM32, build 6.3.9600), all ten controls in the `e185e3d` kit passed. The publisher's ZIP and extracted SumatraPDF 3.1.2 i386 executable matched their pinned SHA-256 digests. The viewer bound 602 imports and ran through heap and command-line initialization. It passed `GetACP`, `GetCPInfo` and `MultiByteToWideChar` before stopping at the same `GetStringTypeW` call at `0x00667f3d`. The device recorded `[open] BLOCKED` and driver exit code 2.
 
-At `1fb93ae`, the Windows x64 Rift86 runner passed all twelve controls. Native x86 Windows also passed the character classification, locale mapping and extended locked-instruction controls, and the native viewer completed all seven viewing stages. Rift86 ran through `GetStringTypeW`, `LCMapStringW` and `LOCK XADD`. It stopped before the first page at x87 `FNCLEX` (`DB E2`) at `0x0064a073`. The updated ARM32 kit awaits its Surface RT trial. [Windows trial](https://github.com/che5ya/Rift86/actions/runs/47950328161/job/147086438850)
+At `1fb93ae`, the Windows x64 Rift86 runner passed all twelve controls. Native x86 Windows also passed the character classification, locale mapping and extended locked-instruction controls, and the native viewer completed all seven viewing stages. Rift86 ran through `GetStringTypeW`, `LCMapStringW` and `LOCK XADD`. It stopped before the first page at x87 `FNCLEX` (`DB E2`) at `0x0064a073`. [Windows trial](https://github.com/che5ya/Rift86/actions/runs/47950328161/job/147086438850)
+
+On the first-generation Surface RT with Windows RT 8.1 (ARM32, build 6.3.9600), the `1355a85` kit passed all twelve controls. The publisher ZIP and extracted i386 SumatraPDF 3.1.2 executable matched their pinned hashes. Rift86 bound all 602 imports and stopped at the same x87 `FNCLEX` at `0x0064a073`. The report recorded `[open] BLOCKED` and driver exit code 2.
+
+At `6037c40`, Windows x64 Rift86 passed all fifteen controls. The x87, ANSI module-path and SLIST controls also passed in native x86 Windows. Rift86 ran through `FNCLEX`, `GetModuleFileNameA` and `InitializeSListHead`. The viewer stopped before the first page at `KERNEL32!CreateEventW` at `0x0064a310`. The native viewer passed all seven viewing stages. The updated ARM32 kit awaits its Surface RT trial. [Windows trial](https://github.com/che5ya/Rift86/actions/runs/47953422309/job/147097153793)
 
 ## 7-Zip 25.01 startup test history
 
