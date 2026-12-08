@@ -183,6 +183,25 @@ static int dll_onexit(R86CrtCall *call)
     return 1;
 }
 
+int r86_crt_lock(R86CrtBridge *bridge, R86CrtLock *lock, int enter)
+{
+    R86PlatformBridge *platform = bridge->platform;
+    uint32_t self = platform ? platform->thread_id : 0;
+    if (!enter) {
+        if (!lock->depth || lock->owner != self) return 0;
+        if (!--lock->depth) lock->owner = 0;
+        return 1;
+    }
+    while (lock->depth && lock->owner != self) {
+        if (!platform || !platform->thread_pause) return 0;
+        if (!platform->thread_pause(platform->thread_context, 1)) return 1;
+    }
+    if (lock->depth == UINT32_MAX) return 0;
+    lock->owner = self;
+    ++lock->depth;
+    return 1;
+}
+
 static int startup(R86CrtCall *call)
 {
     R86CrtBridge *bridge = call->bridge;
@@ -206,15 +225,8 @@ static int startup(R86CrtCall *call)
     case CRT_DLLONEXIT: return dll_onexit(call);
     case CRT_LOCK: case CRT_UNLOCK: {
         uint32_t id = call->args[0];
-        if (id >= sizeof bridge->lock_depth / sizeof bridge->lock_depth[0]) return 0;
-        if (call->op == CRT_LOCK) {
-            if (bridge->lock_depth[id] == UINT32_MAX) return 0;
-            ++bridge->lock_depth[id];
-        } else {
-            if (!bridge->lock_depth[id]) return 0;
-            --bridge->lock_depth[id];
-        }
-        break;
+        if (id >= sizeof bridge->locks / sizeof bridge->locks[0]) return 0;
+        return r86_crt_lock(bridge, &bridge->locks[id], call->op == CRT_LOCK);
     }
     case CRT_MBBLEAD: *call->value = r86_process_ansi_lead_byte(call->args[0]); break;
     case CRT_CEXIT: case CRT_EXIT: case CRT_QUICK_EXIT: return end_process(call);

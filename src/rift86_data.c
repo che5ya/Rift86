@@ -91,8 +91,8 @@ bool r86_write(const Machine *m, R86Context *cpu, Operand op, uint32_t v, uint32
     return true;
 }
 
-/* Intel SDM Vol. 2, CMPXCHG. The runner executes each instruction on the
- * one guest thread that owns its RAM. No host callbacks occur in this step. */
+/* Intel SDM Vol. 2, CMPXCHG. This step completes while owning the guest
+ * execution gate. It performs no host callbacks. */
 static bool compare_exchange(const Machine *m, R86Context *cpu, const Instruction *ins,
                              uint32_t *fault)
 {

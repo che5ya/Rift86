@@ -202,6 +202,7 @@ static int run_entry(const R86PeImage *image, int argc, char **argv, int trace)
         goto done;
     }
     if (argc) {
+        imports.crt.platform = &imports.platform;
         imports.window.process = &imports.process;
         imports.window.icons = &imports.icons;
         if (!bind_initial_thread(&imports.process)) {

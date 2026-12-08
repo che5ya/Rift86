@@ -73,6 +73,30 @@ static void constructors_and_exit(const R86PeImage *image)
     r86_win86_unbind();
 }
 
+static int run_lock_owner(void *context, uint32_t milliseconds)
+{
+    R86PlatformBridge *platform = context;
+    assert(milliseconds == 1 && platform->thread_id == 102);
+    platform->thread_id = 101;
+    assert(call("_unlock", (uint32_t[]){8}, 1) == 1);
+    platform->thread_id = 102;
+    return 1;
+}
+
+static void lock_contention(void)
+{
+    uint32_t lock = 8;
+    R86PlatformBridge platform = {.thread_id = 101, .thread_pause = run_lock_owner};
+    platform.thread_context = &platform;
+    bridge.platform = &platform;
+    assert(call("_lock", &lock, 1) == 1);
+    platform.thread_id = 102;
+    assert(call("_unlock", &lock, 1) == 0 && bridge.locks[8].owner == 101);
+    assert(call("_lock", &lock, 1) == 1 && bridge.locks[8].owner == 102);
+    assert(call("_unlock", &lock, 1) == 1 && bridge.locks[8].depth == 0);
+    bridge.platform = NULL;
+}
+
 static void cpp_startup(const R86Process *process)
 {
     uint32_t crt = process->crt - BASE;
@@ -90,9 +114,10 @@ static void cpp_startup(const R86Process *process)
     assert(call("??3@YAXPAX@Z", &alloc, 1) == 1);
     uint32_t lock = 8;
     assert(call("_lock", &lock, 1) == 1 && call("_lock", &lock, 1) == 1);
-    assert(call("_unlock", &lock, 1) == 1 && bridge.lock_depth[8] == 1);
-    assert(call("_unlock", &lock, 1) == 1 && bridge.lock_depth[8] == 0);
+    assert(call("_unlock", &lock, 1) == 1 && bridge.locks[8].depth == 1);
+    assert(call("_unlock", &lock, 1) == 1 && bridge.locks[8].depth == 0);
     assert(call("_unlock", &lock, 1) == 0);
+    lock_contention();
     uint32_t args[] = {BASE + CODE, BASE + OUT + 48, BASE + OUT + 52};
     assert(call("__dllonexit", args, 3) == 1 && value == args[0]);
     args[0] += 8;
