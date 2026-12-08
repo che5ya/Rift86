@@ -118,7 +118,7 @@ Surface RT에서 `build/Rift86-SurfaceRT-Notepad2.zip`을 풀고 그 폴더의 `
 
 ## SumatraPDF 3.1.2 열람 시험
 
-아래 ARM32 도구 체인으로 `make device-sumatra-test`를 실행해 Surface RT용 ZIP을 빌드합니다. `build/Rift86-SurfaceRT-SumatraPDF.zip`을 새 폴더에 풀고 데스크톱이 표시된 상태에서 `run-test.cmd`를 실행합니다. 대조 시험 10건을 수행한 뒤 공식 i386 포터블 배포본으로 SumatraPDF를 실행합니다. 스크립트 옆에 `SumatraPDF-3.1.2.zip`이 없으면 자동으로 내려받고 고정된 해시와 대조합니다. 매번 새 작업 폴더와 별도 뷰어 설정을 사용합니다.
+아래 ARM32 도구 체인으로 `make device-sumatra-test`를 실행해 Surface RT용 ZIP을 빌드합니다. `build/Rift86-SurfaceRT-SumatraPDF.zip`을 새 폴더에 풀고 데스크톱이 표시된 상태에서 `run-test.cmd`를 실행합니다. 대조 시험 12건을 수행한 뒤 공식 i386 포터블 배포본으로 SumatraPDF를 실행합니다. 스크립트 옆에 `SumatraPDF-3.1.2.zip`이 없으면 자동으로 내려받고 고정된 해시와 대조합니다. 매번 새 작업 폴더와 별도 뷰어 설정을 사용합니다.
 
 자동 시험은 생성한 PDF를 열고 마지막 쪽으로 이동해 3쪽의 표식이 표시되는지 확인합니다. 2쪽과 3쪽으로 이동하고 200% 확대에서 색 표식이 화면에 차지하는 면적이 커지는지 확인합니다. 종료 후 새 프로세스에서 1쪽을 다시 엽니다. `result.txt`에 단계별 결과, 생략한 시험과 Rift86 진단 로그가 기록됩니다. 마지막 실기 시험에서는 게스트 시작 코드까지 실행했습니다. [시험 프로그램](tests/sumatra_driver.c) · [Windows 기준 시험](.github/workflows/windows-sumatra-reference.yml)
 
@@ -149,6 +149,8 @@ Windows RT 8.1(ARM32, 빌드 6.3.9600)을 실행하는 Surface RT에서는 `c8e3
 `d7964eb`에서 Windows x64용 Rift86은 대조 시험 10건을 모두 통과했습니다. 힙과 파일 유형 대조 시험은 네이티브 x86 Windows에서도 통과했습니다. Rift86은 `GetProcessHeap`, `LOCK INC`, `GetFileType`, `GetCommandLineA`를 처리했고, PDF를 표시하기 전에 `0x00667f3d`의 `KERNEL32!GetStringTypeW`에서 멈췄습니다. 네이티브 뷰어는 열람 시험 7단계를 모두 통과했습니다. [Windows 시험 결과](https://github.com/che5ya/Rift86/actions/runs/47865792604/job/146791633365)
 
 1세대 Surface RT의 Windows RT 8.1(ARM32, 빌드 6.3.9600)에서 `e185e3d`의 대조 시험 10건을 모두 통과했습니다. 공식 ZIP과 압축을 푼 SumatraPDF 3.1.2 i386 실행 파일의 SHA-256이 기준과 일치했습니다. 뷰어는 가져오기 602개를 연결한 뒤 힙과 명령줄 초기화를 진행했습니다. `GetACP`, `GetCPInfo`, `MultiByteToWideChar`를 처리한 후 Windows 시험과 같은 `0x00667f3d`의 `GetStringTypeW`에서 멈췄습니다. 실기 보고서에는 `[open] BLOCKED`와 시험 프로그램 종료 코드 2가 기록됐습니다.
+
+`1fb93ae`에서 Windows x64용 Rift86은 대조 시험 12건을 모두 통과했습니다. 문자 분류, 로캘 변환과 추가된 잠금 명령 대조 시험은 네이티브 x86 Windows에서도 통과했고, 네이티브 뷰어는 열람 시험 7단계를 모두 완료했습니다. Rift86은 `GetStringTypeW`, `LCMapStringW`, `LOCK XADD`를 지난 뒤 첫 페이지를 표시하기 전 `0x0064a073`의 x87 `FNCLEX`(`DB E2`)에서 멈췄습니다. 새 ARM32 패키지의 Surface RT 실기 시험은 남아 있습니다. [Windows 시험 결과](https://github.com/che5ya/Rift86/actions/runs/47950328161/job/147086438850)
 
 ## 7-Zip 25.01 기동 시험 이력
 
