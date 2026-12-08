@@ -16,14 +16,14 @@
 #endif
 
 typedef enum { CP_INFO, CP_VALID, LEAD_BYTE, INFO_A, INFO_W, KEYBOARD, CHARSET,
-               STRING_TYPE, MAP_STRING, COMPARE_STRING, USER_LCID, USER_UI, VALID_LOCALE } LocaleOp;
+               STRING_TYPE, MAP_STRING, COMPARE_WIDE, USER_LCID, USER_UI, VALID_LOCALE } LocaleOp;
 static const struct { const char *dll, *name; LocaleOp op; unsigned n; } exports[] = {
     {"KERNEL32.dll", "GetCPInfo", CP_INFO, 2}, {"KERNEL32.dll", "IsValidCodePage", CP_VALID, 1},
     {"KERNEL32.dll", "IsDBCSLeadByteEx", LEAD_BYTE, 2},
     {"KERNEL32.dll", "GetLocaleInfoA", INFO_A, 4}, {"KERNEL32.dll", "GetLocaleInfoW", INFO_W, 4},
     {"KERNEL32.dll", "GetStringTypeW", STRING_TYPE, 4},
     {"KERNEL32.dll", "LCMapStringW", MAP_STRING, 6},
-    {"KERNEL32.dll", "CompareStringW", COMPARE_STRING, 6},
+    {"KERNEL32.dll", "CompareStringW", COMPARE_WIDE, 6},
     {"KERNEL32.dll", "GetUserDefaultLCID", USER_LCID, 0},
     {"KERNEL32.dll", "GetUserDefaultUILanguage", USER_UI, 0},
     {"KERNEL32.dll", "IsValidLocale", VALID_LOCALE, 2},
@@ -228,7 +228,7 @@ int r86_locale_dispatch(R86PlatformBridge *b, const R86ProcessImport *symbol,
     if (op == CP_INFO) return cp_info(&c);
     if (op == STRING_TYPE) return r86_nls_type(&c);
     if (op == MAP_STRING) return r86_nls_map(&c);
-    if (op == COMPARE_STRING) return r86_nls_compare(&c);
+    if (op == COMPARE_WIDE) return r86_nls_compare(&c);
     if (op >= USER_LCID) { *value = user_locale(op, c.a); return 1; }
     if (op == CHARSET) return charset_info(&c);
     if (op == INFO_A || op == INFO_W) return locale_info(&c, op == INFO_W);
