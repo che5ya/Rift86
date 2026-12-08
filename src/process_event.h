@@ -7,6 +7,7 @@
 typedef struct R86EventHandle R86EventHandle;
 typedef struct {
     R86PlatformBridge *platform;
+    struct R86ThreadBridge *threads;
     R86EventHost host;
     R86EventHandle *handles;
     uint32_t serial;

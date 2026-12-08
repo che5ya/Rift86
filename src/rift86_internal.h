@@ -58,6 +58,7 @@ typedef struct {
     R86ImportHandler handler;
     uint32_t guard_slot;
     int (*guard_import)(void *context, uint32_t target);
+    void (*checkpoint)(void *context);
     void *context;
     bool protect_code;
     bool callee_cleanup;

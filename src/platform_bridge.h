@@ -15,7 +15,12 @@ typedef struct {
     uint32_t disk_access[R86_FILE_HANDLES];
     unsigned closed_streams;
     struct R86LoadedResource *resources; /* Numeric resources issued by this guest module. */
-    uint32_t last_error; /* One bridge per executing guest thread. */
+    uint32_t last_error; /* Saved and restored when a guest thread yields. */
+    uint32_t *thread_tls;
+    uint32_t thread_id;
+    void *thread_context;
+    int (*thread_pause)(void *context, uint32_t milliseconds);
+    void (*thread_clear_tls)(void *context, uint32_t slot);
     uint64_t created_time, start_kernel_time, start_user_time;
 } R86PlatformBridge;
 

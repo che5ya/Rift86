@@ -152,6 +152,7 @@ static const R86ProcessImport symbols[] = {
 #include "notepad2_imports.inc"
 #include "sumatra_imports.inc"
     {"kernel32.dll", "OpenEventA"},
+    {"kernel32.dll", "GetExitCodeThread"},
 };
 _Static_assert(sizeof symbols / sizeof symbols[0] <= R86_PROCESS_IMPORT_SLOTS,
                "process import trace capacity");

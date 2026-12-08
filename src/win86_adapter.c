@@ -79,11 +79,22 @@ static int dispatch(void *context, uint32_t target, uint32_t args_va, uint32_t *
 static int thread_data_range(uint32_t guest_va, uint32_t size)
 {
     if (thread.running || !thread.ram.bytes || !guest_va || (guest_va & 3) ||
-        guest_va < thread.ram.base || guest_va > thread.binding.stack_min ||
-        size > thread.binding.stack_min - guest_va)
+        !contains((GuestMemory){thread.ram.bytes, thread.ram.size, thread.ram.base}, guest_va, size) ||
+        (guest_va < thread.stack_top && guest_va + size > thread.binding.stack_min))
         return 0;
     uint32_t rva = guest_va - thread.ram.base;
     return rva >= thread.ram.code_size || rva + size <= thread.binding.code_rva;
+}
+
+int r86_win86_set_stack(uint32_t low, uint32_t high)
+{
+    if (thread.running || !thread.ram.bytes || ((low | high) & 3) || low > high ||
+        high - low < (1 + R86_MAX_ARGS) * sizeof(DWORD) ||
+        high > thread.ram.base + thread.ram.size || low < thread.ram.base + thread.ram.code_size)
+        return 0;
+    thread.binding.stack_min = low;
+    thread.stack_top = high;
+    return 1;
 }
 
 static int set_thread_block(uint32_t guest_va, uint32_t size, uint32_t tls_vector)
@@ -127,6 +138,11 @@ void r86_win86_set_imports(R86ImportHandler handler, void *context)
     thread.imports = handler;
     thread.binding.context = context;
     thread.binding.handler = handler ? dispatch : NULL;
+}
+
+void r86_win86_set_checkpoint(void (*checkpoint)(void *))
+{
+    if (!thread.running) thread.binding.checkpoint = checkpoint;
 }
 
 int r86_win86_set_guard(uint32_t slot, int (*allows_import)(void *, uint32_t))
@@ -256,8 +272,18 @@ static R86Win86Outcome execute(uint32_t proc, const uint32_t *args, size_t count
 
 R86Win86Outcome r86_win86_tls_attach(uint32_t proc, uint32_t module)
 {
-    const uint32_t args[] = {module, 1 /* DLL_PROCESS_ATTACH */, 0};
+    return r86_win86_tls_notify(proc, module, 1);
+}
+
+R86Win86Outcome r86_win86_tls_notify(uint32_t proc, uint32_t module, uint32_t reason)
+{
+    const uint32_t args[] = {module, reason, 0};
     return execute(proc, args, sizeof args / sizeof args[0], true);
+}
+
+R86Win86Outcome r86_win86_thread_start(uint32_t proc, uint32_t arg)
+{
+    return execute(proc, &arg, 1, true);
 }
 
 DWORD R86_CDECL EmuExecute(DWORD Addr, int NParams, ...)

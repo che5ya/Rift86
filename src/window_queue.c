@@ -97,6 +97,15 @@ static uint32_t guest_window(R86WindowBridge *b, HWND native)
     }
     return 0;
 }
+
+static int next_message(R86WindowBridge *b, MSG *msg, HWND hwnd, const uint32_t *args)
+{
+    while (b->active_workers && *b->active_workers) {
+        if (PeekMessageW(msg, hwnd, args[2], args[3], PM_REMOVE)) return msg->message != WM_QUIT;
+        if (b->callback_error.status != R86_RETURNED || !b->idle(b->idle_context, 2)) return -1;
+    }
+    return GetMessageW(msg, hwnd, args[2], args[3]);
+}
 #endif
 
 static int get_message(R86WindowBridge *b, const uint32_t *a, uint32_t *value)
@@ -111,7 +120,7 @@ static int get_message(R86WindowBridge *b, const uint32_t *a, uint32_t *value)
     *value = UINT32_MAX;
     if (a[1] && !filter) return 1;
     HWND hwnd = filter ? filter->host.window : NULL;
-    int result = GetMessageW(&queue->msg, hwnd, a[2], a[3]);
+    int result = next_message(b, &queue->msg, hwnd, a);
     if (b->callback_error.status != R86_RETURNED) return -1;
     *value = (uint32_t)result;
     if (result < 0) return 1;

@@ -20,13 +20,15 @@ process_sources := src/process.c src/process_args.c src/process_user.c src/crt_b
                    src/process_find.c src/process_find_host.c src/process_token.c src/process_event.c src/event_host.c src/process_gui.c src/process_resource.c src/process_startup.c \
                    src/process_shell.c src/process_shell_string.c src/process_shell_disk.c src/process_local.c \
                    src/process_format.c src/process_lstring.c src/process_locale.c src/process_nls.c src/process_ini.c src/process_ini_file.c \
-                   src/process_monitor.c src/process_icons.c src/process_folder.c src/process_text_unicode.c
+                   src/process_monitor.c src/process_icons.c src/process_folder.c src/process_text_unicode.c \
+                   src/process_thread.c src/process_thread_api.c src/thread_host.c src/thread_memory.c
 runner_sources := src/runner_cli.c src/run_pe.c src/runner_imports.c $(process_sources) $(pe_sources) src/file_bridge.c src/file_host.c \
                   src/window_bridge.c src/window_host.c src/window_instance.c src/window_controls.c src/window_toolbar.c src/window_dialog_item.c src/window_geometry.c src/window_queue.c src/window_gdi.c src/window_gdi_font.c src/window_font_enum.c src/window_gdi_images.c src/variant_bridge.c src/bstr_bridge.c
 process_headers := src/process.h src/process_user.h src/crt_bridge.h src/crt_internal.h src/msvcp60_string.h src/platform_bridge.h \
                    src/platform_internal.h src/platform_disk_internal.h src/process_system.h src/process_token.h src/process_kernel.h src/process_console.h src/process_gui.h src/process_resource.h src/process_startup.h src/process_shell.h src/process_shell_string.h src/process_shell_disk.h src/process_local.h src/process_format.h src/process_lstring.h src/process_locale.h src/process_ini.h src/process_ini_file.h src/process_icons.h src/process_monitor.h src/process_folder.h src/process_text_unicode.h src/process_find.h src/process_find_host.h \
                    src/platform_handles.h src/platform_host.h src/platform_path.h src/process_lookup.h src/process_event.h src/event_host.h src/platform_apis.inc src/runner_cli.h src/runner_imports.h
 runner_headers := $(process_headers) $(pe_headers) src/process_nls.h src/file_bridge.h src/file_host.h src/window_bridge.h \
+                  src/process_thread.h src/process_thread_internal.h src/thread_host.h src/thread_memory.h \
                   src/window_internal.h src/window_gdi.h src/window_gdi_internal.h src/window_host.h src/window_input_policy.h src/variant_bridge.h src/bstr_bridge.h $(adapter_headers)
 
 .PHONY: test test-native adapter adapter-arm runner runner-arm device-file-test windows-file-reference
@@ -71,6 +73,7 @@ test: build/test_engine build/test_win86_adapter build/test_callbacks build/rift
 	$(PYTHON) -B tests/test_pe_cmpxchg.py build/rift86-run
 	$(PYTHON) -B tests/test_pe_heap.py build/rift86-run
 	$(PYTHON) -B tests/test_pe_events.py build/rift86-run
+	$(PYTHON) -B tests/test_pe_threads.py build/rift86-run
 	$(PYTHON) -B tests/test_pe_x87.py build/rift86-run
 	$(PYTHON) -B tests/test_pe_resources.py build/rift86-run
 	$(PYTHON) -B tests/test_file_cli.py build/rift86-run
@@ -87,7 +90,7 @@ runner: build/rift86-run
 
 build/rift86-run: $(runner_sources) $(runner_headers) $(adapter_library) | build
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -Isrc $(runner_sources) \
-	  -Lbuild -lx86_emu -Wl,-rpath,'$$ORIGIN' $(LDFLAGS) -o $@
+	  -Lbuild -lx86_emu -pthread -Wl,-rpath,'$$ORIGIN' $(LDFLAGS) -o $@
 
 build/test_pe_mapping: tests/test_pe_mapping.c $(pe_sources) $(pe_headers) | build
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -Isrc tests/test_pe_mapping.c \
@@ -180,7 +183,7 @@ device-sevenzip-test: runner-arm
 	  --source "$(SEVENZIP_SOURCE)" --device $(ARM_CC)
 
 build/rift86-run.exe: $(runner_sources) $(runner_headers) build/libx86_emu.dll.a | build
-	$(ARM_CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -Isrc $(runner_sources) \
+	$(ARM_CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra $(runner_sources) \
 	  -Lbuild -lx86_emu -luser32 -lole32 -lcomctl32 -lgdi32 -lshlwapi -lbcrypt -ladvapi32 -municode -Wl,--subsystem,console:6.03 -o $@
 
 build/x86_emu.dll build/libx86_emu.dll.a &: src/win86_adapter.c $(engine) $(adapter_headers) | build

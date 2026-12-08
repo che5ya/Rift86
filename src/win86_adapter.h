@@ -32,6 +32,8 @@ typedef struct {
  */
 EMU_EXPORT int r86_win86_bind_section(uint32_t base, uint8_t *bytes, size_t size,
                                       size_t stack_rva, R86CodeRange code);
+/* Select a separate stack already reserved in the bound guest map. */
+EMU_EXPORT int r86_win86_set_stack(uint32_t low, uint32_t high);
 /* Bind a caller-reserved, DWORD-aligned NT_TIB (R86_NT_TIB_SIZE bytes) in
  * non-code, non-stack guest RAM. Sets ExceptionList, stack bounds and Self.
  * A successful rebind of the guest image clears the FS segment binding. */
@@ -41,12 +43,16 @@ enum { R86_TEB_TLS_OFFSET = 0x2c, R86_TEB_TLS_SIZE = R86_TEB_TLS_OFFSET + 4 };
 EMU_EXPORT int r86_win86_set_teb_tls(uint32_t guest_va, uint32_t tls_vector);
 /* Run a top-level stdcall TLS initializer (module, DLL_PROCESS_ATTACH, NULL). */
 EMU_EXPORT R86Win86Outcome r86_win86_tls_attach(uint32_t proc, uint32_t module);
+EMU_EXPORT R86Win86Outcome r86_win86_tls_notify(uint32_t proc, uint32_t module, uint32_t reason);
+EMU_EXPORT R86Win86Outcome r86_win86_thread_start(uint32_t proc, uint32_t arg);
 
 /* The entry and nested callbacks share this instruction budget (default 65536). */
 EMU_EXPORT void r86_win86_set_step_limit(uint32_t limit);
 /* Install the import dispatcher on this thread after binding. A successful
  * rebind or an unbind clears it. A NULL handler disables imports. */
 EMU_EXPORT void r86_win86_set_imports(R86ImportHandler handler, void *context);
+/* Called between instructions with no native bridge frame active. */
+EMU_EXPORT void r86_win86_set_checkpoint(void (*checkpoint)(void *));
 /* Install the x86 check hook at a validated guest pointer slot. The target
  * predicate admits only issued import tokens and uses the import context. */
 EMU_EXPORT int r86_win86_set_guard(uint32_t slot, int (*allows_import)(void *, uint32_t));

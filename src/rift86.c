@@ -118,6 +118,13 @@ static R86Result execute(R86Context *cpu, const Machine *m, uint32_t sentinel, u
     while (limit-- && (!m->binding.remaining_steps || *m->binding.remaining_steps != 0)) {
         if (m->binding.remaining_steps) --*m->binding.remaining_steps;
         Instruction ins = {.address = cpu->eip, .status = R86_TRUNCATED};
+        if (m->binding.checkpoint && (limit & 4095) == 0) {
+            m->binding.checkpoint(m->binding.context);
+            if (*m->binding.exiting) {
+                cpu->reg[R86_EAX] = *m->binding.exit_code;
+                return report(&ins, R86_PROCESS_EXIT, 0);
+            }
+        }
         Operation op = r86_decode(m->code, &ins);
         uint32_t fault = 0;
         if (op == INVALID) return report(&ins, ins.status, 0);

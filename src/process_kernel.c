@@ -66,10 +66,9 @@ static void virtual_memory(R86PlatformBridge *b, unsigned op, const uint8_t *arg
     }
 }
 
-/* The guest executes on one thread. No other guest can contend on its section.
- * RTL_CRITICAL_SECTION on i386 has six DWORDs; the publicly visible ownership
+/* RTL_CRITICAL_SECTION on i386 has six DWORDs; the publicly visible ownership
  * and recursion fields track nested entry on the executing guest thread. */
-static int critical_section(unsigned op, uint8_t *section)
+static int critical_section(R86PlatformBridge *bridge, unsigned op, uint8_t *section)
 {
     bool init = op == INITIALIZE || op == INITIALIZE_SPIN;
     uint32_t depth = pe_u32(section + 8);
@@ -83,9 +82,15 @@ static int critical_section(unsigned op, uint8_t *section)
         return 1;
     }
     uint32_t owner = pe_u32(section + 12);
-    uint32_t current = r86_platform_current_id(true);
+    uint32_t current = bridge->thread_id ? bridge->thread_id : r86_platform_current_id(true);
     if (op == ENTER || op == TRY_ENTER) {
-        if (depth && owner != current) return op == TRY_ENTER ? 0 : -1;
+        while (depth && owner != current) {
+            if (op == TRY_ENTER) return 0;
+            if (!bridge->thread_pause) return -1;
+            if (!bridge->thread_pause(bridge->thread_context, 1)) return 0;
+            depth = pe_u32(section + 8);
+            owner = pe_u32(section + 12);
+        }
         if (depth == UINT32_MAX) return -1;
         ++depth;
     } else {
@@ -127,6 +132,7 @@ static uint32_t tls_slot(R86PlatformBridge *bridge, unsigned op, const uint8_t *
 {
     if (op == TLS_ALLOC) return allocate_tls_slot(bridge);
     R86Process *process = bridge->process;
+    uint32_t *values = bridge->thread_tls ? bridge->thread_tls : process->tls_values;
     uint32_t slot = pe_u32(args);
     if (slot >= R86_TLS_SLOTS || !process->tls_allocated[slot]) {
         bridge->last_error = 87; /* ERROR_INVALID_PARAMETER */
@@ -134,11 +140,12 @@ static uint32_t tls_slot(R86PlatformBridge *bridge, unsigned op, const uint8_t *
     }
     if (op == TLS_GET) {
         bridge->last_error = 0; /* A zero value can also mean failure. */
-        return process->tls_values[slot];
+        return values[slot];
     }
-    if (op == TLS_SET) process->tls_values[slot] = pe_u32(args + 4);
+    if (op == TLS_SET) values[slot] = pe_u32(args + 4);
     else {
         process->tls_values[slot] = 0;
+        if (bridge->thread_clear_tls) bridge->thread_clear_tls(bridge->thread_context, slot);
         process->tls_allocated[slot] = 0;
     }
     return 1;
@@ -166,7 +173,7 @@ static uint32_t heap_operation(R86PlatformBridge *b, unsigned op, const uint8_t 
     if (op == HEAP_PROCESS) return R86_DEFAULT_HEAP;
     uint32_t first = pe_u32(args);
     if (op == HEAP_CREATE) {
-        /* The runner has one guest thread and nonexecutable heap storage. */
+        /* Guest execution holds the process gate and heap storage is nonexecutable. */
         if (first & ~UINT32_C(1)) { b->last_error = 87; return 0; }
         uint32_t handle = r86_heap_create(b->process, pe_u32(args + 4), pe_u32(args + 8));
         if (!handle) b->last_error = 8;
@@ -227,7 +234,7 @@ int r86_kernel_dispatch(R86PlatformBridge *bridge, const char *name, uint32_t ar
         r86_put_u32(data, *value);
         return 1;
     }
-    int result = critical_section(op, data);
+    int result = critical_section(bridge, op, data);
     if (result < 0) return fault(value, address);
     if (op == INITIALIZE_SPIN || op == TRY_ENTER) *value = (uint32_t)result;
     return 1;

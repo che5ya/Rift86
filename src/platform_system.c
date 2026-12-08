@@ -204,7 +204,7 @@ uint32_t r86_platform_system(R86PlatformCall *c)
         return r86_process_system(c);
     case R86P_GetCurrentProcess: return UINT32_MAX;
     case R86P_GetCurrentProcessId: return r86_platform_current_id(false);
-    case R86P_GetCurrentThreadId: return r86_platform_current_id(true);
+    case R86P_GetCurrentThreadId: return c->bridge->thread_id ? c->bridge->thread_id : r86_platform_current_id(true);
     case R86P_GetLastError: return c->bridge->last_error;
     case R86P_SetLastError: c->bridge->last_error = c->a[0]; return 0;
     case R86P_GetTickCount: return tick_count();

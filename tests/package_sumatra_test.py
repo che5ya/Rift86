@@ -11,6 +11,7 @@ from test_pe_cmpxchg import cmpxchg_fixture
 from test_pe_events import named_event_fixture, wait_event_fixture
 from test_pe_heap import heap_fixture
 from test_pe_tls import tls_fixture
+from test_pe_threads import thread_fixture, thread_static_tls_fixture
 from test_pe_x87 import stack_fixture, x87_fixture
 from test_process_lookup_cli import (
     dynamic_tls_fixture, file_type_fixture, library_search_fixture, locale_map_fixture, module_name_fixture,
@@ -94,6 +95,8 @@ def main():
     files["named-event-control.exe"] = named_event_fixture()
     files["event-wait-control.exe"] = wait_event_fixture()
     files["x87-stack-control.exe"] = stack_fixture()
+    files["thread-control.exe"] = thread_fixture()
+    files["thread-static-tls-control.exe"] = thread_static_tls_fixture()
     for source, name in (("sumatra_test.cmd", "run-test.cmd"), ("sumatra_release.ps1", "get-guest.ps1")):
         files[name] = (TESTS / source).read_text(encoding="ascii").replace("\n", "\r\n").encode("ascii")
     files["SHA256.txt"] = "".join(

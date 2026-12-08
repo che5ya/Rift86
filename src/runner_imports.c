@@ -64,7 +64,9 @@ static int process_import(RunnerImports *imports, const R86ProcessImport *symbol
         return r86_token_dispatch(&imports->tokens, symbol->name, args_va, argc, value);
     }
     if (!r86_same_dll(symbol->dll, "KERNEL32.dll")) return 0;
-    int handled = r86_event_dispatch(&imports->events, symbol->name, args_va, argc, value);
+    int handled = r86_thread_dispatch(&imports->threads, symbol->name, args_va, argc, value);
+    if (handled) return handled;
+    handled = r86_event_dispatch(&imports->events, symbol->name, args_va, argc, value);
     if (handled) return handled;
     if (!strcmp(symbol->name, "CloseHandle")) {
         int token = r86_token_dispatch(&imports->tokens, symbol->name, args_va, argc, value);
@@ -93,7 +95,8 @@ int r86_runner_dispatch(void *context, uint32_t target, uint32_t args_va,
                     uint32_t *argc, uint32_t *value)
 {
     RunnerImports *imports = context;
-    if (!r86_console_poll(&imports->console)) return -1;
+    if (!r86_threads_continue(&imports->threads)) return 1;
+    if (imports->threads.current == &imports->threads.initial && !r86_console_poll(&imports->console)) return -1;
     const R86ProcessImport *symbol = r86_process_symbol(target);
     if (symbol && imports->process.image) {
         unsigned index = target - R86_PROCESS_IMPORT_BASE;
@@ -120,4 +123,11 @@ int r86_runner_dispatch(void *context, uint32_t target, uint32_t args_va,
     if (handled)
         return handled;
     return r86_window_dispatch(&imports->window, target, args_va, argc, value);
+}
+
+void r86_runner_checkpoint(void *context)
+{
+    RunnerImports *imports = context;
+    if (imports->threads.running && r86_threads_continue(&imports->threads))
+        r86_threads_pause(&imports->threads, 0);
 }

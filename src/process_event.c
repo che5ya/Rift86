@@ -1,6 +1,7 @@
 /* Translate i386 handles, arguments and string pointers at the Windows boundary. */
 #include "process_event.h"
 #include "pe_bytes.h"
+#include "process_thread.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -113,6 +114,37 @@ static int event_open(EventCall *call, EventOp op)
     return finish(call, entry->id, 0);
 }
 
+static uint32_t wait_once(R86EventBridge *bridge, R86EventWait *wait, const uint32_t *ids, uint32_t *error)
+{
+    for (unsigned i = 0; i < wait->count; ++i) {
+        R86EventHandle *entry = *lookup_event(bridge, ids[i]);
+        uintptr_t handle = entry ? entry->host : r86_threads_wait_handle(bridge->threads, ids[i]);
+        if (!handle) { *error = 6; return R86_WAIT_FAILED; }
+        for (unsigned j = 0; j < i; ++j)
+            if (wait->handles[j] == handle) { *error = 87; return R86_WAIT_FAILED; }
+        wait->handles[i] = handle;
+    }
+    return r86_event_host_wait(wait, error);
+}
+
+static int wait_guest(EventCall *call, R86EventWait *wait, const uint32_t *ids)
+{
+    const uint32_t timeout = wait->timeout;
+    R86ThreadBridge *threads = call->bridge->threads;
+    const bool cooperative = timeout && threads && threads->running;
+    const uint64_t end = cooperative ? r86_thread_host_now() + timeout : 0;
+    if (cooperative) wait->timeout = 0;
+    for (;;) {
+        uint32_t error = 0;
+        uint32_t result = wait_once(call->bridge, wait, ids, &error);
+        if (!cooperative || result != 258) return finish(call, result, error);
+        uint64_t now = r86_thread_host_now();
+        if (timeout != UINT32_MAX && now >= end) return finish(call, 258, 0);
+        uint32_t pause = timeout == UINT32_MAX || end - now > 2 ? 2 : (uint32_t)(end - now);
+        if (!r86_threads_pause(threads, pause)) return finish(call, R86_WAIT_FAILED, 0);
+    }
+}
+
 static int event_wait(EventCall *call, EventOp op)
 {
     bool many = op == WAIT_MANY || op == WAIT_MANY_EX;
@@ -122,17 +154,9 @@ static int event_wait(EventCall *call, EventOp op)
     if (!wait.count || wait.count > R86_WAIT_MAX_HANDLES) return finish(call, R86_WAIT_FAILED, 87);
     const uint8_t *ids = many ? event_input(call, call->a[1], 4 * wait.count) : NULL;
     if (many && !ids) return -1;
-    for (unsigned i = 0; i < wait.count; ++i) {
-        uint32_t id = many ? pe_u32(ids + 4 * i) : call->a[0];
-        R86EventHandle *entry = *lookup_event(call->bridge, id);
-        if (!entry) return finish(call, R86_WAIT_FAILED, 6);
-        for (unsigned j = 0; j < i; ++j)
-            if (wait.handles[j] == entry->host) return finish(call, R86_WAIT_FAILED, 87);
-        wait.handles[i] = entry->host;
-    }
-    uint32_t error = 0;
-    uint32_t result = r86_event_host_wait(&wait, &error);
-    return finish(call, result, error);
+    uint32_t captured[R86_WAIT_MAX_HANDLES];
+    for (unsigned i = 0; i < wait.count; ++i) captured[i] = many ? pe_u32(ids + 4 * i) : call->a[0];
+    return wait_guest(call, &wait, captured);
 }
 
 static int event_handle(EventCall *call, EventOp op)

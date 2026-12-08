@@ -12,6 +12,7 @@
 #include "process_icons.h"
 #include "process_local.h"
 #include "process_monitor.h"
+#include "process_thread.h"
 #include "process_token.h"
 #include "variant_bridge.h"
 #include "window_gdi.h"
@@ -27,6 +28,7 @@ typedef struct {
     R86PlatformBridge platform;
     R86TokenBridge tokens;
     R86EventBridge events;
+    R86ThreadBridge threads;
     R86GuiBridge gui;
     R86MonitorBridge monitor;
     R86IconBridge icons;
@@ -39,4 +41,5 @@ typedef struct {
 
 int r86_runner_dispatch(void *context, uint32_t target, uint32_t args_va,
                         uint32_t *argc, uint32_t *value);
+void r86_runner_checkpoint(void *context);
 #endif

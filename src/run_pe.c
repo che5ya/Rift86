@@ -108,28 +108,15 @@ static void report_failure(R86Result result, const RunnerImports *imports)
 static int bind_initial_thread(R86Process *process)
 {
     const R86PeImage *image = process->image;
-    const R86PeTls *tls = &image->tls;
-    if (!tls->index_rva) {
-        uint32_t tib = r86_process_alloc(process, R86_NT_TIB_SIZE);
-        return tib && r86_win86_set_tib(tib);
-    }
-    uint32_t teb = r86_process_alloc(process, R86_TEB_TLS_SIZE);
-    uint32_t vector = r86_process_alloc(process, 4);
-    uint32_t size = tls->template_size + tls->zero_fill;
-    uint32_t mask = tls->alignment - 1;
-    uint32_t storage = r86_process_alloc(process, (size ? size : 1) + mask);
-    if (!teb || !vector || !storage || !r86_win86_set_teb_tls(teb, vector)) return 0;
-    uint32_t aligned = (storage + mask) & ~mask;
-    uint8_t *block = image->bytes + (aligned - image->base);
-    memcpy(block, image->bytes + tls->template_rva, tls->template_size);
-    memset(block + tls->template_size, 0, tls->zero_fill);
-    r86_put_u32(image->bytes + (vector - image->base), aligned);
-    r86_put_u32(image->bytes + tls->index_rva, 0); /* One PE image in the static vector. */
+    R86ThreadMemory memory = {0};
+    if (!r86_thread_memory_prepare(process, &memory, 0) || !r86_thread_memory_bind(&memory)) return 0;
+    if (image->tls.index_rva) r86_put_u32(image->bytes + image->tls.index_rva, 0);
     return 1;
 }
 
 static R86Result callback_status(const RunnerImports *imports, R86Result result)
 {
+    if (imports->threads.failure.status != R86_RETURNED) return imports->threads.failure;
     if (imports->console.callback_error.status != R86_RETURNED) return imports->console.callback_error;
     if (imports->crt.callback_error.status != R86_RETURNED) return imports->crt.callback_error;
     if (imports->window.callback_error.status != R86_RETURNED) return imports->window.callback_error;
@@ -199,6 +186,9 @@ static int run_entry(const R86PeImage *image, int argc, char **argv, int trace)
     imports.gui.platform = &imports.platform;
     imports.tokens.platform = &imports.platform;
     imports.events.platform = &imports.platform;
+    imports.events.threads = &imports.threads;
+    imports.threads = (R86ThreadBridge){.platform=&imports.platform, .dispatch=r86_runner_dispatch,
+        .guard=guard_import, .checkpoint=r86_runner_checkpoint, .context=&imports, .trace=trace};
     r86_file_bridge_init(&imports.files, image->bytes, image->size, image->base);
     imports.files.code_rva = image->code_rva;
     imports.files.code_size = image->code_size;
@@ -218,8 +208,16 @@ static int run_entry(const R86PeImage *image, int argc, char **argv, int trace)
             fputs("Cannot initialize guest thread information block\n", stderr);
             goto done;
         }
+        if (!r86_threads_init(&imports.threads)) {
+            fputs("Cannot initialize the guest thread gate\n", stderr);
+            goto done;
+        }
+        imports.window.active_workers = &imports.threads.running;
+        imports.window.idle = r86_threads_pause;
+        imports.window.idle_context = &imports.threads;
         r86_process_system_start(&imports.platform);
         r86_win86_set_step_limit(20000000);
+        r86_win86_set_checkpoint(r86_runner_checkpoint);
     }
     r86_win86_set_imports(r86_runner_dispatch, &imports);
     if (image->cfg_slot && !r86_win86_set_guard(image->cfg_slot, guard_import)) {
@@ -230,6 +228,7 @@ static int run_entry(const R86PeImage *image, int argc, char **argv, int trace)
         fprintf(stderr, "stage=cfg status=ready slot=0x%08" PRIx32 "\n", image->cfg_slot);
     rc = execute_image(image, &imports, argc != 0);
 done:
+    r86_threads_close(&imports.threads);
     r86_local_close(&imports.local);
     r86_resource_close(&imports.platform);
     r86_gui_close(&imports.gui);
