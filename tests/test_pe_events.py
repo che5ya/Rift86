@@ -12,7 +12,7 @@ from test_window_cli import guard
 
 PASS = 52
 LOOKUP, IAT, DLL = 0x30, 0x60, 0x90
-HANDLE, SECOND, STACK, WIDE, ANSI = 0x1a0, 0x1a4, 0x1a8, 0x1b1, 0x1e0
+HANDLE, SECOND, STACK, WIDE, ANSI = 0x1a0, 0x1a4, 0x1a8, 0x1b0, 0x1e0
 IMPORTS = ("CreateEventW", "CreateEventA", "OpenEventW", "SetEvent", "ResetEvent", "CloseHandle",
            "WaitForSingleObject", "WaitForSingleObjectEx", "WaitForMultipleObjects",
            "WaitForMultipleObjectsEx", "GetLastError")
@@ -60,7 +60,9 @@ def event_image(code):
 def named_event_fixture():
     event, other = saved(HANDLE), saved(SECOND)
     code = b"\x8b\xc4" + store_eax(STACK)
-    code += call("CreateEventW", 0, 1, 0, va(WIDE)) + guard(0, 1, nonzero=True) + store_eax(HANDLE)
+    code += call("CreateEventW", 0, 1, 0, va(WIDE))
+    no_event = call("GetLastError") + b"\xc3"
+    code += b"\x85\xc0\x75" + bytes([len(no_event)]) + no_event + store_eax(HANDLE)
     code += call("CreateEventA", 0, 0, 1, va(ANSI)) + guard(0, 2, nonzero=True)
     code += store_eax(SECOND) + call("GetLastError") + guard(183, 3)
     code += call("WaitForSingleObject", other, 1) + guard(258, 4)
