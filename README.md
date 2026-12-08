@@ -118,7 +118,7 @@ Extract `build/Rift86-SurfaceRT-Notepad2.zip` on Surface RT and run `run-test.cm
 
 ## SumatraPDF 3.1.2 viewing trial
 
-Build the Surface RT ZIP with `make device-sumatra-test` using the ARM32 toolchain below. Extract `build/Rift86-SurfaceRT-SumatraPDF.zip` into a fresh directory and run `run-test.cmd` with a visible desktop. The script runs thirty controls before starting the original portable i386 SumatraPDF from the publisher. It downloads and verifies the pinned ZIP if `SumatraPDF-3.1.2.zip` is absent beside the script. Each run uses a fresh working directory and its own viewer settings.
+Build the Surface RT ZIP with `make device-sumatra-test` using the ARM32 toolchain below. Extract `build/Rift86-SurfaceRT-SumatraPDF.zip` into a fresh directory and run `run-test.cmd` with a visible desktop. The script runs thirty-two controls before starting the original portable i386 SumatraPDF from the publisher. It downloads and verifies the pinned ZIP if `SumatraPDF-3.1.2.zip` is absent beside the script. Each run uses a fresh working directory and its own viewer settings.
 
 The trial opens a generated PDF, checks that the last page is the third by its rendered marker, navigates to pages 2 and 3, checks that 200% zoom increases the rendered area of a colored marker, closes the viewer, and verifies page 1 again in a fresh process. See `result.txt` for each stage, the captured Rift86 trace and any skipped checks. The last recorded device trial reached guest startup. [Test driver](tests/sumatra_driver.c) · [Windows reference workflow](.github/workflows/windows-sumatra-reference.yml)
 
@@ -181,6 +181,12 @@ On the first-generation Surface RT with Windows RT 8.1 (ARM32, build 6.3.9600), 
 At `b15529f`, Windows x64 Rift86 passed all twenty-nine controls, and the native x86 reference passed the new x87 arithmetic control and all seven viewing stages. Rift86 passed `FCHS` and continued to x87 `FXCH ST(1)` (`D9 C9`) at `0x004cb58d`. [Windows trial](https://github.com/che5ya/Rift86/actions/runs/48108167645/job/147625522102)
 
 At `45ae177`, Windows x64 Rift86 passed all thirty controls, including x87 exchange, comparisons and integer stores. SumatraPDF passed `FXCH` and stopped before the first page at `FLDLG2` (`D9 EC`) at `0x0066d45f`. The instruction bytes show `FYL2X` later in the same sequence. The native x86 reference passed the new control and all seven viewing stages. [Windows trial](https://github.com/che5ya/Rift86/actions/runs/48109885386/job/147631683340)
+
+On the first-generation Surface RT with Windows RT 8.1 (ARM32, build 6.3.9600), `6e4342c` passed all thirty controls. The verified SumatraPDF 3.1.2 i386 executable stopped at the same `FLDLG2`. The report recorded `[open] BLOCKED` and driver exit code 2.
+
+At `0fb75eb`, Windows x64 Rift86 passed all thirty-one controls, and the native x86 reference passed the logarithm control and all seven viewing stages. Rift86 passed `FLDLG2` and `FYL2X`. The viewer stopped before its first page at x87 `FRNDINT` (`D9 FC`) at `0x0066e471`. [Windows trial](https://github.com/che5ya/Rift86/actions/runs/48113679894/job/147645210029)
+
+At `6a4333e`, Windows x64 Rift86 passed all thirty-two controls. The viewer passed `FRNDINT`, initialized OLE and common controls, and stopped at `gdiplus.dll!GdiplusStartup` at `0x0041e818`. The first page did not render. The native x86 reference passed the rounding control and all seven viewing stages. [Windows trial](https://github.com/che5ya/Rift86/actions/runs/48114301483/job/147647427888)
 
 ## 7-Zip 25.01 startup test history
 
