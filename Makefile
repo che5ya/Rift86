@@ -15,7 +15,7 @@ pe_headers := src/pe_resources.h src/pe_config.h src/pe_tls.h src/notepad2_impor
               src/file_imports.h src/window_imports.h src/oleaut_imports.h
 process_sources := src/process.c src/process_args.c src/process_user.c src/crt_bridge.c src/msvcp60_bridge.c src/msvcp60_string.c \
                    src/crt_memory.c src/crt_sort.c src/crt_scan.c src/crt_stdio.c src/platform_bridge.c src/platform_system.c \
-                   src/platform_file.c src/platform_host.c src/platform_path.c src/platform_disk.c src/platform_mutate.c \
+                   src/platform_file.c src/platform_host.c src/platform_path.c src/platform_disk.c src/platform_mutate.c src/platform_temp.c \
                    src/process_lookup.c src/process_codepage.c src/process_system.c src/process_time.c src/process_console.c src/process_kernel.c \
                    src/process_find.c src/process_find_host.c src/process_token.c src/process_event.c src/event_host.c src/process_gui.c src/process_resource.c src/process_startup.c \
                    src/process_shell.c src/process_shell_string.c src/process_shell_disk.c src/process_local.c \
@@ -74,6 +74,7 @@ test: build/test_engine build/test_win86_adapter build/test_callbacks build/rift
 	$(PYTHON) -B tests/test_pe_heap.py build/rift86-run
 	$(PYTHON) -B tests/test_pe_events.py build/rift86-run
 	$(PYTHON) -B tests/test_pe_threads.py build/rift86-run
+	$(PYTHON) -B tests/test_pe_temp.py build/rift86-run
 	$(PYTHON) -B tests/test_pe_x87.py build/rift86-run
 	$(PYTHON) -B tests/test_pe_resources.py build/rift86-run
 	$(PYTHON) -B tests/test_file_cli.py build/rift86-run

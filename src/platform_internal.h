@@ -6,9 +6,11 @@
 typedef enum {
 #define SYSTEM(name, argc) R86P_##name,
 #define TIME_API SYSTEM
+#define TEMP_API SYSTEM
 #define FILE_API SYSTEM
 #include "platform_apis.inc"
 #undef TIME_API
+#undef TEMP_API
 #undef FILE_API
 #undef SYSTEM
 } R86PlatformOp;
@@ -25,6 +27,7 @@ typedef struct {
  * out parameters before performing a host operation with side effects. */
 uint8_t *r86_platform_range(R86PlatformCall *call, uint32_t va, size_t bytes, bool write);
 uint32_t r86_platform_time(R86PlatformCall *call);
+uint32_t r86_platform_temp(R86PlatformCall *call);
 uint32_t r86_platform_file(R86PlatformCall *call);
 uint32_t r86_platform_system(R86PlatformCall *call);
 uint32_t r86_platform_copy_module_name(R86PlatformCall *call, uint32_t source, unsigned width);

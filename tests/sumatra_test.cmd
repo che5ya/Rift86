@@ -249,6 +249,7 @@ for %%c in (named-event-control event-wait-control) do call :control %%c 52
 call :control x87-stack-control 53
 for %%c in (thread-control thread-static-tls-control) do call :control %%c 54
 for %%c in (user-locale-control locale-compare-control system-directory-control) do call :control %%c 49
+call :control temp-file-control 55
 
 :obtain
 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%kit%\get-guest.ps1" >>"%report%" 2>&1

@@ -11,9 +11,11 @@ typedef struct {
 static const Export exports[] = {
 #define SYSTEM(name, argc) {#name, argc, r86_platform_system},
 #define TIME_API(name, argc) {#name, argc, r86_platform_time},
+#define TEMP_API(name, argc) {#name, argc, r86_platform_temp},
 #define FILE_API(name, argc) {#name, argc, r86_platform_file},
 #include "platform_apis.inc"
 #undef TIME_API
+#undef TEMP_API
 #undef FILE_API
 #undef SYSTEM
 };

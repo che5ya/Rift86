@@ -16,6 +16,7 @@ typedef struct {
     unsigned closed_streams;
     struct R86LoadedResource *resources; /* Numeric resources issued by this guest module. */
     uint32_t last_error; /* Saved and restored when a guest thread yields. */
+    uint16_t temp_serial;
     uint32_t *thread_tls;
     uint32_t thread_id;
     void *thread_context;
