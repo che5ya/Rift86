@@ -6,6 +6,7 @@
 #include "file_bridge.h"
 #include "platform_bridge.h"
 #include "process_console.h"
+#include "process_event.h"
 #include "process_find.h"
 #include "process_gui.h"
 #include "process_icons.h"
@@ -25,6 +26,7 @@ typedef struct {
     R86CrtBridge crt;
     R86PlatformBridge platform;
     R86TokenBridge tokens;
+    R86EventBridge events;
     R86GuiBridge gui;
     R86MonitorBridge monitor;
     R86IconBridge icons;

@@ -64,11 +64,13 @@ static int process_import(RunnerImports *imports, const R86ProcessImport *symbol
         return r86_token_dispatch(&imports->tokens, symbol->name, args_va, argc, value);
     }
     if (!r86_same_dll(symbol->dll, "KERNEL32.dll")) return 0;
+    int handled = r86_event_dispatch(&imports->events, symbol->name, args_va, argc, value);
+    if (handled) return handled;
     if (!strcmp(symbol->name, "CloseHandle")) {
         int token = r86_token_dispatch(&imports->tokens, symbol->name, args_va, argc, value);
         if (token) return token;
     }
-    int handled = r86_ini_dispatch(&imports->platform, symbol->name, args_va, argc, value);
+    handled = r86_ini_dispatch(&imports->platform, symbol->name, args_va, argc, value);
     if (handled) return handled;
     handled = r86_lstring_dispatch(&imports->process, symbol->name, args_va, argc, value);
     if (handled) return handled;

@@ -2,6 +2,7 @@
 #include "crt_bridge.h"
 #include "oleaut_imports.h"
 #include "process_find.h"
+#include "process_event.h"
 #include "process_kernel.h"
 #include "process_gui.h"
 #include "process_icons.h"
@@ -125,7 +126,7 @@ static int supported(const char *dll, const char *name)
         for (size_t i = 0; i < sizeof apis / sizeof apis[0]; ++i)
             if (!strcmp(name, apis[i].name)) return 1;
         return r86_ini_supported(name) || r86_lstring_supported(name) || r86_local_supported(name) || r86_startup_supported(name) || r86_platform_supported(name) || r86_kernel_supported(name) ||
-               r86_find_supported(name) || !strcmp(name, "SetConsoleCtrlHandler");
+               r86_find_supported(name) || r86_event_supported(name) || !strcmp(name, "SetConsoleCtrlHandler");
     }
     if (r86_same_dll(dll, "advapi32.dll")) return r86_token_supported(name);
     if (r86_same_dll(dll, "msvcrt.dll"))

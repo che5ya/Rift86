@@ -198,6 +198,7 @@ static int run_entry(const R86PeImage *image, int argc, char **argv, int trace)
     imports.local.platform = &imports.platform;
     imports.gui.platform = &imports.platform;
     imports.tokens.platform = &imports.platform;
+    imports.events.platform = &imports.platform;
     r86_file_bridge_init(&imports.files, image->bytes, image->size, image->base);
     imports.files.code_rva = image->code_rva;
     imports.files.code_size = image->code_size;
@@ -233,6 +234,7 @@ done:
     r86_resource_close(&imports.platform);
     r86_gui_close(&imports.gui);
     r86_token_close(&imports.tokens);
+    r86_event_close(&imports.events);
     r86_console_close(&imports.console);
     r86_find_close(&imports.find);
     r86_gdi_release_window_dcs(&imports.gdi);
