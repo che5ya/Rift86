@@ -2,6 +2,7 @@
 #define RIFT86_PLATFORM_INTERNAL_H
 #include "platform_bridge.h"
 #include <stdbool.h>
+#define R86_SYSTEM_DIRECTORY "R:\\Windows\\System32"
 typedef enum {
 #define SYSTEM(name, argc) R86P_##name,
 #define TIME_API SYSTEM

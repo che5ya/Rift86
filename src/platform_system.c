@@ -185,7 +185,7 @@ static uint32_t expand_environment(R86PlatformCall *c)
 static uint32_t windows_directory(R86PlatformCall *c, bool system)
 {
     /* Both directory names resolve inside the runner's virtual R: drive. */
-    const char *path = system ? "R:\\Windows\\System32" : "R:\\Windows";
+    const char *path = system ? R86_SYSTEM_DIRECTORY : "R:\\Windows";
     const uint32_t units = (uint32_t)strlen(path) + 1;
     if (c->a[1] < units) return units;
     uint8_t *out = r86_platform_range(c, c->a[0], 2 * units, true);

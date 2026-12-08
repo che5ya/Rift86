@@ -114,7 +114,15 @@ def system_directory_fixture():
     code += b'\x3b\x05' + dword(va(length)) + b'\x74\x06' + return_value(2)
     code += b'\x8b\x04\x45' + dword(va(output) - 4) + guard(0x00320033, 3)
     code += load_eax(length) + b'\x0f\xb7\x04\x45' + dword(va(output)) + guard(0, 4)
-    return image(['GetSystemDirectoryW'], code)
+    for name in ('Kernel32.dll', 'ntdll.dll'):
+        suffix = ('\\' + name + '\0').encode('utf-16-le')
+        suffix = suffix.ljust((len(suffix) + 3) & ~3, b'\0')
+        code += load_eax(length) + b'\x8d\x14\x45' + dword(va(output))
+        for offset in range(0, len(suffix), 4):
+            code += b'\xc7\x42' + bytes((offset,)) + suffix[offset:offset + 4]
+        code += call(1, va(output)) + guard(0, 5, nonzero=True)
+        code += b'\x50' + call_import(2) + guard(0, 6, nonzero=True)
+    return image(['GetSystemDirectoryW', 'LoadLibraryW', 'FreeLibrary'], code)
 
 
 def string_type_fixture():
@@ -288,6 +296,13 @@ class ProcessLookupTests(unittest.TestCase):
         self.check(image(['LoadLibraryExW', 'GetLastError'], code,
                          [(SOURCE, 'Kernel32.dll\0'.encode('utf-16-le')),
                           (SYMBOL, r'R:\kernel32.dll'.encode('utf-16-le') + b'\0\0')]))
+
+    def test_system_directory_rejects_unknown_dll_and_escapes(self):
+        code = call(0, va(SOURCE)) + guard(0, 1) + call(1) + guard(126, 2)
+        for path in (r'R:\Windows\System32\absent.dll', r'R:\Windows\System32\..\kernel32.dll'):
+            with self.subTest(path=path):
+                self.check(image(['LoadLibraryW', 'GetLastError'], code,
+                                 [(SOURCE, (path + '\0').encode('utf-16-le'))]))
 
     def test_conversion_round_trip_and_sizes(self):
         src = '한🙂\0'.encode('utf-8')

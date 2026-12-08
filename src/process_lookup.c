@@ -25,7 +25,8 @@
 #include <string.h>
 
 static const char *const modules[] = {"kernel32.dll", "msvcrt.dll", "user32.dll", "oleaut32.dll", "advapi32.dll",
-                                      "ole32.dll", "comctl32.dll", "shlwapi.dll", "shell32.dll", "gdi32.dll"};
+                                      "ole32.dll", "comctl32.dll", "shlwapi.dll", "shell32.dll", "gdi32.dll",
+                                      "ntdll.dll"};
 _Static_assert(sizeof modules / sizeof modules[0] == sizeof(((R86PlatformBridge *)0)->module_refs) / sizeof(uint32_t),
                "one reference counter per system module");
 /* Opaque IDs cannot alias a 64-KiB-aligned PE base. */
@@ -69,6 +70,14 @@ static int read_name(R86LookupCall *call, uint32_t va, unsigned width, char out[
     return 0;
 }
 
+static char *module_leaf(char *path)
+{
+    char *separator = strrchr(path, '\\');
+    if (!separator) return path;
+    *separator = '\0';
+    return r86_same_dll(path, R86_SYSTEM_DIRECTORY) ? separator + 1 : NULL;
+}
+
 static int module(R86LookupCall *call, LookupOp op)
 {
     if (!call->a[0]) {
@@ -80,11 +89,13 @@ static int module(R86LookupCall *call, LookupOp op)
     int valid = read_name(call, call->a[0], op == HANDLE_A ? 1 : 2, name);
     if (valid < 0) return -1;
     if (!valid) return error(call, 126);
-    size_t len = strlen(name);
-    if (len && len < sizeof name - 4 && !strchr(name, '.'))
-        memcpy(name + len, ".dll", 5);
+    char *leaf = module_leaf(name);
+    if (!leaf) return error(call, 126);
+    size_t len = strlen(leaf);
+    if (len && (size_t)(leaf - name) + len < sizeof name - 4 && !strchr(leaf, '.'))
+        memcpy(leaf + len, ".dll", 5);
     for (unsigned i = 0; i < sizeof modules / sizeof modules[0]; ++i) {
-        if (!r86_same_dll(name, modules[i])) continue;
+        if (!r86_same_dll(leaf, modules[i])) continue;
         if (op == LOAD_W) {
             if (call->bridge->module_refs[i] == UINT32_MAX) return error(call, 8);
             ++call->bridge->module_refs[i];
