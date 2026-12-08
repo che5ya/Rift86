@@ -1,27 +1,10 @@
 /* Scalar x87 arithmetic with guest precision. Keep a second 64-bit word for
  * alignment, exact products and division remainders on the ARM32 host. */
-#include "rift86_x87.h"
+#include "rift86_x87_math.h"
 
-typedef struct { uint64_t hi, lo; } Wide;
-typedef struct { int exp; bool negative; Wide sig; } Number;
 typedef struct { int exp; uint64_t sig; bool inexact, up; } Rounded;
 
-static bool nonzero(Wide n) { return n.hi || n.lo; }
-
-static Wide shift_right(Wide n, unsigned shift)
-{
-    if (!shift) return n;
-    if (shift >= 128) return (Wide){0, nonzero(n)};
-    if (shift >= 64) {
-        unsigned high = shift - 64;
-        bool lost = n.lo || (high && (n.hi << (64 - high)));
-        return (Wide){0, (n.hi >> high) | lost};
-    }
-    uint64_t lo = (n.hi << (64 - shift)) | (n.lo >> shift);
-    return (Wide){n.hi >> shift, lo | ((n.lo << (64 - shift)) != 0)};
-}
-
-static Number normalize(Number n)
+Number r86_x87_normalize(Number n)
 {
     if (!nonzero(n.sig)) return (Number){.negative = n.negative};
     if (!n.sig.hi) { n.exp -= 64; n.sig.hi = n.sig.lo; n.sig.lo = 0; }
@@ -33,14 +16,14 @@ static Number normalize(Number n)
     return n;
 }
 
-static Number unpack(R86X87Value value)
+Number r86_x87_unpack(R86X87Value value)
 {
     int exp = value.sign_exponent & EXT_EXP;
-    return normalize((Number){exp ? exp : 1, (value.sign_exponent & EXT_SIGN) != 0,
+    return r86_x87_normalize((Number){exp ? exp : 1, (value.sign_exponent & EXT_SIGN) != 0,
                               {value.significand, 0}});
 }
 
-static Number add(Number a, Number b, unsigned mode)
+Number r86_x87_add(Number a, Number b, unsigned mode)
 {
     if (!a.sig.hi && !b.sig.hi)
         return (Number){.negative = a.negative == b.negative ? a.negative : mode == 1};
@@ -53,7 +36,7 @@ static Number add(Number a, Number b, unsigned mode)
     if (a.negative != b.negative) {
         a.sig = (Wide){a.sig.hi - low.hi - (low.lo != 0), UINT64_C(0) - low.lo};
         if (!nonzero(a.sig)) a.negative = mode == 1;
-        return normalize(a);
+        return r86_x87_normalize(a);
     }
     uint64_t hi = a.sig.hi + low.hi;
     if (hi < a.sig.hi) {
@@ -63,20 +46,11 @@ static Number add(Number a, Number b, unsigned mode)
     return a;
 }
 
-static Wide product(uint64_t a, uint64_t b)
-{
-    uint64_t lower = (uint64_t)(uint32_t)a * (uint32_t)b;
-    uint64_t cross = (a >> 32) * (uint32_t)b + (lower >> 32);
-    uint64_t upper = (a >> 32) * (b >> 32) + (cross >> 32);
-    cross = (uint32_t)cross + (uint64_t)(uint32_t)a * (b >> 32);
-    return (Wide){upper + (cross >> 32), (cross << 32) | (uint32_t)lower};
-}
-
 static Number multiply(Number a, Number b)
 {
     Number result = {a.exp + b.exp - EXT_BIAS + 1,
                      a.negative != b.negative, product(a.sig.hi, b.sig.hi)};
-    return normalize(result);
+    return r86_x87_normalize(result);
 }
 
 static Number divide(Number a, Number b)
@@ -112,7 +86,7 @@ static Rounded round_at(Number n, unsigned cut, unsigned mode)
     return r;
 }
 
-static X87Arithmetic pack(Number n, uint16_t cw, unsigned flags)
+X87Arithmetic r86_x87_pack(Number n, uint16_t cw, unsigned flags)
 {
     unsigned mode = (cw >> 10) & 3;
     unsigned pc = (cw >> 8) & 3;
@@ -140,36 +114,36 @@ static X87Arithmetic pack(Number n, uint16_t cw, unsigned flags)
     return (X87Arithmetic){{r.sig, (uint16_t)(sign | r.exp)}, flags, r.up, false};
 }
 
-static bool infinity(R86X87Value x)
+bool r86_x87_infinity(R86X87Value x)
 {
     return (x.sign_exponent & EXT_EXP) == EXT_EXP && x.significand == INTEGER_BIT;
 }
 
-static bool nan_value(R86X87Value x)
+bool r86_x87_nan_value(R86X87Value x)
 {
     return (x.sign_exponent & EXT_EXP) == EXT_EXP && x.significand != INTEGER_BIT;
 }
 
-static bool signaling_nan(R86X87Value x)
+bool r86_x87_signaling_nan(R86X87Value x)
 {
-    return nan_value(x) && !(x.significand & QUIET_BIT);
+    return r86_x87_nan_value(x) && !(x.significand & QUIET_BIT);
 }
 
-static bool denormal(R86X87Value x)
+bool r86_x87_denormal(R86X87Value x)
 {
     return !(x.sign_exponent & EXT_EXP) && x.significand && !(x.significand & INTEGER_BIT);
 }
 
-static X87Arithmetic invalid(unsigned flags)
+X87Arithmetic r86_x87_invalid(unsigned flags)
 {
     return (X87Arithmetic){{INTEGER_BIT | QUIET_BIT, EXT_SIGN | EXT_EXP},
                             (flags & ~FP_DENORMAL) | FP_INVALID, false, false};
 }
 
-static R86X87Value select_nan(R86X87Value a, R86X87Value b)
+R86X87Value r86_x87_select_nan(R86X87Value a, R86X87Value b)
 {
-    if (!nan_value(a)) return b;
-    if (!nan_value(b)) return a;
+    if (!r86_x87_nan_value(a)) return b;
+    if (!r86_x87_nan_value(b)) return a;
     if ((a.significand ^ b.significand) & QUIET_BIT) return a.significand & QUIET_BIT ? a : b;
     if (a.significand != b.significand) return a.significand > b.significand ? a : b;
     return a.sign_exponent < b.sign_exponent ? a : b;
@@ -177,20 +151,20 @@ static R86X87Value select_nan(R86X87Value a, R86X87Value b)
 
 static X87Arithmetic special(R86X87Value a, R86X87Value b, X87Operation op, unsigned flags)
 {
-    bool inf_a = infinity(a), inf_b = infinity(b);
+    bool inf_a = r86_x87_infinity(a), inf_b = r86_x87_infinity(b);
     bool zero_a = !a.significand, zero_b = !b.significand;
     uint16_t sign = (a.sign_exponent ^ b.sign_exponent) & EXT_SIGN;
     R86X87Value inf = {INTEGER_BIT, sign | EXT_EXP};
     R86X87Value zero = {0, sign};
     if (op == FP_ADD) {
-        if (inf_a && inf_b && sign) return invalid(flags);
+        if (inf_a && inf_b && sign) return r86_x87_invalid(flags);
         return (X87Arithmetic){inf_a ? a : b, flags, false, false};
     }
     if (op == FP_MUL) {
-        if ((inf_a && zero_b) || (inf_b && zero_a)) return invalid(flags);
+        if ((inf_a && zero_b) || (inf_b && zero_a)) return r86_x87_invalid(flags);
         return (X87Arithmetic){inf, flags, false, false};
     }
-    if ((inf_a && inf_b) || (zero_a && zero_b)) return invalid(flags);
+    if ((inf_a && inf_b) || (zero_a && zero_b)) return r86_x87_invalid(flags);
     if (inf_a) return (X87Arithmetic){inf, flags, false, false};
     if (inf_b || zero_a) return (X87Arithmetic){zero, flags, false, false};
     return (X87Arithmetic){inf, (flags & ~FP_DENORMAL) | FP_ZERO_DIVIDE, false, false};
@@ -199,9 +173,9 @@ static X87Arithmetic special(R86X87Value a, R86X87Value b, X87Operation op, unsi
 X87Arithmetic r86_x87_arithmetic(R86X87Value left, R86X87Value right,
                                    uint16_t cw, X87Operation op, unsigned flags)
 {
-    if (nan_value(left) || nan_value(right)) {
-        R86X87Value value = select_nan(left, right);
-        if (signaling_nan(left) || signaling_nan(right)) flags |= FP_INVALID;
+    if (r86_x87_nan_value(left) || r86_x87_nan_value(right)) {
+        R86X87Value value = r86_x87_select_nan(left, right);
+        if (r86_x87_signaling_nan(left) || r86_x87_signaling_nan(right)) flags |= FP_INVALID;
         value.significand |= QUIET_BIT;
         return (X87Arithmetic){value, flags & ~FP_DENORMAL, false, false};
     }
@@ -209,14 +183,14 @@ X87Arithmetic r86_x87_arithmetic(R86X87Value left, R86X87Value right,
         R86X87Value t = left; left = right; right = t;
     }
     if (op == FP_SUB || op == FP_RSUB) { right.sign_exponent ^= EXT_SIGN; op = FP_ADD; }
-    if (denormal(left) || denormal(right)) flags |= FP_DENORMAL;
-    if (infinity(left) || infinity(right) ||
+    if (r86_x87_denormal(left) || r86_x87_denormal(right)) flags |= FP_DENORMAL;
+    if (r86_x87_infinity(left) || r86_x87_infinity(right) ||
         ((op == FP_DIV || op == FP_RDIV) && (!left.significand || !right.significand)))
         return special(left, right, op, flags);
     if ((flags & FP_DENORMAL) && !(cw & FP_DENORMAL))
         return (X87Arithmetic){.flags = flags, .suppress = true};
-    Number a = unpack(left), b = unpack(right);
-    Number n = op == FP_ADD ? add(a, b, (cw >> 10) & 3) :
+    Number a = r86_x87_unpack(left), b = r86_x87_unpack(right);
+    Number n = op == FP_ADD ? r86_x87_add(a, b, (cw >> 10) & 3) :
                op == FP_MUL ? multiply(a, b) : divide(a, b);
-    return pack(n, cw, flags);
+    return r86_x87_pack(n, cw, flags);
 }

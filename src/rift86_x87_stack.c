@@ -14,6 +14,18 @@ static R86Status sign_operation(R86X87 *x87, bool negate)
     return R86_RETURNED;
 }
 
+static R86Status finish_arithmetic(R86X87 *x87, unsigned dest, X87Arithmetic result, bool pop)
+{
+    x87->status &= ~ROUND_UP;
+    unsigned unmasked = raise_flags(x87, result.flags);
+    if (result.suppress || (unmasked & (FP_INVALID | FP_DENORMAL | FP_ZERO_DIVIDE))) return R86_RETURNED;
+    if (result.rounded_up) x87->status |= ROUND_UP;
+    x87->reg[dest] = result.value;
+    x87->occupied |= (uint8_t)(1u << dest);
+    if (pop) pop_stack(x87, top(x87));
+    return R86_RETURNED;
+}
+
 static R86Status arithmetic(const Machine *m, const R86Context *cpu, R86X87 *x87,
                             const Instruction *ins, uint32_t *fault)
 {
@@ -34,14 +46,17 @@ static R86Status arithmetic(const Machine *m, const R86Context *cpu, R86X87 *x87
     X87Arithmetic result = (x87->occupied & need) != need
         ? (X87Arithmetic){.value = r86_x87_indefinite, .flags = FP_INVALID | STACK_FAULT}
         : r86_x87_arithmetic(x87->reg[dest], right, control(x87), (X87Operation)ins->condition, flags);
-    x87->status &= ~ROUND_UP;
-    unsigned unmasked = raise_flags(x87, result.flags);
-    if (result.suppress || (unmasked & (FP_INVALID | FP_DENORMAL | FP_ZERO_DIVIDE))) return R86_RETURNED;
-    if (result.rounded_up) x87->status |= ROUND_UP;
-    x87->reg[dest] = result.value;
-    x87->occupied |= (uint8_t)(1u << dest);
-    if (ins->third) pop_stack(x87, slot);
-    return R86_RETURNED;
+    return finish_arithmetic(x87, dest, result, ins->third);
+}
+
+static R86Status logarithm(R86X87 *x87)
+{
+    unsigned slot = top(x87), dest = (slot + 1) & 7;
+    unsigned needed = (1u << slot) | (1u << dest);
+    X87Arithmetic result = (x87->occupied & needed) != needed
+        ? (X87Arithmetic){.value = r86_x87_indefinite, .flags = FP_INVALID | STACK_FAULT}
+        : r86_x87_log2(x87->reg[slot], x87->reg[dest], control(x87));
+    return finish_arithmetic(x87, dest, result, true);
 }
 
 static R86Status exchange(R86X87 *x87, unsigned reg)
@@ -165,6 +180,7 @@ R86Status r86_x87_stack_step(const Machine *m, R86Context *cpu, const Instructio
     case X87_EXCHANGE: return exchange(x87, ins->src.reg);
     case X87_COMPARE: return compare(m, cpu, x87, ins, fault);
     case X87_STORE_INTEGER: return store_integer(m, cpu, x87, ins, fault);
+    case X87_LOG2: return logarithm(x87);
     default: return R86_UNSUPPORTED;
     }
 }

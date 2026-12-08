@@ -63,6 +63,7 @@ R86_LOCAL bool r86_x87_read_real(const Machine *m, const R86Context *cpu, Operan
                                 X87Load *input, uint32_t *fault);
 R86_LOCAL R86Status r86_x87_stack_step(const Machine *m, R86Context *cpu, const Instruction *ins,
                                       Operation op, uint32_t *fault);
+R86_LOCAL X87Arithmetic r86_x87_log2(R86X87Value x, R86X87Value y, uint16_t cw);
 R86_LOCAL X87Arithmetic r86_x87_arithmetic(R86X87Value left, R86X87Value right,
                                             uint16_t control, X87Operation op, unsigned flags);
 #endif

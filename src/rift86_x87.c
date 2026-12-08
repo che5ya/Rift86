@@ -121,6 +121,26 @@ bool r86_x87_read_real(const Machine *m, const R86Context *cpu, Operand source,
     return true;
 }
 
+static R86X87Value load_constant(unsigned code, uint16_t cw)
+{
+    /* Intel SDM Vol. 2, FLD constants. Store the lower adjacent value and
+     * whether rounding the architectural constant to nearest increments it. */
+    static const struct { R86X87Value lower; bool nearest_up; } constants[] = {
+        {{INTEGER_BIT, EXT_BIAS}, false},                          /* 1 */
+        {{UINT64_C(0xd49a784bcd1b8afe), EXT_BIAS + 1}, false},     /* log2(10) */
+        {{UINT64_C(0xb8aa3b295c17f0bb), EXT_BIAS}, true},          /* log2(e) */
+        {{UINT64_C(0xc90fdaa22168c234), EXT_BIAS + 1}, true},      /* pi */
+        {{UINT64_C(0x9a209a84fbcff798), EXT_BIAS - 2}, true},      /* log10(2) */
+        {{UINT64_C(0xb17217f7d1cf79ab), EXT_BIAS - 1}, true},      /* ln(2) */
+        {{0, 0}, false}
+    };
+    unsigned mode = (cw >> 10) & 3;
+    R86X87Value value = constants[code].lower;
+    if (code > 0 && code < 6 && (mode == 2 || (!mode && constants[code].nearest_up)))
+        ++value.significand;
+    return value;
+}
+
 static R86Status load_real(const Machine *m, const R86Context *cpu, R86X87 *x87,
                            Operand source, uint32_t *fault)
 {
@@ -134,7 +154,7 @@ static R86Status load_real(const Machine *m, const R86Context *cpu, R86X87 *x87,
         unsigned index = (top(x87) + source.reg) & 7;
         value = x87->reg[index];
         if (!(x87->occupied & (1u << index))) flags = FP_INVALID | STACK_FAULT;
-    } else if (source.value) value = (R86X87Value){INTEGER_BIT, EXT_BIAS};
+    } else value = load_constant(source.value, control(x87));
     return push_value(x87, value, flags);
 }
 
@@ -153,10 +173,24 @@ static R86Status load_integer(const Machine *m, const R86Context *cpu, R86X87 *x
     return push_value(x87, (R86X87Value){sig, (uint16_t)(exp | (negative ? EXT_SIGN : 0))}, 0);
 }
 
-static R86Status store_real(const Machine *m, const R86Context *cpu, R86X87 *x87,
-                            const Instruction *ins, uint32_t *fault, bool pop)
+static bool store_real_bits(R86X87 *x87, R86X87Value value, uint8_t *p, unsigned width)
 {
-    Operand dest = ins->dst;
+    if (width == 10) {
+        for (unsigned i = 0; i < 8; ++i) p[i] = (uint8_t)(value.significand >> (8 * i));
+        p[8] = (uint8_t)value.sign_exponent;
+        p[9] = (uint8_t)(value.sign_exponent >> 8);
+        return true;
+    }
+    X87Rounded output = narrow(value, real_format(width), control(x87));
+    if (output.rounded_up) x87->status |= ROUND_UP;
+    if (raise_flags(x87, output.flags) & (FP_OVERFLOW | FP_UNDERFLOW)) return false;
+    for (unsigned i = 0; i < width; ++i) p[i] = (uint8_t)(output.bits >> (8 * i));
+    return true;
+}
+
+static R86Status store_real(const Machine *m, const R86Context *cpu, R86X87 *x87,
+                            Operand dest, uint32_t *fault, bool pop)
+{
     uint8_t *p = dest.kind == MEMORY ? r86_memory_output(m, cpu, dest, fault) : NULL;
     if (dest.kind == MEMORY && !p) return R86_MEMORY_FAULT;
     unsigned slot = top(x87);
@@ -165,10 +199,7 @@ static R86Status store_real(const Machine *m, const R86Context *cpu, R86X87 *x87
     x87->status &= ~ROUND_UP;
     if (!occupied && raise_flags(x87, FP_INVALID | STACK_FAULT)) return R86_RETURNED;
     if (p) {
-        X87Rounded output = narrow(value, real_format(dest.width), control(x87));
-        if (output.rounded_up) x87->status |= ROUND_UP;
-        if (raise_flags(x87, output.flags) & (FP_OVERFLOW | FP_UNDERFLOW)) return R86_RETURNED;
-        for (unsigned i = 0; i < dest.width; ++i) p[i] = (uint8_t)(output.bits >> (8 * i));
+        if (!store_real_bits(x87, value, p, dest.width)) return R86_RETURNED;
     } else {
         unsigned index = (slot + dest.reg) & 7;
         x87->reg[index] = value;
@@ -207,9 +238,9 @@ R86Status r86_x87_step(const Machine *m, R86Context *cpu, const Instruction *ins
     case X87_LOAD_REAL: return load_real(m, cpu, x87, ins->src, fault);
     case X87_LOAD_INTEGER: return load_integer(m, cpu, x87, ins->src, fault);
     case X87_STORE_REAL: case X87_POP_REAL:
-        return store_real(m, cpu, x87, ins, fault, op == X87_POP_REAL);
+        return store_real(m, cpu, x87, ins->dst, fault, op == X87_POP_REAL);
     case X87_NEGATE: case X87_ABS: case X87_ARITHMETIC:
-    case X87_EXCHANGE: case X87_COMPARE: case X87_STORE_INTEGER:
+    case X87_EXCHANGE: case X87_COMPARE: case X87_STORE_INTEGER: case X87_LOG2:
         return r86_x87_stack_step(m, cpu, ins, op, fault);
     default: return R86_UNSUPPORTED;
     }

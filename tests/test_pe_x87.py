@@ -16,6 +16,7 @@ STACK_PASS = 53
 INTEGER_PASS = 58
 ARITHMETIC_PASS = 59
 STACK_OPS_PASS = 60
+LOG_PASS = 61
 
 
 def x87_fixture():
@@ -148,6 +149,36 @@ def stack_ops_fixture():
     return image
 
 
+def log_fixture():
+    def operand(opcode, offset):
+        return opcode + struct.pack('<I', va(offset))
+
+    def status(value, error):
+        return b'\x31\xc0\xdf\xe0\x25\xff\x38\0\0' + guard(value, error)
+
+    def stored(upper, lower, error):
+        return operand(b'\xdd\x1d', 32) + load_eax(32) + guard(lower, error) + load_eax(36) + guard(upper, error)
+
+    # SumatraPDF's sequence: push log10(2), exchange the operands, then compute log10(10).
+    code = b'\xdb\xe3' + operand(b'\xdd\x05', 0) + b'\xd9\xec\xd9\xc9\xd9\xf1'
+    code += status(0x3820, 1) + stored(0x3ff00000, 0, 2)
+    code += b'\xdb\xe3' + operand(b'\xd9\x2d', 24)  # PC=24, nearest.
+    code += operand(b'\xdd\x05', 8) * 2 + b'\xd9\xf1'
+    code += status(0x3820, 3) + operand(b'\xdb\x3d', 40)  # FSTP m80 preserves all 64 bits.
+    # Accept one ULP of variation in native implementations of FYL2X.
+    code += load_eax(40) + b'\x2d' + struct.pack('<I', 0xf9c1cb6e)
+    code += b'\x83\xf8\x02\x76\x06' + return_value(4) + load_eax(44) + guard(0xe0a02756, 4)
+    code += load_eax(48) + guard(0xabab3ffe, 4)
+    code += b'\xdb\xe3\xd9\xe8\xd9\xee\xd9\xf1' + status(0x3804, 5) + stored(0xfff00000, 0, 6)
+    code += b'\xdb\xe3' + operand(b'\xd9\x2d', 26)  # Unmask invalid operation.
+    code += b'\xd9\xe8' + operand(b'\xdd\x05', 16) + b'\xd9\xf1' + status(0x3081, 7)
+    code += b'\xdb\xe3' + operand(b'\xd9\x2d', 28) + b'\xd9\xec'  # Round constant down without #P.
+    code += status(0x3800, 8) + operand(b'\xdb\x3d', 40) + load_eax(40) + guard(0xfbcff798, 9)
+    image = fixture(code + b'\xdb\xe3' + return_value(LOG_PASS))
+    struct.pack_into('<dddHHH', image, DATA_RAW, 10.0, 1.5, -1.0, 0x007f, 0x037e, 0x077f)
+    return image
+
+
 class X87Tests(unittest.TestCase):
     def run_image(self, image):
         with tempfile.TemporaryDirectory() as directory:
@@ -174,6 +205,10 @@ class X87Tests(unittest.TestCase):
     def test_stack_exchange_comparisons_and_integer_stores(self):
         run = self.run_image(stack_ops_fixture())
         self.assertEqual((run.returncode, run.stdout, run.stderr), (STACK_OPS_PASS, "", ""))
+
+    def test_constants_and_logarithms(self):
+        run = self.run_image(log_fixture())
+        self.assertEqual((run.returncode, run.stdout, run.stderr), (LOG_PASS, "", ""))
 
     def test_wide_store_checks_the_full_range(self):
         address = 0x400000 + TEXT_RVA + ENTRY_OFFSET

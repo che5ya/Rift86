@@ -178,8 +178,8 @@ static Operation x87_real(Instruction *ins, Operand rm, unsigned sub, uint8_t op
         rm.width = opcode == 0xd9 ? 4 : 8;
         ins->src = ins->dst = rm;
     } else if (opcode == 0xd9) {
-        if (sub == 5 && (rm.reg == 0 || rm.reg == 6)) {
-            ins->src = imm(rm.reg == 0); /* FLD1 / FLDZ. */
+        if (sub == 5 && rm.reg < 7) {
+            ins->src = imm(rm.reg); /* FLD1 through FLDZ. */
             return X87_LOAD_REAL;
         }
         if (sub != 0) return INVALID;
@@ -269,6 +269,10 @@ static Operation x87(Decoder *d, uint8_t opcode)
         if (opcode == 0xd9 && extension == 5) return X87_LOAD_CONTROL;
         if (opcode == 0xd9 && extension == 7) return X87_STORE_CONTROL;
         if (opcode == 0xdd && extension == 7) return X87_STORE_STATUS;
+        if (opcode == 0xdb && extension == 7) {
+            ins->dst.width = 10;
+            return X87_POP_REAL;
+        }
     } else if (opcode == 0xdb && extension == 4) {
         if (rm.reg == 2) return X87_CLEAR;
         if (rm.reg == 3) return X87_INIT;
@@ -282,6 +286,8 @@ static Operation x87(Decoder *d, uint8_t opcode)
     } else if (opcode == 0xd9 && extension == 1) {
         ins->src = rm;
         return X87_EXCHANGE;
+    } else if (opcode == 0xd9 && extension == 6 && rm.reg == 1) {
+        return X87_LOG2;
     }
     return x87_real(ins, rm, extension, opcode);
 }
