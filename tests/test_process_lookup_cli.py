@@ -87,6 +87,25 @@ def slist_fixture():
     return image(['InitializeSListHead'], code, [(DEST - 4, b'\x5a' * 16)])
 
 
+def user_locale_fixture():
+    code = call(0) + guard(0, 1, nonzero=True)
+    code += push(2) + b'\x50' + call_import(1) + guard(0, 2, nonzero=True)
+    code += call(1, 0xffffffff, 2) + guard(0, 3)
+    code += call(2) + b'\x25' + dword(0xffff) + guard(0, 4, nonzero=True)
+    return image(['GetUserDefaultLCID', 'IsValidLocale', 'GetUserDefaultUILanguage'], code)
+
+
+def locale_compare_fixture():
+    text = ((SOURCE, 'Az한\0'.encode('utf-16-le')), (DEST, 'aZ한\0'.encode('utf-16-le')))
+    args = (0x7f, 1, va(SOURCE), 0xffffffff, va(DEST), 0xffffffff)
+    code = call(0, *args) + guard(2, 1)
+    code += call(0, 0x7f, 1, va(SOURCE), 1, va(DEST), 2) + guard(1, 2)
+    code += call(0, 0x7f, 0, va(DEST), 2, va(SOURCE), 1) + guard(3, 3)
+    code += call(0, 0x7f, 0, 0, 0xffffffff, va(DEST), 1) + guard(0, 4)
+    code += call(1) + guard(87, 5)
+    return image(['CompareStringW', 'GetLastError'], code, text)
+
+
 def string_type_fixture():
     source, output = SOURCE + 1, DEST + 1  # Unaligned guest WCHAR and WORD arrays.
     text = 'Az7 한\0'.encode('utf-16-le')
@@ -222,6 +241,12 @@ class ProcessLookupTests(unittest.TestCase):
 
     def test_i386_slist_header_and_neighbors(self):
         self.check(slist_fixture())
+
+    def test_user_locale_and_ui_language(self):
+        self.check(user_locale_fixture())
+
+    def test_unicode_locale_comparison(self):
+        self.check(locale_compare_fixture())
 
     def test_string_type_utf16_length_and_output(self):
         self.check(string_type_fixture())

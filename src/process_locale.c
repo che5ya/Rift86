@@ -15,13 +15,18 @@
 #include <windows.h>
 #endif
 
-typedef enum { CP_INFO, CP_VALID, LEAD_BYTE, INFO_A, INFO_W, KEYBOARD, CHARSET, STRING_TYPE, MAP_STRING } LocaleOp;
+typedef enum { CP_INFO, CP_VALID, LEAD_BYTE, INFO_A, INFO_W, KEYBOARD, CHARSET,
+               STRING_TYPE, MAP_STRING, COMPARE_STRING, USER_LCID, USER_UI, VALID_LOCALE } LocaleOp;
 static const struct { const char *dll, *name; LocaleOp op; unsigned n; } exports[] = {
     {"KERNEL32.dll", "GetCPInfo", CP_INFO, 2}, {"KERNEL32.dll", "IsValidCodePage", CP_VALID, 1},
     {"KERNEL32.dll", "IsDBCSLeadByteEx", LEAD_BYTE, 2},
     {"KERNEL32.dll", "GetLocaleInfoA", INFO_A, 4}, {"KERNEL32.dll", "GetLocaleInfoW", INFO_W, 4},
     {"KERNEL32.dll", "GetStringTypeW", STRING_TYPE, 4},
     {"KERNEL32.dll", "LCMapStringW", MAP_STRING, 6},
+    {"KERNEL32.dll", "CompareStringW", COMPARE_STRING, 6},
+    {"KERNEL32.dll", "GetUserDefaultLCID", USER_LCID, 0},
+    {"KERNEL32.dll", "GetUserDefaultUILanguage", USER_UI, 0},
+    {"KERNEL32.dll", "IsValidLocale", VALID_LOCALE, 2},
     {"USER32.dll", "GetKeyboardLayout", KEYBOARD, 1},
     {"GDI32.dll", "TranslateCharsetInfo", CHARSET, 3}
 };
@@ -171,7 +176,8 @@ static int scalar(R86LocaleCall *c, LocaleOp op)
     if (op == KEYBOARD) {
         /* The guest can query its own thread. HKL's low word is the language
          * ID, and its high word identifies the layout. */
-        if (arg && arg != r86_platform_current_id(true)) return fail(c, 1444);
+        uint32_t thread_id = c->b->thread_id ? c->b->thread_id : r86_platform_current_id(true);
+        if (arg && arg != thread_id) return fail(c, 1444);
 #ifdef _WIN32
         *c->value = (uint32_t)(uintptr_t)GetKeyboardLayout(0);
 #else
@@ -194,14 +200,27 @@ static int scalar(R86LocaleCall *c, LocaleOp op)
     return 1;
 }
 
+static uint32_t user_locale(LocaleOp op, const uint32_t *args)
+{
+#ifdef _WIN32
+    if (op == USER_LCID) return GetUserDefaultLCID();
+    if (op == USER_UI) return GetUserDefaultUILanguage();
+    return IsValidLocale(args[0], args[1]) != FALSE;
+#else
+    if (op == USER_LCID || op == USER_UI) return 0x0409;
+    if (args[1] != 1 && args[1] != 2) return 0;
+    return args[0] == 0x0409 || args[0] == 0x7f;
+#endif
+}
+
 int r86_locale_dispatch(R86PlatformBridge *b, const R86ProcessImport *symbol,
                         uint32_t args_va, uint32_t *argc, uint32_t *value)
 {
     unsigned i = lookup(symbol);
     if (i == NUM_EXPORTS) return 0;
     unsigned n = exports[i].n;
-    const uint8_t *args = r86_process_span(b->process, args_va, n * 4, 0);
-    if (!args || *argc < n) { *value = args_va; return -1; }
+    const uint8_t *args = n ? r86_process_span(b->process, args_va, n * 4, 0) : NULL;
+    if ((n && !args) || *argc < n) { *value = args_va; return -1; }
     R86LocaleCall c = {.b = b, .value = value};
     for (unsigned j = 0; j < n; ++j) c.a[j] = pe_u32(args + j * 4);
     *argc = n;
@@ -209,6 +228,8 @@ int r86_locale_dispatch(R86PlatformBridge *b, const R86ProcessImport *symbol,
     if (op == CP_INFO) return cp_info(&c);
     if (op == STRING_TYPE) return r86_nls_type(&c);
     if (op == MAP_STRING) return r86_nls_map(&c);
+    if (op == COMPARE_STRING) return r86_nls_compare(&c);
+    if (op >= USER_LCID) { *value = user_locale(op, c.a); return 1; }
     if (op == CHARSET) return charset_info(&c);
     if (op == INFO_A || op == INFO_W) return locale_info(&c, op == INFO_W);
     return scalar(&c, op);

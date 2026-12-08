@@ -10,4 +10,5 @@ typedef struct {
 
 int r86_nls_type(R86LocaleCall *call);
 int r86_nls_map(R86LocaleCall *call);
+int r86_nls_compare(R86LocaleCall *call);
 #endif

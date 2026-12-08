@@ -5,6 +5,7 @@
 #include "pe_bytes.h"
 
 #include <limits.h>
+#include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
 #ifdef _WIN32
@@ -58,8 +59,9 @@ typedef struct {
 static WCHAR *copy_wide(Text text)
 {
     size_t bytes = (size_t)text.units * sizeof(WCHAR);
-    WCHAR *aligned = malloc(bytes);
-    if (aligned) memcpy(aligned, text.bytes, bytes);
+    WCHAR *aligned = malloc(bytes ? bytes : sizeof *aligned);
+    if (aligned && bytes) memcpy(aligned, text.bytes, bytes);
+    else if (aligned) *aligned = 0;
     return aligned;
 }
 
@@ -87,6 +89,19 @@ static uint32_t map_text(const Mapping *map, uint32_t *length)
     uint32_t error = count ? 0 : nls_error();
     free(aligned);
     *length = (uint32_t)count;
+    return error;
+}
+
+static uint32_t compare_text(R86LocaleCall *c, Text left, Text right)
+{
+    WCHAR *first = copy_wide(left), *second = copy_wide(right);
+    uint32_t error = 8;
+    if (first && second) {
+        *c->value = CompareStringW(c->a[0], c->a[1], first, (int32_t)c->a[3], second, (int32_t)c->a[5]);
+        error = *c->value ? 0 : nls_error();
+    }
+    free(first);
+    free(second);
     return error;
 }
 #else
@@ -129,6 +144,34 @@ static uint32_t map_text(const Mapping *map, uint32_t *length)
         out[i] = mapped <= UINT16_MAX ? (uint16_t)mapped : ch;
     }
     freelocale(locale);
+    return 0;
+}
+
+static unsigned next_unit(Text *text, locale_t locale, bool fold)
+{
+    while (text->units) {
+        uint16_t ch = pe_u16(text->bytes);
+        text->bytes += 2;
+        --text->units;
+        if (ch) return fold ? (unsigned)towlower_l(ch, locale) : ch;
+    }
+    return 0;
+}
+
+static uint32_t compare_text(R86LocaleCall *c, Text left, Text right)
+{
+    uint32_t lcid = c->a[0];
+    if (lcid != 0x7f && lcid != 0x0409 && lcid != 0x0400 && lcid != 0x0800) return 87;
+    if (c->a[1] & ~UINT32_C(1)) return 1004; /* NORM_IGNORECASE */
+    locale_t locale = newlocale(LC_CTYPE_MASK, "C.UTF-8", (locale_t)0);
+    if (!locale) return 120;
+    unsigned first, second;
+    do {
+        first = next_unit(&left, locale, c->a[1] != 0);
+        second = next_unit(&right, locale, c->a[1] != 0);
+    } while (first && first == second);
+    freelocale(locale);
+    *c->value = first < second ? 1 : first > second ? 3 : 2;
     return 0;
 }
 #endif
@@ -179,4 +222,19 @@ int r86_nls_map(R86LocaleCall *c)
     if (error) return fail(c, error);
     *c->value = length;
     return 1;
+}
+
+int r86_nls_compare(R86LocaleCall *c)
+{
+    Text text[2];
+    for (unsigned i = 0; i < 2; ++i) {
+        uint32_t va = c->a[2 + 2 * i];
+        int32_t count = (int32_t)c->a[3 + 2 * i];
+        if (!va || count < -1) return fail(c, 87);
+        if (!count) { text[i] = (Text){0}; continue; }
+        text[i] = source_text(c->b->process, va, count);
+        if (!text[i].units) return fault(c, va);
+    }
+    uint32_t error = compare_text(c, text[0], text[1]);
+    return error ? fail(c, error) : 1;
 }
