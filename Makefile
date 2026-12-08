@@ -5,7 +5,7 @@ NATIVE_CC ?= $(CC)
 ARM_CC ?= armv7-w64-mingw32-clang
 PYTHON ?= python3
 
-engine := src/rift86.c src/rift86_decode.c src/rift86_data.c src/rift86_alu.c src/rift86_x87.c src/rift86_x87_math.c
+engine := src/rift86.c src/rift86_decode.c src/rift86_data.c src/rift86_alu.c src/rift86_x87.c src/rift86_x87_math.c src/rift86_x87_stack.c
 test_headers := src/rift86.h src/rift86_internal.h src/rift86_x87.h tests/add_fixture.h
 
 adapter_headers := src/win86_adapter.h src/x86emul.h src/rift86.h src/rift86_internal.h src/rift86_x87.h

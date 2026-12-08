@@ -15,6 +15,7 @@ PASS = 51
 STACK_PASS = 53
 INTEGER_PASS = 58
 ARITHMETIC_PASS = 59
+STACK_OPS_PASS = 60
 
 
 def x87_fixture():
@@ -120,6 +121,33 @@ def arithmetic_fixture():
     return image
 
 
+def stack_ops_fixture():
+    def operand(opcode, offset):
+        return opcode + struct.pack('<I', va(offset))
+
+    code = b'\xdb\xe3\xd9\xe8' + operand(b'\xdd\x05', 0)
+    code += b'\xd9\xc9\xdb\xf1'  # FXCH ST(1); FCOMI ST(0), ST(1).
+    code += b'\x9c\x58\x25\xd5\x08\0\0' + guard(1, 1)  # CF, and clear the other defined flags.
+    code += operand(b'\xdb\x1d', 24) + load_eax(24) + guard(1, 2)
+    code += operand(b'\xdf\x3d', 24) + load_eax(24) + guard(2, 3) + load_eax(28) + guard(0, 4)
+    code += operand(b'\xd9\x2d', 32) + operand(b'\xdd\x05', 8)  # RC=-infinity, -2.5.
+    code += operand(b'\xdf\x1d', 36) + load_eax(36) + guard(0xababfffd, 5)
+    code += b'\xdb\xe3\xd9\xee\xd9\xe8\xde\xd9'  # FCOMPP, ST(0) is greater.
+    code += b'\x31\xc0\xdf\xe0\x25\x01\x7d\0\0' + guard(0, 6)
+    code += b'\xd9\xee' + operand(b'\xdd\x05', 16) + b'\xda\xe9'  # FUCOMPP with QNaN.
+    code += b'\x31\xc0\xdf\xe0\x25\x01\x7d\0\0' + guard(0x4500, 7)
+    code += operand(b'\xdd\x05', 16) + operand(b'\xdf\x1d', 36)
+    code += load_eax(36) + guard(0xabab8000, 8)  # Masked FISTP invalid writes integer indefinite.
+    code += b'\xdb\xe3' + operand(b'\xd9\x2d', 40) + operand(b'\xdd\x05', 16)
+    code += operand(b'\xdb\x1d', 24) + load_eax(24) + guard(2, 9)  # Unmasked invalid leaves memory intact.
+    code += b'\x31\xc0\xdf\xe0\x25\x81\xb8\0\0' + guard(0xb881, 10)  # No pop on invalid.
+    image = fixture(code + b'\xdb\xe3' + return_value(STACK_OPS_PASS))
+    struct.pack_into('<ddQ', image, DATA_RAW, 2.5, -2.5, 0x7ff8000000000001)
+    struct.pack_into('<H', image, DATA_RAW + 32, 0x077f)
+    struct.pack_into('<H', image, DATA_RAW + 40, 0x037e)
+    return image
+
+
 class X87Tests(unittest.TestCase):
     def run_image(self, image):
         with tempfile.TemporaryDirectory() as directory:
@@ -142,6 +170,10 @@ class X87Tests(unittest.TestCase):
     def test_arithmetic_directions_pop_and_rounding(self):
         run = self.run_image(arithmetic_fixture())
         self.assertEqual((run.returncode, run.stdout, run.stderr), (ARITHMETIC_PASS, "", ""))
+
+    def test_stack_exchange_comparisons_and_integer_stores(self):
+        run = self.run_image(stack_ops_fixture())
+        self.assertEqual((run.returncode, run.stdout, run.stderr), (STACK_OPS_PASS, "", ""))
 
     def test_wide_store_checks_the_full_range(self):
         address = 0x400000 + TEXT_RVA + ENTRY_OFFSET

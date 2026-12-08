@@ -210,19 +210,61 @@ static Operation x87_binary(Instruction *ins, Operand rm, unsigned sub, uint8_t 
     return X87_ARITHMETIC;
 }
 
+static Operation x87_compare(Instruction *ins, Operand source, unsigned options)
+{
+    ins->src = source;
+    ins->condition = (uint8_t)options;
+    return X87_COMPARE;
+}
+
+static Operation x87_compare_opcode(Instruction *ins, Operand rm, unsigned sub, uint8_t opcode)
+{
+    if (rm.kind == MEMORY) {
+        if ((opcode != 0xd8 && opcode != 0xdc) || (sub != 2 && sub != 3)) return INVALID;
+        rm.width = opcode == 0xd8 ? 4 : 8;
+        return x87_compare(ins, rm, sub - 2);
+    }
+    if (opcode == 0xd8 && (sub == 2 || sub == 3)) return x87_compare(ins, rm, sub - 2);
+    if (opcode == 0xdd && (sub == 4 || sub == 5)) return x87_compare(ins, rm, X87_COMPARE_QUIET | (sub - 4));
+    if ((opcode == 0xdb || opcode == 0xdf) && (sub == 5 || sub == 6)) {
+        unsigned options = X87_COMPARE_EFLAGS | (opcode == 0xdf ? 1 : 0);
+        if (sub == 5) options |= X87_COMPARE_QUIET;
+        return x87_compare(ins, rm, options);
+    }
+    if (opcode == 0xde && sub == 3 && rm.reg == 1) return x87_compare(ins, rm, 2);
+    if (opcode == 0xda && sub == 5 && rm.reg == 1) return x87_compare(ins, rm, X87_COMPARE_QUIET | 2);
+    if (opcode == 0xd9 && sub == 4 && rm.reg == 4) return x87_compare(ins, imm(0), 0);
+    return INVALID;
+}
+
+static Operation x87_integer(Instruction *ins, Operand rm, unsigned extension, uint8_t opcode)
+{
+    if (opcode != 0xdb && opcode != 0xdf) return INVALID;
+    rm.width = opcode == 0xdb ? 4 : extension >= 5 ? 8 : 2;
+    if (extension == 0 || (extension == 5 && opcode == 0xdf)) {
+        ins->src = rm;
+        return X87_LOAD_INTEGER;
+    }
+    if (extension == 2 || extension == 3 || (extension == 7 && opcode == 0xdf)) {
+        ins->dst = rm;
+        ins->third = extension != 2;
+        return X87_STORE_INTEGER;
+    }
+    return INVALID;
+}
+
 static Operation x87(Decoder *d, uint8_t opcode)
 {
     Operand rm = modrm(d, 2);
     Instruction *ins = d->ins;
     unsigned extension = d->sub;
+    Operation op = x87_compare_opcode(ins, rm, extension, opcode);
+    if (op != INVALID) return op;
     if (opcode == 0xd8 || opcode == 0xdc || opcode == 0xde)
         return x87_binary(ins, rm, extension, opcode);
     if (rm.kind == MEMORY) {
-        if ((opcode == 0xdb && extension == 0) || (opcode == 0xdf && (extension == 0 || extension == 5))) {
-            rm.width = opcode == 0xdb ? 4 : extension == 0 ? 2 : 8;
-            ins->src = rm;
-            return X87_LOAD_INTEGER;
-        }
+        op = x87_integer(ins, rm, extension, opcode);
+        if (op != INVALID) return op;
         ins->src = ins->dst = rm;
         if (opcode == 0xd9 && extension == 5) return X87_LOAD_CONTROL;
         if (opcode == 0xd9 && extension == 7) return X87_STORE_CONTROL;
@@ -237,6 +279,9 @@ static Operation x87(Decoder *d, uint8_t opcode)
         return X87_WAIT; /* FNOP checks for pending exceptions. */
     } else if (opcode == 0xd9 && extension == 4 && rm.reg <= 1) {
         return rm.reg ? X87_ABS : X87_NEGATE;
+    } else if (opcode == 0xd9 && extension == 1) {
+        ins->src = rm;
+        return X87_EXCHANGE;
     }
     return x87_real(ins, rm, extension, opcode);
 }

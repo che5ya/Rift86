@@ -143,7 +143,7 @@ static R86Result execute(R86Context *cpu, const Machine *m, uint32_t sentinel, u
         } else if (op == STRING) {
             if (!r86_string_step(m, cpu, &ins, &fault))
                 return report(&ins, R86_MEMORY_FAULT, fault);
-        } else if (op >= X87_WAIT && op <= X87_ARITHMETIC) {
+        } else if (op >= X87_WAIT && op <= X87_STORE_INTEGER) {
             R86Status s = r86_x87_step(m, cpu, &ins, op, &fault);
             if (s != R86_RETURNED) return report(&ins, s, fault);
             cpu->eip += ins.length;
