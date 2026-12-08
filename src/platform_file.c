@@ -266,6 +266,7 @@ uint32_t r86_platform_file(R86PlatformCall *c)
     case R86P_ReadFile: case R86P_WriteFile: return read_write(c);
     case R86P_GetFileSize: case R86P_SetFilePointer: return extent(c);
     case R86P_GetFileAttributesW: case R86P_CreateDirectoryW: return path_op(c);
+    case R86P_GetFullPathNameW: return r86_platform_full_path(c);
     case R86P_SetEndOfFile:
         err = handle(c, c->a[0], &native);
         if (!err && (c->a[0] > R86_FILE_HANDLES ||

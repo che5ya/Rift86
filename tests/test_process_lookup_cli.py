@@ -125,6 +125,20 @@ def system_directory_fixture():
     return image(['GetSystemDirectoryW', 'LoadLibraryW', 'FreeLibrary'], code)
 
 
+def full_path_fixture():
+    path = 'missing/../한글.pdf\0'.encode('utf-16-le')
+    length, part, output = 0x130, 0x134, 0x160
+    code = call(0, va(SOURCE), 0, 0, 0) + guard(0, 1, nonzero=True)
+    code += b'\x48' + store_eax(length)
+    code += call(0, va(SOURCE), 96, va(output), va(part))
+    code += b'\x3b\x05' + dword(va(length)) + b'\x74\x06' + return_value(2)
+    code += load_eax(part) + guard(0, 3, nonzero=True)
+    code += b'\x8b\x00' + guard(0xae00d55c, 4)  # U+D55C U+AE00 at lpFilePart.
+    code += load_eax(part) + b'\x8b\x40\x08' + guard(0x00660064, 5)  # "df".
+    code += load_eax(part) + b'\x0f\xb7\x40\x0c' + guard(0, 6)
+    return image(['GetFullPathNameW'], code, [(SOURCE, path)])
+
+
 def string_type_fixture():
     source, output = SOURCE + 1, DEST + 1  # Unaligned guest WCHAR and WORD arrays.
     text = 'Az7 한\0'.encode('utf-16-le')
@@ -269,6 +283,16 @@ class ProcessLookupTests(unittest.TestCase):
 
     def test_system_directory_size_and_terminator(self):
         self.check(system_directory_fixture())
+
+    def test_full_path_normalizes_unicode_and_returns_file_part(self):
+        self.check(full_path_fixture())
+
+    def test_full_path_rejects_paths_outside_mount(self):
+        code = call(0, va(SOURCE), 0, 0, 0) + guard(0, 1) + call(1) + guard(123, 2)
+        for path in (r'C:\windows\test.pdf', r'..\test.pdf'):
+            with self.subTest(path=path):
+                self.check(image(['GetFullPathNameW', 'GetLastError'], code,
+                                 [(SOURCE, (path + '\0').encode('utf-16-le'))]))
 
     def test_string_type_utf16_length_and_output(self):
         self.check(string_type_fixture())

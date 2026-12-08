@@ -32,7 +32,7 @@ static uint32_t component(R86GuestPath *out, unsigned *used, const uint16_t *raw
 }
 
 
-static uint32_t decode_path(R86PlatformCall *c, uint32_t va, R86GuestPath *out, bool search)
+static uint32_t decode_path(R86PlatformCall *c, uint32_t va, R86GuestPath *out, bool search, bool *trailing)
 {
     if (!va) return 87; /* ERROR_INVALID_PARAMETER */
     uint16_t raw[R86_PATH_UNITS];
@@ -51,6 +51,7 @@ static uint32_t decode_path(R86PlatformCall *c, uint32_t va, R86GuestPath *out, 
     if (size == R86_PATH_UNITS) return 206; /* ERROR_FILENAME_EXCED_RANGE */
     if (!size || (size > 1 && separator(raw[0]) && separator(raw[1]))) return 123;
     if (search && separator(raw[size - 1])) return 123;
+    if (trailing) *trailing = separator(raw[size - 1]);
     unsigned at = 0;
     if (size >= 2 && raw[1] == ':') {
         if (raw[0] != 'R' && raw[0] != 'r') return 123;
@@ -75,10 +76,50 @@ static uint32_t decode_path(R86PlatformCall *c, uint32_t va, R86GuestPath *out, 
 
 uint32_t r86_platform_path(R86PlatformCall *c, uint32_t va, R86GuestPath *out)
 {
-    return decode_path(c, va, out, false);
+    return decode_path(c, va, out, false, NULL);
 }
 
 uint32_t r86_platform_search_path(R86PlatformCall *c, uint32_t va, R86GuestPath *out)
 {
-    return decode_path(c, va, out, true);
+    return decode_path(c, va, out, true, NULL);
+}
+
+static void write_full_path(uint8_t *out, const R86GuestPath *path, unsigned length, bool trailing)
+{
+    static const uint8_t root[] = {'R', 0, ':', 0, '\\', 0};
+    memcpy(out, root, sizeof root);
+    out += sizeof root;
+    for (unsigned i = 0; i < length; ++i) {
+        out[2 * i] = (uint8_t)path->name[i];
+        out[2 * i + 1] = (uint8_t)(path->name[i] >> 8);
+    }
+    if (trailing) {
+        out[2 * length] = '\\';
+        out[2 * length + 1] = 0;
+        ++length;
+    }
+    out[2 * length] = out[2 * length + 1] = 0;
+}
+
+uint32_t r86_platform_full_path(R86PlatformCall *c)
+{
+    R86GuestPath path;
+    bool trailing = false;
+    uint32_t error = decode_path(c, c->a[0], &path, false, &trailing);
+    if (c->fault) return 0;
+    if (error) { c->bridge->last_error = error; return 0; }
+    unsigned length = 0, leaf = 0;
+    for (; path.name[length]; ++length)
+        if (path.name[length] == '\\') leaf = length + 1;
+    trailing = trailing && length != 0;
+    unsigned units = 3 + length + trailing + 1;
+    if (units > R86_PATH_UNITS) { c->bridge->last_error = 206; return 0; }
+    if (c->a[1] < units) return units;
+    uint8_t *out = r86_platform_range(c, c->a[2], 2 * units, true);
+    if (!out) return 0;
+    uint8_t *part = c->a[3] ? r86_platform_range(c, c->a[3], 4, true) : NULL;
+    if (c->a[3] && !part) return 0;
+    write_full_path(out, &path, length, trailing);
+    if (part) r86_put_u32(part, length && !trailing ? c->a[2] + 2 * (3 + leaf) : 0);
+    return units - 1;
 }

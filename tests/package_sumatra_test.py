@@ -16,7 +16,7 @@ from test_pe_temp import temp_fixture
 from test_pe_registry import registry_fixture
 from test_pe_x87 import stack_fixture, x87_fixture
 from test_process_lookup_cli import (
-    dynamic_tls_fixture, file_type_fixture, library_search_fixture, locale_compare_fixture, locale_map_fixture,
+    dynamic_tls_fixture, file_type_fixture, full_path_fixture, library_search_fixture, locale_compare_fixture, locale_map_fixture,
     module_name_fixture, slist_fixture, string_type_fixture, system_directory_fixture, user_locale_fixture,
 )
 from test_window_cli import window_fixture
@@ -104,6 +104,7 @@ def main():
     files["system-directory-control.exe"] = system_directory_fixture()
     files["temp-file-control.exe"] = temp_fixture()
     files["registry-read-control.exe"] = registry_fixture()
+    files["full-path-control.exe"] = full_path_fixture()
     for source, name in (("sumatra_test.cmd", "run-test.cmd"), ("sumatra_release.ps1", "get-guest.ps1")):
         files[name] = (TESTS / source).read_text(encoding="ascii").replace("\n", "\r\n").encode("ascii")
     files["SHA256.txt"] = "".join(
