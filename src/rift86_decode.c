@@ -100,6 +100,7 @@ static Operation extended(Decoder *d)
     }
     if (b == 0xa2) return CPUID;
     if (b == 0xb0 || b == 0xb1) return pair(d, CMPXCHG, (b & 1) ? d->width : 1, false);
+    if (b == 0xc0 || b == 0xc1) return pair(d, XADD, (b & 1) ? d->width : 1, false);
     if (b == 0xbc || b == 0xbd) return pair(d, b == 0xbc ? BSF : BSR, d->width, true);
     if (b >= 0xc8 && b <= 0xcf && d->width == 4) {
         ins->dst = ins->src = reg(b & 7, 4);
@@ -262,7 +263,7 @@ Operation r86_decode(GuestMemory code, Instruction *ins)
     Operation op = d.failed ? INVALID : simple(&d, b);
     if (d.failed) return INVALID;
     /* The runner executes a whole read/modify/write on the one guest thread. */
-    bool lockable = op == CMPXCHG || op == INC || op == DEC;
+    bool lockable = op == CMPXCHG || op == INC || op == DEC || op == XADD;
     if (lock && (!lockable || ins->dst.kind != MEMORY || ins->repeat)) op = INVALID;
     /* F2 is BND on near control transfers when MPX is enabled. Here MPX
      * is disabled, so the encoded target and stack effects are unchanged. */

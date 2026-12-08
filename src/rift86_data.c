@@ -101,12 +101,29 @@ static bool compare_exchange(const Machine *m, R86Context *cpu, const Instructio
     return true;
 }
 
+/* Intel SDM Vol. 2, XCHG and XADD. XADD writes the sum last when the
+ * registers alias. Store through a memory operand before changing its base. */
+static bool exchange(const Machine *m, R86Context *cpu, const Instruction *ins,
+                     Operation op, uint32_t *fault)
+{
+    uint32_t x, y, flags = cpu->eflags;
+    if (!r86_read(m, cpu, ins->src, &y, fault) || !r86_read(m, cpu, ins->dst, &x, fault))
+        return false;
+    uint32_t value = op == XADD ? r86_alu(ADD, x, y, ins->dst.width, &flags) : y;
+    if (ins->dst.kind == REGISTER) r86_write(m, cpu, ins->src, x, fault);
+    if (!r86_write(m, cpu, ins->dst, value, fault)) return false;
+    if (ins->dst.kind == MEMORY) r86_write(m, cpu, ins->src, x, fault);
+    cpu->eflags = flags;
+    return true;
+}
+
 bool r86_data_step(const Machine *m, R86Context *cpu, const Instruction *ins,
                    Operation op, uint32_t *fault)
 {
     uint32_t x, y, value, flags = cpu->eflags;
     if (op == NOP) return true;
     if (op == CMPXCHG) return compare_exchange(m, cpu, ins, fault);
+    if (op == XCHG || op == XADD) return exchange(m, cpu, ins, op, fault);
     if (op == CPUID) {
         /* Virtual scalar IA-32 CPU: leaf 1, no optional SIMD extensions. */
         uint32_t leaf = cpu->reg[R86_EAX];
@@ -136,10 +153,6 @@ bool r86_data_step(const Machine *m, R86Context *cpu, const Instruction *ins,
         }
         else {
             if (!r86_read(m, cpu, ins->dst, &x, fault)) return false;
-            if (op == XCHG) {
-                /* The ModR/M r/m destination is validated before the register changes. */
-                return r86_write(m, cpu, ins->dst, y, fault) && r86_write(m, cpu, ins->src, x, fault);
-            }
             if (op >= ROL && op <= RCR) {
                 value = r86_rotate(op, x, y, ins->dst.width, &flags);
             } else if (op == SHLD || op == SHRD) {

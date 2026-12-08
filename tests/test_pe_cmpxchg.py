@@ -43,6 +43,26 @@ def cmpxchg_fixture():
         expect_equal(b"\x81\xfa", flags)
         expect_equal(b"\x81\x38", expected)
 
+    dword(b"\xbb", 1)
+    code.extend(b"\xf0\x0f\xc1\x18")  # LOCK XADD DWORD PTR [EAX], EBX.
+    code.extend(b"\x9c\x5a\x81\xe2\xd5\x08\0\0")
+    expect_equal(b"\x81\xfa", 0x894)
+    expect_equal(b"\x81\xfb", 0x7fffffff)
+    expect_equal(b"\x81\x38", 0x80000000)
+
+    dword(b"\xbb", address)
+    dword(b"\xc7\x00", 3)
+    code.extend(b"\xf0\x0f\xc1\x1b")  # EBX is also the base of the destination.
+    expect_equal(b"\x81\xfb", 3)
+    expect_equal(b"\x81\x38", address + 3)
+
+    dword(b"\xb8", 17)
+    code.extend(b"\x0f\xc1\xc0")  # XADD EAX, EAX must leave the sum.
+    expect_equal(b"\x3d", 34)
+    dword(b"\xb8", 0xabcd2001)
+    code.extend(b"\x0f\xc0\xe0")  # XADD AL, AH.
+    expect_equal(b"\x3d", 0xabcd0121)
+
     code.extend(b"\x5b" + return_value(42))
     for displacement in branches:
         struct.pack_into("<i", code, displacement, len(code) - displacement - 4)
@@ -82,7 +102,7 @@ class CmpxchgTests(unittest.TestCase):
                 self.assertEqual((run.returncode, run.stdout), (0, f"{expected}\n"), run.stderr)
 
     def test_lock_rejects_register_destinations_and_non_rmw_opcodes(self):
-        for opcode in (b"\x0f\xb1\xc8", b"\xff\xc0", b"\xff\xc8", b"\x89\x0b", b"\x90"):
+        for opcode in (b"\x0f\xb1\xc8", b"\x0f\xc1\xc0", b"\xff\xc0", b"\xff\xc8", b"\x89\x0b", b"\x90"):
             with self.subTest(opcode=opcode.hex()):
                 run = self.run_guest(fixture(b"\xf0" + opcode + b"\xc3"))
                 self.assertEqual(run.returncode, 1, run.stderr)
