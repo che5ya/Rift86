@@ -118,7 +118,7 @@ Surface RT에서 `build/Rift86-SurfaceRT-Notepad2.zip`을 풀고 그 폴더의 `
 
 ## SumatraPDF 3.1.2 열람 시험
 
-아래 ARM32 도구 체인으로 `make device-sumatra-test`를 실행해 Surface RT용 ZIP을 빌드합니다. `build/Rift86-SurfaceRT-SumatraPDF.zip`을 새 폴더에 풀고 데스크톱이 표시된 상태에서 `run-test.cmd`를 실행합니다. 대조 시험 28건을 수행한 뒤 공식 i386 포터블 배포본으로 SumatraPDF를 실행합니다. 스크립트 옆에 `SumatraPDF-3.1.2.zip`이 없으면 자동으로 내려받고 고정된 해시와 대조합니다. 매번 새 작업 폴더와 별도 뷰어 설정을 사용합니다.
+아래 ARM32 도구 체인으로 `make device-sumatra-test`를 실행해 Surface RT용 ZIP을 빌드합니다. `build/Rift86-SurfaceRT-SumatraPDF.zip`을 새 폴더에 풀고 데스크톱이 표시된 상태에서 `run-test.cmd`를 실행합니다. 대조 시험 30건을 수행한 뒤 공식 i386 포터블 배포본으로 SumatraPDF를 실행합니다. 스크립트 옆에 `SumatraPDF-3.1.2.zip`이 없으면 자동으로 내려받고 고정된 해시와 대조합니다. 매번 새 작업 폴더와 별도 뷰어 설정을 사용합니다.
 
 자동 시험은 생성한 PDF를 열고 마지막 쪽으로 이동해 3쪽의 표식이 표시되는지 확인합니다. 2쪽과 3쪽으로 이동하고 200% 확대에서 색 표식이 화면에 차지하는 면적이 커지는지 확인합니다. 종료 후 새 프로세스에서 1쪽을 다시 엽니다. `result.txt`에 단계별 결과, 생략한 시험과 Rift86 진단 로그가 기록됩니다. 마지막 실기 시험에서는 게스트 시작 코드까지 실행했습니다. [시험 프로그램](tests/sumatra_driver.c) · [Windows 기준 시험](.github/workflows/windows-sumatra-reference.yml)
 
@@ -175,6 +175,12 @@ Windows RT 8.1(ARM32, 빌드 6.3.9600)을 실행하는 Surface RT에서는 `c8e3
 `8b7d9e3`의 Windows x64용 Rift86은 모듈 스냅샷과 확장 메모리 상태를 포함해 대조 시험 27건을 통과했습니다. SumatraPDF는 모듈 목록과 메모리 정보를 읽은 뒤 `0x004cb565`의 x87 `FILD`에 도달했습니다. [Windows 시험 결과](https://github.com/che5ya/Rift86/actions/runs/48102202748/job/147604262080)
 
 `8515468`의 Windows x64용 Rift86은 대조 시험 28건을 모두 통과했습니다. 네이티브 x86도 새 대조 시험과 열람 시험 7단계를 통과했습니다. Rift86은 `FILD`를 처리한 뒤 첫 페이지를 렌더링하기 전 `0x004cb575`의 x87 `FCHS`(`D9 E0`)에서 멈췄습니다. [Windows 시험 결과](https://github.com/che5ya/Rift86/actions/runs/48102842058/job/147606502543)
+
+1세대 Surface RT의 Windows RT 8.1(ARM32, 빌드 6.3.9600)에서 `10828fd`의 대조 시험 28건을 모두 통과했습니다. SumatraPDF는 모듈과 메모리 정보를 읽고 `FILD`를 처리한 뒤 같은 `FCHS`에서 멈췄습니다. 첫 페이지는 표시되지 않았고 시험 프로그램은 코드 2로 종료했습니다.
+
+`b15529f`의 Windows x64용 Rift86은 대조 시험 29건을 통과했습니다. 네이티브 x86은 새 x87 산술 대조 시험과 열람 시험 7단계를 통과했습니다. Rift86은 `FCHS`를 지나 `0x004cb58d`의 x87 `FXCH ST(1)`(`D9 C9`)까지 진행했습니다. [Windows 시험 결과](https://github.com/che5ya/Rift86/actions/runs/48108167645/job/147625522102)
+
+`45ae177`의 Windows x64용 Rift86은 x87 레지스터 교환, 비교, 정수 저장을 포함한 대조 시험 30건을 모두 통과했습니다. SumatraPDF는 `FXCH`를 지난 뒤 첫 페이지를 표시하기 전 `0x0066d45f`의 `FLDLG2`(`D9 EC`)에서 멈췄습니다. 같은 명령 시퀀스 뒤쪽에 `FYL2X`도 확인됐습니다. 네이티브 x86은 새 대조 시험과 열람 시험 7단계를 통과했습니다. [Windows 시험 결과](https://github.com/che5ya/Rift86/actions/runs/48109885386/job/147631683340)
 
 ## 7-Zip 25.01 기동 시험 이력
 
