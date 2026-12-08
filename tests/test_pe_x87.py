@@ -58,8 +58,16 @@ def stack_fixture():
     code += b"\x31\xc0\xdf\xe0\x25\x3f\x38\x00\x00" + guard(0x20, 10)  # TOP and #P.
     code += absolute(b"\xdd\x1d", 16) + load_eax(20) + guard(0xfff80000, 11)  # Masked underflow.
     code += b"\x31\xc0\xdf\xe0\x25\x41\x38\x00\x00" + guard(0x0841, 12)
+    code += b"\xdb\xe3" + absolute(b"\xdd\x05", 32) + absolute(b"\xd9\x1d", 24)
+    code += load_eax(24) + guard(0x00800000, 13)  # Round up to the smallest normal.
+    code += b"\x31\xc0\xdf\xe0\x25\x3f\x00\x00\x00" + guard(0x20, 14)
+    code += b"\xdb\xe3" + absolute(b"\xd9\x2d", 48)
+    code += absolute(b"\xdd\x05", 40) + absolute(b"\xd9\x1d", 24)
+    code += load_eax(24) + guard(0x00800000, 15)  # Unmasked underflow suppresses the store and pop.
+    code += b"\x31\xc0\xdf\xe0\x25\xff\x38\x00\x00" + guard(0x3890, 16) + b"\xdb\xe3"
     image = fixture(code + return_value(STACK_PASS))
     struct.pack_into("<QII", image, DATA_RAW, 0x3ff0000010000000, 0x0b7f, 0x80000000)
+    struct.pack_into("<QQH", image, DATA_RAW + 32, 0x380ffffff0000000, 0x36a0000000000000, 0x036f)
     return image
 
 

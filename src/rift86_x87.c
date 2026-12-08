@@ -83,10 +83,11 @@ static RealStore round_significand(uint64_t sig, unsigned shift, unsigned mode, 
     return (RealStore){whole + up, FP_PRECISION, up};
 }
 
-static RealStore narrow(R86X87Value value, RealFormat fmt, unsigned mode)
+static RealStore narrow(R86X87Value value, RealFormat fmt, uint16_t cw)
 {
     uint64_t limit = UINT64_C(1) << fmt.fraction;
     unsigned max_exp = 2 * fmt.bias + 1;
+    unsigned mode = (cw >> 10) & 3;
     bool negative = (value.sign_exponent & EXT_SIGN) != 0;
     uint64_t sign = negative ? (uint64_t)(max_exp + 1) * limit : 0;
     int exp = value.sign_exponent & EXT_EXP;
@@ -96,15 +97,20 @@ static RealStore narrow(R86X87Value value, RealFormat fmt, unsigned mode)
     }
     if (!value.significand) return (RealStore){.bits = sign};
     exp += fmt.bias - EXT_BIAS;
-    unsigned shift = 63 - fmt.fraction + (exp < 1 ? (unsigned)(1 - exp) : 0);
+    unsigned precision_shift = 63 - fmt.fraction;
+    unsigned shift = precision_shift + (exp < 1 ? (unsigned)(1 - exp) : 0);
     RealStore result = round_significand(value.significand, shift, mode, negative);
     if (exp < 1) {
-        if (result.flags) result.flags |= FP_UNDERFLOW;
+        /* Test tininess after rounding to precision with an unbounded exponent. */
+        bool tiny = exp < 0 || round_significand(value.significand, precision_shift, mode, negative).bits < 2 * limit;
+        if (tiny && !(cw & FP_UNDERFLOW)) return (RealStore){.flags = FP_UNDERFLOW};
+        if (tiny && result.flags) result.flags |= FP_UNDERFLOW;
         result.bits |= sign; /* A carry into bit fraction is the smallest normal. */
         return result;
     }
     if (result.bits == 2 * limit) { ++exp; result.bits >>= 1; }
     if (exp >= (int)max_exp) {
+        if (!(cw & FP_OVERFLOW)) return (RealStore){.flags = FP_OVERFLOW};
         bool infinity = mode == 0 || (mode == 1 && negative) || (mode == 2 && !negative);
         return (RealStore){sign | ((max_exp * limit) - !infinity), FP_OVERFLOW | FP_PRECISION, infinity};
     }
@@ -153,7 +159,7 @@ static R86Status store_real(const Machine *m, const R86Context *cpu, R86X87 *x87
     x87->status &= ~ROUND_UP;
     if (!occupied && raise_flags(x87, FP_INVALID | STACK_FAULT)) return R86_RETURNED;
     if (p) {
-        RealStore output = narrow(value, real_format(dest.width), (control(x87) >> 10) & 3);
+        RealStore output = narrow(value, real_format(dest.width), control(x87));
         if (output.rounded_up) x87->status |= ROUND_UP;
         if (raise_flags(x87, output.flags) & (FP_OVERFLOW | FP_UNDERFLOW)) return R86_RETURNED;
         for (unsigned i = 0; i < dest.width; ++i) p[i] = (uint8_t)(output.bits >> (8 * i));
