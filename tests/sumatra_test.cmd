@@ -180,9 +180,24 @@ set "control_rc=%ERRORLEVEL%"
 if "%control_rc%"=="49" goto :string_type_pass
 >>"%report%" echo [string-type-control] FAIL (exit=%control_rc%)
 set "checks_failed=1"
-goto :obtain
+goto :locale_map
 :string_type_pass
 >>"%report%" echo [string-type-control] PASS (exit=49)
+
+:locale_map
+if "%route%"=="Native x86" goto :locale_map_native
+"%kit%\rift86-run.exe" --trace --process "%kit%\locale-map-control.exe" <nul >>"%report%" 2>&1
+goto :locale_map_result
+:locale_map_native
+"%kit%\locale-map-control.exe" <nul >>"%report%" 2>&1
+:locale_map_result
+set "control_rc=%ERRORLEVEL%"
+if "%control_rc%"=="49" goto :locale_map_pass
+>>"%report%" echo [locale-map-control] FAIL (exit=%control_rc%)
+set "checks_failed=1"
+goto :obtain
+:locale_map_pass
+>>"%report%" echo [locale-map-control] PASS (exit=49)
 
 :obtain
 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%kit%\get-guest.ps1" >>"%report%" 2>&1

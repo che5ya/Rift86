@@ -1,9 +1,7 @@
 /* Notepad2's code-page checks and Scintilla's input-language query use these
  * Win86emu kernel32/user32/gdi32 stdcall signatures. */
-#ifndef _WIN32
-#define _POSIX_C_SOURCE 200809L
-#endif
 #include "process_locale.h"
+#include "process_nls.h"
 #include "pe_bytes.h"
 #include "platform_internal.h"
 
@@ -15,25 +13,19 @@
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
-#else
-#include <locale.h>
-#include <wctype.h>
 #endif
 
-typedef enum { CP_INFO, CP_VALID, LEAD_BYTE, INFO_A, INFO_W, KEYBOARD, CHARSET, STRING_TYPE } LocaleOp;
+typedef enum { CP_INFO, CP_VALID, LEAD_BYTE, INFO_A, INFO_W, KEYBOARD, CHARSET, STRING_TYPE, MAP_STRING } LocaleOp;
 static const struct { const char *dll, *name; LocaleOp op; unsigned n; } exports[] = {
     {"KERNEL32.dll", "GetCPInfo", CP_INFO, 2}, {"KERNEL32.dll", "IsValidCodePage", CP_VALID, 1},
     {"KERNEL32.dll", "IsDBCSLeadByteEx", LEAD_BYTE, 2},
     {"KERNEL32.dll", "GetLocaleInfoA", INFO_A, 4}, {"KERNEL32.dll", "GetLocaleInfoW", INFO_W, 4},
     {"KERNEL32.dll", "GetStringTypeW", STRING_TYPE, 4},
+    {"KERNEL32.dll", "LCMapStringW", MAP_STRING, 6},
     {"USER32.dll", "GetKeyboardLayout", KEYBOARD, 1},
     {"GDI32.dll", "TranslateCharsetInfo", CHARSET, 3}
 };
 
-typedef struct {
-    R86PlatformBridge *b;
-    uint32_t a[4], *value;
-} LocaleCall;
 enum { NUM_EXPORTS = sizeof exports / sizeof exports[0] };
 
 static unsigned lookup(const R86ProcessImport *s)
@@ -48,14 +40,14 @@ int r86_locale_supported(const R86ProcessImport *symbol)
     return lookup(symbol) != NUM_EXPORTS;
 }
 
-static int fail(LocaleCall *c, uint32_t error)
+static int fail(R86LocaleCall *c, uint32_t error)
 {
     c->b->last_error = error;
     *c->value = 0;
     return 1;
 }
 
-static int copy_out(LocaleCall *c, uint32_t va, const void *src, size_t n)
+static int copy_out(R86LocaleCall *c, uint32_t va, const void *src, size_t n)
 {
     uint8_t *out = r86_process_span(c->b->process, va, n, 1);
     if (!out) { *c->value = va; return -1; }
@@ -72,7 +64,7 @@ static bool portable_page(uint32_t page)
 }
 #endif
 
-static int cp_info(LocaleCall *c)
+static int cp_info(R86LocaleCall *c)
 {
     uint32_t cp = c->a[0];
     uint8_t data[20] = {0}; /* CPINFO on x86: MaxCharSize, DefaultChar[2], LeadByte[12]. */
@@ -92,7 +84,7 @@ static int cp_info(LocaleCall *c)
     return copy_out(c, c->a[1], data, sizeof data);
 }
 
-static int charset_info(LocaleCall *c)
+static int charset_info(R86LocaleCall *c)
 {
     enum { FROM_CHARSET = 1, FROM_PAGE, FROM_SIGNATURE, FROM_LOCALE = 0x1000 };
     uint32_t source = c->a[0], dst = c->a[1], kind = c->a[2];
@@ -128,7 +120,7 @@ static int charset_info(LocaleCall *c)
 }
 
 #ifdef _WIN32
-static int locale_info(LocaleCall *c, bool wide)
+static int locale_info(R86LocaleCall *c, bool wide)
 {
     uint32_t lcid = c->a[0], flags = c->a[1], va = c->a[2], capacity = c->a[3];
     if (capacity > INT_MAX || (capacity && !va)) return fail(c, 87);
@@ -150,7 +142,7 @@ static int locale_info(LocaleCall *c, bool wide)
     return status;
 }
 #else
-static int locale_info(LocaleCall *c, bool wide)
+static int locale_info(R86LocaleCall *c, bool wide)
 {
     uint32_t lcid = c->a[0], flags = c->a[1], capacity = c->a[3];
     if (lcid != 0x0409 && lcid != 0x0400 && lcid != 0x0800 && lcid != 0) return fail(c, 87);
@@ -173,7 +165,7 @@ static int locale_info(LocaleCall *c, bool wide)
 }
 #endif
 
-static int scalar(LocaleCall *c, LocaleOp op)
+static int scalar(R86LocaleCall *c, LocaleOp op)
 {
     uint32_t arg = c->a[0];
     if (op == KEYBOARD) {
@@ -202,72 +194,6 @@ static int scalar(LocaleCall *c, LocaleOp op)
     return 1;
 }
 
-#ifndef _WIN32
-static uint16_t portable_type(uint16_t ch, locale_t locale)
-{
-    uint16_t flags = (iswupper_l(ch, locale) ? 1 : 0) | (iswlower_l(ch, locale) ? 2 : 0) |
-        (iswdigit_l(ch, locale) ? 4 : 0) | (iswspace_l(ch, locale) ? 8 : 0) |
-        (iswpunct_l(ch, locale) ? 0x10 : 0) | (iswcntrl_l(ch, locale) ? 0x20 : 0) |
-        (iswblank_l(ch, locale) ? 0x40 : 0) | (iswxdigit_l(ch, locale) ? 0x80 : 0) |
-        (iswalpha_l(ch, locale) ? 0x100 : 0);
-    return (uint16_t)(flags | (flags || iswprint_l(ch, locale) ? 0x200 : 0));
-}
-#endif
-
-static uint32_t classify(uint32_t type, const uint8_t *source, unsigned units, uint16_t *result)
-{
-#ifdef _WIN32
-    size_t bytes = (size_t)units * sizeof(WCHAR);
-    WCHAR *aligned = malloc(bytes);
-    if (!aligned) return 8;
-    memcpy(aligned, source, bytes);
-    uint32_t error = GetStringTypeW(type, aligned, (int)units, result) ? 0 : GetLastError();
-    free(aligned);
-    return error;
-#else
-    /* Linux supplies CTYPE1 character classes. Windows provides its own
-     * data for bidirectional layout and script-specific classifications. */
-    if (type != 1) return 120;
-    locale_t locale = newlocale(LC_CTYPE_MASK, "C.UTF-8", (locale_t)0);
-    if (!locale) return 120;
-    for (unsigned i = 0; i < units; ++i) result[i] = portable_type(pe_u16(source + 2u * i), locale);
-    freelocale(locale);
-    return 0;
-#endif
-}
-
-static unsigned terminated_units(const R86Process *p, uint32_t va, const uint8_t *source)
-{
-    size_t units = (p->image->size - (va - p->image->base)) / 2;
-    for (unsigned i = 0; i < units && i < INT_MAX; ++i)
-        if (!pe_u16(source + 2u * i)) return i + 1;
-    return 0;
-}
-
-static int string_type(LocaleCall *c)
-{
-    uint32_t type = c->a[0], src = c->a[1], dst = c->a[3];
-    int32_t count = (int32_t)c->a[2];
-    if (type != 1 && type != 2 && type != 4) return fail(c, 1004);
-    if (!src || !dst || src == dst || !count) return fail(c, 87);
-    R86Process *p = c->b->process;
-    const uint8_t *in = r86_process_span(p, src, count < 0 ? 2 : (size_t)count * 2, 0);
-    if (!in) { *c->value = src; return -1; }
-    unsigned units = count < 0 ? terminated_units(p, src, in) : (unsigned)count;
-    if (!units) { *c->value = src; return -1; }
-    size_t bytes = (size_t)units * 2;
-    uint8_t *out = r86_process_span(p, dst, bytes, 1);
-    if (!out) { *c->value = dst; return -1; }
-    uint16_t *result = malloc(bytes);
-    if (!result) return fail(c, 8);
-    uint32_t error = classify(type, in, units, result);
-    if (!error) memcpy(out, result, bytes);
-    free(result);
-    if (error) return fail(c, error);
-    *c->value = 1;
-    return 1;
-}
-
 int r86_locale_dispatch(R86PlatformBridge *b, const R86ProcessImport *symbol,
                         uint32_t args_va, uint32_t *argc, uint32_t *value)
 {
@@ -276,12 +202,13 @@ int r86_locale_dispatch(R86PlatformBridge *b, const R86ProcessImport *symbol,
     unsigned n = exports[i].n;
     const uint8_t *args = r86_process_span(b->process, args_va, n * 4, 0);
     if (!args || *argc < n) { *value = args_va; return -1; }
-    LocaleCall c = {.b = b, .value = value};
+    R86LocaleCall c = {.b = b, .value = value};
     for (unsigned j = 0; j < n; ++j) c.a[j] = pe_u32(args + j * 4);
     *argc = n;
     LocaleOp op = exports[i].op;
     if (op == CP_INFO) return cp_info(&c);
-    if (op == STRING_TYPE) return string_type(&c);
+    if (op == STRING_TYPE) return r86_nls_type(&c);
+    if (op == MAP_STRING) return r86_nls_map(&c);
     if (op == CHARSET) return charset_info(&c);
     if (op == INFO_A || op == INFO_W) return locale_info(&c, op == INFO_W);
     return scalar(&c, op);

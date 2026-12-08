@@ -10,7 +10,9 @@ from test_pe_cfg import cfg_fixture
 from test_pe_cmpxchg import cmpxchg_fixture
 from test_pe_heap import heap_fixture
 from test_pe_tls import tls_fixture
-from test_process_lookup_cli import dynamic_tls_fixture, file_type_fixture, library_search_fixture, string_type_fixture
+from test_process_lookup_cli import (
+    dynamic_tls_fixture, file_type_fixture, library_search_fixture, locale_map_fixture, string_type_fixture,
+)
 from test_window_cli import window_fixture
 
 
@@ -82,6 +84,7 @@ def main():
     files["heap-control.exe"] = heap_fixture()
     files["file-type-control.exe"] = file_type_fixture()
     files["string-type-control.exe"] = string_type_fixture()
+    files["locale-map-control.exe"] = locale_map_fixture()
     for source, name in (("sumatra_test.cmd", "run-test.cmd"), ("sumatra_release.ps1", "get-guest.ps1")):
         files[name] = (TESTS / source).read_text(encoding="ascii").replace("\n", "\r\n").encode("ascii")
     files["SHA256.txt"] = "".join(

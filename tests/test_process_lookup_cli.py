@@ -87,6 +87,22 @@ def string_type_fixture():
     return image(['GetStringTypeW', 'GetLastError'], code, [(source, text), (output, b'\xaa' * 14)])
 
 
+def locale_map_fixture():
+    source, output = SOURCE + 1, DEST + 1
+    text = 'Az한\0'.encode('utf-16-le')
+    lower, upper = (0x7f, 0x100, va(source)), (0x7f, 0x200, va(source))
+    code = call(0, *lower, 0xffffffff, 0, 0) + guard(4, 1)
+    code += call(0, *lower, 0xffffffff, va(output), 4) + guard(4, 2)
+    code += load_eax(output) + guard(0x007a0061, 3)
+    code += load_eax(output + 4) + guard(0x0000d55c, 4)
+    code += call(0, *upper, 3, va(output), 3) + guard(3, 5)
+    code += load_eax(output) + guard(0x005a0041, 6)
+    code += load_eax(output + 8) + guard(0xaaaaaaaa, 7)
+    code += call(0, *upper, 3, va(output), 1) + guard(0, 8)
+    code += call(1) + guard(122, 9)
+    return image(['LCMapStringW', 'GetLastError'], code, [(source, text), (output, b'\xaa' * 12)])
+
+
 def cpp_string_fixture():
     text, obj = 0x1a0, 0x1c0
     code = push(va(text + 8)) + push(va(text)) + b'\xb9' + dword(va(obj))
@@ -184,6 +200,9 @@ class ProcessLookupTests(unittest.TestCase):
 
     def test_string_type_utf16_length_and_output(self):
         self.check(string_type_fixture())
+
+    def test_locale_map_queries_and_bounded_output(self):
+        self.check(locale_map_fixture())
 
     def test_startup_command_line_and_environment_block(self):
         code = call(0) + guard(0, 1, nonzero=True) + store_eax(DEST)
