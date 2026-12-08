@@ -106,6 +106,17 @@ def locale_compare_fixture():
     return image(['CompareStringW', 'GetLastError'], code, text)
 
 
+def system_directory_fixture():
+    output, length = 0xe0, DEST
+    code = call(0, 0, 0) + b'\x83\xf8\x03\x77\x06' + return_value(1)
+    code += b'\x48' + store_eax(length)
+    code += call(0, va(output), 64)
+    code += b'\x3b\x05' + dword(va(length)) + b'\x74\x06' + return_value(2)
+    code += b'\x8b\x04\x45' + dword(va(output) - 4) + guard(0x00320033, 3)
+    code += load_eax(length) + b'\x0f\xb7\x04\x45' + dword(va(output)) + guard(0, 4)
+    return image(['GetSystemDirectoryW'], code)
+
+
 def string_type_fixture():
     source, output = SOURCE + 1, DEST + 1  # Unaligned guest WCHAR and WORD arrays.
     text = 'Az7 한\0'.encode('utf-16-le')
@@ -247,6 +258,9 @@ class ProcessLookupTests(unittest.TestCase):
 
     def test_unicode_locale_comparison(self):
         self.check(locale_compare_fixture())
+
+    def test_system_directory_size_and_terminator(self):
+        self.check(system_directory_fixture())
 
     def test_string_type_utf16_length_and_output(self):
         self.check(string_type_fixture())

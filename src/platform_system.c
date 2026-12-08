@@ -182,16 +182,18 @@ static uint32_t expand_environment(R86PlatformCall *c)
     return units; /* Includes the terminating WCHAR. */
 }
 
-static uint32_t windows_directory(R86PlatformCall *c)
+static uint32_t windows_directory(R86PlatformCall *c, bool system)
 {
-    /* Keep the Windows location in the guest namespace. The host system
-     * directory is outside the mounted working directory. */
-    static const uint8_t path[] = {'R',0,':',0,'\\',0,'W',0,'i',0,'n',0,'d',0,'o',0,'w',0,'s',0,0,0};
-    const uint32_t units = sizeof path / 2;
+    /* Both directory names resolve inside the runner's virtual R: drive. */
+    const char *path = system ? "R:\\Windows\\System32" : "R:\\Windows";
+    const uint32_t units = (uint32_t)strlen(path) + 1;
     if (c->a[1] < units) return units;
-    uint8_t *out = r86_platform_range(c, c->a[0], sizeof path, true);
+    uint8_t *out = r86_platform_range(c, c->a[0], 2 * units, true);
     if (!out) return 0;
-    memcpy(out, path, sizeof path);
+    for (uint32_t i = 0; i < units; ++i) {
+        out[2 * i] = (uint8_t)path[i];
+        out[2 * i + 1] = 0;
+    }
     return units - 1;
 }
 
@@ -225,7 +227,8 @@ uint32_t r86_platform_system(R86PlatformCall *c)
     case R86P_ExpandEnvironmentStringsW: return expand_environment(c);
     case R86P_GetModuleFileNameW:
         return r86_platform_copy_module_name(c, c->bridge->process->module_name_w, 2);
-    case R86P_GetWindowsDirectoryW: return windows_directory(c);
+    case R86P_GetWindowsDirectoryW: return windows_directory(c, false);
+    case R86P_GetSystemDirectoryW: return windows_directory(c, true);
     default: return 0;
     }
 }
