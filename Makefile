@@ -5,10 +5,10 @@ NATIVE_CC ?= $(CC)
 ARM_CC ?= armv7-w64-mingw32-clang
 PYTHON ?= python3
 
-engine := src/rift86.c src/rift86_decode.c src/rift86_data.c src/rift86_alu.c src/rift86_x87.c
-test_headers := src/rift86.h src/rift86_internal.h tests/add_fixture.h
+engine := src/rift86.c src/rift86_decode.c src/rift86_data.c src/rift86_alu.c src/rift86_x87.c src/rift86_x87_math.c
+test_headers := src/rift86.h src/rift86_internal.h src/rift86_x87.h tests/add_fixture.h
 
-adapter_headers := src/win86_adapter.h src/x86emul.h src/rift86.h src/rift86_internal.h
+adapter_headers := src/win86_adapter.h src/x86emul.h src/rift86.h src/rift86_internal.h src/rift86_x87.h
 adapter_library := build/libx86_emu.so
 pe_sources := src/pe_resources.c src/pe_config.c src/pe_tls.c src/import_catalog.c src/pe32.c src/pe_imports.c src/pe_reloc.c
 pe_headers := src/pe_resources.h src/pe_config.h src/pe_tls.h src/notepad2_imports.inc src/sumatra_imports.inc src/import_catalog.h src/pe32.h src/pe_bytes.h src/pe_imports.h src/pe_reloc.h \

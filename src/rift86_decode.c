@@ -191,11 +191,32 @@ static Operation x87_real(Instruction *ins, Operand rm, unsigned sub, uint8_t op
     return sub == 3 ? X87_POP_REAL : INVALID;
 }
 
+static Operation x87_binary(Instruction *ins, Operand rm, unsigned sub, uint8_t opcode)
+{
+    if (sub == 2 || sub == 3) return INVALID;
+    Operand st0 = reg(0, 0);
+    ins->dst = st0;
+    ins->src = rm;
+    if (rm.kind == MEMORY) {
+        if (opcode == 0xde) return INVALID;
+        ins->src.width = opcode == 0xd8 ? 4 : 8;
+    } else if (opcode != 0xd8) {
+        ins->dst = rm;
+        ins->src = st0;
+        if (sub >= 4) sub ^= 1; /* DC/DE reverse the noncommutative opcode pairs. */
+        ins->third = opcode == 0xde;
+    }
+    ins->condition = (uint8_t)sub;
+    return X87_ARITHMETIC;
+}
+
 static Operation x87(Decoder *d, uint8_t opcode)
 {
     Operand rm = modrm(d, 2);
     Instruction *ins = d->ins;
     unsigned extension = d->sub;
+    if (opcode == 0xd8 || opcode == 0xdc || opcode == 0xde)
+        return x87_binary(ins, rm, extension, opcode);
     if (rm.kind == MEMORY) {
         if ((opcode == 0xdb && extension == 0) || (opcode == 0xdf && (extension == 0 || extension == 5))) {
             rm.width = opcode == 0xdb ? 4 : extension == 0 ? 2 : 8;
@@ -214,6 +235,8 @@ static Operation x87(Decoder *d, uint8_t opcode)
         return X87_STORE_STATUS;
     } else if (opcode == 0xd9 && extension == 2 && rm.reg == 0) {
         return X87_WAIT; /* FNOP checks for pending exceptions. */
+    } else if (opcode == 0xd9 && extension == 4 && rm.reg <= 1) {
+        return rm.reg ? X87_ABS : X87_NEGATE;
     }
     return x87_real(ins, rm, extension, opcode);
 }

@@ -1,15 +1,9 @@
 /* Intel SDM Vol. 1, x87 registers and exceptions, and Vol. 2, FLD/FILD/FST/FSTP. */
-#include "rift86_internal.h"
+#include "rift86_x87.h"
 
 enum { RESET_CONTROL = 0x037f, CONTROL_BITS = 0x1f3f, CONTROL_BIT6 = 0x40,
        EXCEPTION_FLAGS = 0x003f, EXCEPTION_SUMMARY = 0x0080, BUSY = 0x8000,
-       FP_INVALID = 0x01, FP_DENORMAL = 0x02, FP_OVERFLOW = 0x08,
-       FP_UNDERFLOW = 0x10, FP_PRECISION = 0x20, STACK_FAULT = 0x40,
-       ROUND_UP = 0x0200, TOP_MASK = 0x3800, TOP_SHIFT = 11,
-       EXT_BIAS = 16383, EXT_EXP = 0x7fff, EXT_SIGN = 0x8000 };
-
-#define INTEGER_BIT (UINT64_C(1) << 63)
-#define QUIET_BIT (UINT64_C(1) << 62)
+       STACK_FAULT = 0x40, ROUND_UP = 0x0200, TOP_MASK = 0x3800, TOP_SHIFT = 11 };
 static const R86X87Value indefinite = {INTEGER_BIT | QUIET_BIT, EXT_SIGN | EXT_EXP};
 
 typedef struct { unsigned fraction; int bias; } RealFormat;
@@ -36,6 +30,12 @@ static unsigned top(const R86X87 *x87)
 static void set_top(R86X87 *x87, unsigned slot)
 {
     x87->status = (uint16_t)((x87->status & ~TOP_MASK) | (slot << TOP_SHIFT));
+}
+
+static void pop_stack(R86X87 *x87, unsigned slot)
+{
+    x87->occupied &= (uint8_t)~(1u << slot);
+    set_top(x87, (slot + 1) & 7);
 }
 
 static unsigned raise_flags(R86X87 *x87, unsigned flags)
@@ -197,10 +197,49 @@ static R86Status store_real(const Machine *m, const R86Context *cpu, R86X87 *x87
         x87->reg[index] = value;
         x87->occupied |= (uint8_t)(1u << index);
     }
-    if (pop) {
-        x87->occupied &= (uint8_t)~(1u << slot);
-        set_top(x87, (slot + 1) & 7);
+    if (pop) pop_stack(x87, slot);
+    return R86_RETURNED;
+}
+
+static R86Status sign_operation(R86X87 *x87, bool negate)
+{
+    unsigned slot = top(x87);
+    x87->status &= ~ROUND_UP;
+    if (!(x87->occupied & (1u << slot))) {
+        if (raise_flags(x87, FP_INVALID | STACK_FAULT)) return R86_RETURNED;
+        x87->reg[slot] = indefinite;
+        x87->occupied |= (uint8_t)(1u << slot);
+    } else if (negate) x87->reg[slot].sign_exponent ^= EXT_SIGN;
+    else x87->reg[slot].sign_exponent &= EXT_EXP;
+    return R86_RETURNED;
+}
+
+static R86Status arithmetic(const Machine *m, const R86Context *cpu, R86X87 *x87,
+                            const Instruction *ins, uint32_t *fault)
+{
+    unsigned flags = 0, slot = top(x87), dest = (slot + ins->dst.reg) & 7;
+    unsigned need = 1u << dest;
+    R86X87Value right;
+    if (ins->src.kind == MEMORY) {
+        uint64_t bits;
+        if (!memory_bits(m, cpu, ins->src, &bits, fault)) return R86_MEMORY_FAULT;
+        right = widen(bits, real_format(ins->src.width), &flags);
+        if (flags & FP_INVALID) right.significand &= ~QUIET_BIT;
+    } else {
+        unsigned index = (slot + ins->src.reg) & 7;
+        right = x87->reg[index];
+        need |= 1u << index;
     }
+    X87Arithmetic result = (x87->occupied & need) != need
+        ? (X87Arithmetic){.value = indefinite, .flags = FP_INVALID | STACK_FAULT}
+        : r86_x87_arithmetic(x87->reg[dest], right, control(x87), (X87Operation)ins->condition, flags);
+    x87->status &= ~ROUND_UP;
+    unsigned unmasked = raise_flags(x87, result.flags);
+    if (result.suppress || (unmasked & (FP_INVALID | FP_DENORMAL | FP_ZERO_DIVIDE))) return R86_RETURNED;
+    if (result.rounded_up) x87->status |= ROUND_UP;
+    x87->reg[dest] = result.value;
+    x87->occupied |= (uint8_t)(1u << dest);
+    if (ins->third) pop_stack(x87, slot);
     return R86_RETURNED;
 }
 
@@ -234,6 +273,8 @@ R86Status r86_x87_step(const Machine *m, R86Context *cpu, const Instruction *ins
     case X87_LOAD_INTEGER: return load_integer(m, cpu, x87, ins->src, fault);
     case X87_STORE_REAL: case X87_POP_REAL:
         return store_real(m, cpu, x87, ins, fault, op == X87_POP_REAL);
+    case X87_NEGATE: case X87_ABS: return sign_operation(x87, op == X87_NEGATE);
+    case X87_ARITHMETIC: return arithmetic(m, cpu, x87, ins, fault);
     default: return R86_UNSUPPORTED;
     }
     return r86_write(m, cpu, ins->dst, value, fault) ? R86_RETURNED : R86_MEMORY_FAULT;

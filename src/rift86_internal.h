@@ -27,6 +27,7 @@ typedef enum {
     WIDE_MUL, WIDE_IMUL, WIDE_DIV, WIDE_IDIV,
     X87_WAIT, X87_LOAD_CONTROL, X87_STORE_CONTROL, X87_STORE_STATUS, X87_CLEAR, X87_INIT,
     X87_LOAD_REAL, X87_LOAD_INTEGER, X87_STORE_REAL, X87_POP_REAL,
+    X87_NEGATE, X87_ABS, X87_ARITHMETIC,
     CALL_DIRECT, CALL_INDIRECT, JMP_DIRECT, JMP_INDIRECT, CONDITIONAL, NEAR_RET
 } Operation;
 
@@ -47,7 +48,7 @@ typedef struct {
     R86Status status;
     Operand dst, src;
     uint32_t extra; /* Third immediate in three-operand IMUL. */
-    bool third;
+    bool third; /* Immediate present for IMUL, or pop after x87 arithmetic. */
 } Instruction;
 
 typedef struct {

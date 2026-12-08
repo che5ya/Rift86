@@ -14,6 +14,7 @@ from test_window_cli import guard
 PASS = 51
 STACK_PASS = 53
 INTEGER_PASS = 58
+ARITHMETIC_PASS = 59
 
 
 def x87_fixture():
@@ -87,6 +88,38 @@ def integer_fixture():
     return image
 
 
+def arithmetic_fixture():
+    def operand(opcode, offset):
+        return opcode + struct.pack('<I', va(offset))
+
+    def stored(high, error, low=0):
+        return operand(b'\xdd\x1d', 48) + load_eax(48) + guard(low, error) + load_eax(52) + guard(high, error)
+
+    code = b'\xdb\xe3\xd9\xe8\xd9\xe0'  # FNINIT; FLD1; FCHS.
+    code += operand(b'\xdd\x05', 0) + b'\xde\xc1'  # 3.5 + (-1), FADDP ST(1), ST(0).
+    code += operand(b'\xd8\x0d', 32)  # FMUL m32 (4.0).
+    code += operand(b'\xdc\x2d', 8)  # FSUBR m64 (20.0 - 10.0).
+    code += operand(b'\xd8\x35', 32) + b'\xd9\xe1'  # FDIV m32; FABS.
+    code += stored(0x40040000, 1)  # 2.5.
+    code += b'\xd9\xe8' + operand(b'\xdd\x05', 16) + b'\xde\xf1'  # FDIVRP ST(1), ST(0): 9 / 1.
+    code += stored(0x40220000, 2)
+    code += b'\xd9\xe8' + operand(b'\xdc\x35', 24)  # 1 / +0.
+    code += b'\x31\xc0\xdf\xe0\x25\x3f\x38\0\0' + guard(0x3804, 3)
+    code += stored(0x7ff00000, 4)
+    code += b'\xdb\xe3' + operand(b'\xd9\x2d', 40)  # PC=24, round toward +infinity.
+    code += b'\xd9\xe8' + operand(b'\xd8\x05', 36)  # 1 + 2^-24.
+    code += b'\x31\xc0\xdf\xe0\x25\x3f\x3a\0\0' + guard(0x3a20, 5)
+    code += stored(0x3ff00000, 6, low=0x20000000)
+    code += b'\xdb\xe3' + operand(b'\xdd\x05', 56) + operand(b'\xdc\x05', 64)
+    code += b'\x31\xc0\xdf\xe0\x25\x3f\0\0\0' + guard(1, 7)  # SNaN raises #I.
+    code += stored(0x7ff80000, 8, low=7)  # The other operand's QNaN is propagated.
+    code += b'\xdb\xe3'  # Restore the default environment before returning.
+    image = fixture(code + return_value(ARITHMETIC_PASS))
+    struct.pack_into('<ddddffH', image, DATA_RAW, 3.5, 20.0, 9.0, 0.0, 4.0, 2 ** -24, 0x087f)
+    struct.pack_into('<QQ', image, DATA_RAW + 56, 0x7ff8000000000007, 0x7ff000000000000b)
+    return image
+
+
 class X87Tests(unittest.TestCase):
     def run_image(self, image):
         with tempfile.TemporaryDirectory() as directory:
@@ -105,6 +138,10 @@ class X87Tests(unittest.TestCase):
     def test_signed_integer_loads(self):
         run = self.run_image(integer_fixture())
         self.assertEqual((run.returncode, run.stdout, run.stderr), (INTEGER_PASS, "", ""))
+
+    def test_arithmetic_directions_pop_and_rounding(self):
+        run = self.run_image(arithmetic_fixture())
+        self.assertEqual((run.returncode, run.stdout, run.stderr), (ARITHMETIC_PASS, "", ""))
 
     def test_wide_store_checks_the_full_range(self):
         address = 0x400000 + TEXT_RVA + ENTRY_OFFSET

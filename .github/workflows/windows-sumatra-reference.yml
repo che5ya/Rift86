@@ -54,7 +54,7 @@ jobs:
             $note = ($key -join "`n").Replace('%','%25').Replace("`r",'%0D').Replace("`n",'%0A')
             $label = if ($code) { 'error' } else { 'notice' }
             Write-Output "::${label} title=$route SumatraPDF (exit $code)::$note"
-            $app = @($lines | Select-String -Pattern '^\[x87-integer-control\]' -Context 0,180 | ForEach-Object { $_.Context.PostContext })
+            $app = @($lines | Select-String -Pattern '^\[x87-arithmetic-control\]' -Context 0,180 | ForEach-Object { $_.Context.PostContext })
             $trace = @($app | Where-Object { $_ -cmatch '^stage=thread|^stage=entry|^stage=import' } | Select-Object -Last 18)
             if ($trace.Count) {
               $note = ($trace -join "`n").Replace('%','%25').Replace("`r",'%0D').Replace("`n",'%0A')
