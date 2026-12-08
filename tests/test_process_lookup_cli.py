@@ -68,6 +68,17 @@ def file_type_fixture():
     return image(['GetStdHandle', 'GetFileType', 'GetLastError'], code)
 
 
+def module_name_fixture():
+    output = 0xe0  # 260 bytes from here fit inside the writable data section.
+    code = call(0, 0, va(output), 260)
+    code += b'\x83\xf8\x04\x77\x06' + return_value(1)  # Require a path longer than ".exe".
+    code += b'\x8b\x80' + dword(va(output) - 3) + guard(0x00657865, 2)  # "exe\0".
+    code += call(0, 0, va(output), 4) + guard(4, 3)
+    code += call(1) + guard(122, 4)
+    code += load_eax(output) + b'\x25' + dword(0xff000000) + guard(0, 5)
+    return image(['GetModuleFileNameA', 'GetLastError'], code)
+
+
 def string_type_fixture():
     source, output = SOURCE + 1, DEST + 1  # Unaligned guest WCHAR and WORD arrays.
     text = 'Az7 한\0'.encode('utf-16-le')
@@ -197,6 +208,9 @@ class ProcessLookupTests(unittest.TestCase):
 
     def test_file_type_for_redirected_stdin_and_invalid_handle(self):
         self.check(file_type_fixture(), stdin=subprocess.DEVNULL)
+
+    def test_ansi_module_path_and_truncation(self):
+        self.check(module_name_fixture())
 
     def test_string_type_utf16_length_and_output(self):
         self.check(string_type_fixture())

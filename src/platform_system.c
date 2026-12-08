@@ -124,29 +124,29 @@ static uint32_t compare_time(R86PlatformCall *c)
     return x == y ? 0 : (x < y ? UINT32_MAX : 1);
 }
 
-static uint32_t file_name(R86PlatformCall *c)
+uint32_t r86_platform_copy_module_name(R86PlatformCall *c, uint32_t source, unsigned width)
 {
     if (c->a[0] && c->a[0] != c->bridge->image->base) {
         c->bridge->last_error = 126; /* ERROR_MOD_NOT_FOUND */
         return 0;
     }
-    uint32_t source = c->bridge->process->module_name_w;
     uint32_t n = 0, limit = c->a[2];
     while (n < limit) {
-        const uint8_t *p = r86_platform_range(c, source + 2 * n, 2, false);
+        const uint8_t *p = r86_platform_range(c, source + width * n, width, false);
         if (!p) return 0;
-        if (!pe_u16(p)) break;
+        if (!(width == 2 ? pe_u16(p) : *p)) break;
         ++n;
     }
     if (n == limit) c->bridge->last_error = 122;
     uint32_t units = n == limit ? n : n + 1;
     if (!units) return 0;
-    uint8_t *out = r86_platform_range(c, c->a[1], 2u * units, true);
+    size_t bytes = (size_t)units * width;
+    uint8_t *out = r86_platform_range(c, c->a[1], bytes, true);
     if (!out) return 0;
-    const uint8_t *in = r86_platform_range(c, source, 2u * units, false);
+    const uint8_t *in = r86_platform_range(c, source, bytes, false);
     if (!in) return 0;
-    memmove(out, in, 2u * (units - 1));
-    out[units * 2 - 2] = out[units * 2 - 1] = 0;
+    memmove(out, in, bytes - width);
+    memset(out + bytes - width, 0, width);
     return n;
 }
 
@@ -223,7 +223,8 @@ uint32_t r86_platform_system(R86PlatformCall *c)
         c->bridge->last_error = 87;
         return 0;
     case R86P_ExpandEnvironmentStringsW: return expand_environment(c);
-    case R86P_GetModuleFileNameW: return file_name(c);
+    case R86P_GetModuleFileNameW:
+        return r86_platform_copy_module_name(c, c->bridge->process->module_name_w, 2);
     case R86P_GetWindowsDirectoryW: return windows_directory(c);
     default: return 0;
     }

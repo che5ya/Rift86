@@ -180,10 +180,8 @@ int r86_process_ansi_lead_byte(unsigned byte)
 #endif
 }
 
-uint32_t r86_process_ansi_command_line(R86Process *p)
+static uint32_t ansi_from_wide(R86Process *p, uint32_t va)
 {
-    if (p->command_line_a) return p->command_line_a;
-    uint32_t va = p->command_line_w;
     const uint8_t *wide = r86_process_span(p, va, 2, 0);
     if (!wide) return 0;
     size_t available = p->image->size - (va - p->image->base);
@@ -197,12 +195,21 @@ uint32_t r86_process_ansi_command_line(R86Process *p)
     if (!length || length > INT_MAX) return 0;
     uint32_t dest = r86_process_alloc(p, (uint32_t)length);
     uint8_t *out = r86_process_span(p, dest, length, 1);
-    if (out && convert(&c, out, length) == length) {
-        p->command_line_a = dest;
-        return dest;
-    }
+    if (out && convert(&c, out, length) == length) return dest;
     r86_process_free(p, dest);
     return 0;
+}
+
+uint32_t r86_process_ansi_command_line(R86Process *p)
+{
+    if (!p->command_line_a) p->command_line_a = ansi_from_wide(p, p->command_line_w);
+    return p->command_line_a;
+}
+
+uint32_t r86_process_ansi_module_name(R86Process *p)
+{
+    if (!p->module_name_a) p->module_name_a = ansi_from_wide(p, p->module_name_w);
+    return p->module_name_a;
 }
 
 static int convert_result(R86LookupCall *call, Conversion *c, uint8_t *used)
