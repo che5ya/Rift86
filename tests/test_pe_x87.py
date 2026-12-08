@@ -17,6 +17,7 @@ INTEGER_PASS = 58
 ARITHMETIC_PASS = 59
 STACK_OPS_PASS = 60
 LOG_PASS = 61
+ROUND_PASS = 62
 
 
 def x87_fixture():
@@ -179,6 +180,24 @@ def log_fixture():
     return image
 
 
+def round_fixture():
+    def operand(opcode, offset):
+        return opcode + struct.pack('<I', va(offset))
+
+    code = b'\xdb\xe3'
+    rounds = ((0, 0, 0x40000000, 0x3820), (2, 8, 0xc0080000, 0x3a20),
+              (4, 8, 0xc0000000, 0x3820), (6, 16, 0x80000000, 0x3820),
+              (0, 24, 0x7ff00000, 0x3800))
+    for i, (mode, x, high, flags) in enumerate(rounds, 1):
+        code += operand(b'\xd9\x2d', 32 + mode) + operand(b'\xdd\x05', x) + b'\xd9\xfc'
+        code += b'\x31\xc0\xdf\xe0\x25\xff\x3a\0\0' + guard(flags, 2 * i - 1)
+        code += operand(b'\xdd\x1d', 40) + load_eax(44) + guard(high, 2 * i)
+        code += b'\xdb\xe3'
+    image = fixture(code + return_value(ROUND_PASS))
+    struct.pack_into('<ddddHHHH', image, DATA_RAW, 2.5, -2.5, -0.5, float('inf'), 0x037f, 0x077f, 0x0b7f, 0x0f7f)
+    return image
+
+
 class X87Tests(unittest.TestCase):
     def run_image(self, image):
         with tempfile.TemporaryDirectory() as directory:
@@ -209,6 +228,10 @@ class X87Tests(unittest.TestCase):
     def test_constants_and_logarithms(self):
         run = self.run_image(log_fixture())
         self.assertEqual((run.returncode, run.stdout, run.stderr), (LOG_PASS, "", ""))
+
+    def test_round_to_integral_extended_value(self):
+        run = self.run_image(round_fixture())
+        self.assertEqual((run.returncode, run.stdout, run.stderr), (ROUND_PASS, "", ""))
 
     def test_wide_store_checks_the_full_range(self):
         address = 0x400000 + TEXT_RVA + ENTRY_OFFSET

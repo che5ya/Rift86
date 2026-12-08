@@ -240,7 +240,7 @@ R86Status r86_x87_step(const Machine *m, R86Context *cpu, const Instruction *ins
     case X87_STORE_REAL: case X87_POP_REAL:
         return store_real(m, cpu, x87, ins->dst, fault, op == X87_POP_REAL);
     case X87_NEGATE: case X87_ABS: case X87_ARITHMETIC:
-    case X87_EXCHANGE: case X87_COMPARE: case X87_STORE_INTEGER: case X87_LOG2:
+    case X87_EXCHANGE: case X87_COMPARE: case X87_STORE_INTEGER: case X87_LOG2: case X87_ROUND:
         return r86_x87_stack_step(m, cpu, ins, op, fault);
     default: return R86_UNSUPPORTED;
     }

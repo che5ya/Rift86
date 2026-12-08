@@ -15,7 +15,9 @@ from test_pe_threads import thread_fixture, thread_static_tls_fixture
 from test_pe_temp import temp_fixture
 from test_pe_registry import registry_fixture
 from test_pe_snapshot import snapshot_fixture
-from test_pe_x87 import arithmetic_fixture, integer_fixture, log_fixture, stack_fixture, stack_ops_fixture, x87_fixture
+from test_pe_x87 import (
+    arithmetic_fixture, integer_fixture, log_fixture, round_fixture, stack_fixture, stack_ops_fixture, x87_fixture,
+)
 from test_process_lookup_cli import (
     dynamic_tls_fixture, file_type_fixture, full_path_fixture, library_search_fixture, locale_compare_fixture, locale_map_fixture,
     module_name_fixture, slist_fixture, string_type_fixture, system_directory_fixture, user_locale_fixture,
@@ -111,6 +113,7 @@ def main():
     files["x87-arithmetic-control.exe"] = arithmetic_fixture()
     files["x87-stack-ops-control.exe"] = stack_ops_fixture()
     files["x87-log-control.exe"] = log_fixture()
+    files["x87-round-control.exe"] = round_fixture()
     for source, name in (("sumatra_test.cmd", "run-test.cmd"), ("sumatra_release.ps1", "get-guest.ps1")):
         files[name] = (TESTS / source).read_text(encoding="ascii").replace("\n", "\r\n").encode("ascii")
     files["SHA256.txt"] = "".join(

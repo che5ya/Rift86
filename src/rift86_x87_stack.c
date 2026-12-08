@@ -59,6 +59,15 @@ static R86Status logarithm(R86X87 *x87)
     return finish_arithmetic(x87, dest, result, true);
 }
 
+static R86Status round_integral(R86X87 *x87)
+{
+    unsigned slot = top(x87);
+    X87Arithmetic result = (x87->occupied & (1u << slot))
+        ? r86_x87_integral(x87->reg[slot], control(x87))
+        : (X87Arithmetic){.value = r86_x87_indefinite, .flags = FP_INVALID | STACK_FAULT};
+    return finish_arithmetic(x87, slot, result, false);
+}
+
 static R86Status exchange(R86X87 *x87, unsigned reg)
 {
     unsigned slot = top(x87), other = (slot + reg) & 7;
@@ -181,6 +190,7 @@ R86Status r86_x87_stack_step(const Machine *m, R86Context *cpu, const Instructio
     case X87_COMPARE: return compare(m, cpu, x87, ins, fault);
     case X87_STORE_INTEGER: return store_integer(m, cpu, x87, ins, fault);
     case X87_LOG2: return logarithm(x87);
+    case X87_ROUND: return round_integral(x87);
     default: return R86_UNSUPPORTED;
     }
 }

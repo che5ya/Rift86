@@ -194,3 +194,20 @@ X87Arithmetic r86_x87_arithmetic(R86X87Value left, R86X87Value right,
                op == FP_MUL ? multiply(a, b) : divide(a, b);
     return r86_x87_pack(n, cw, flags);
 }
+
+X87Arithmetic r86_x87_integral(R86X87Value value, uint16_t cw)
+{
+    if (r86_x87_signaling_nan(value)) {
+        value.significand |= QUIET_BIT;
+        return (X87Arithmetic){.value = value, .flags = FP_INVALID};
+    }
+    int exp = (value.sign_exponent & EXT_EXP) - EXT_BIAS;
+    if (!value.significand || exp >= 63) return (X87Arithmetic){.value = value};
+    unsigned flags = r86_x87_denormal(value) ? FP_DENORMAL : 0;
+    if (flags & ~cw) return (X87Arithmetic){.flags = flags, .suppress = true};
+    uint16_t sign = value.sign_exponent & EXT_SIGN;
+    X87Rounded integer = r86_x87_round(value.significand, 63 - exp, (cw >> 10) & 3, sign != 0);
+    Number normalized = r86_x87_normalize((Number){EXT_BIAS + 63, sign != 0, {integer.bits, 0}});
+    return (X87Arithmetic){.value = {normalized.sig.hi, (uint16_t)(sign | normalized.exp)},
+                           .flags = flags | integer.flags, .rounded_up = integer.rounded_up};
+}
