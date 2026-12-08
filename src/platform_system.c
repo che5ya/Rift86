@@ -201,7 +201,7 @@ uint32_t r86_platform_system(R86PlatformCall *c)
 {
     switch (c->operation) {
     case R86P_GetSystemInfo: case R86P_GetProcessAffinityMask:
-    case R86P_GlobalMemoryStatus: case R86P_GetProcessTimes:
+    case R86P_GlobalMemoryStatus: case R86P_GlobalMemoryStatusEx: case R86P_GetProcessTimes:
     case R86P_SetFileApisToOEM:
         return r86_process_system(c);
     case R86P_GetCurrentProcess: return UINT32_MAX;

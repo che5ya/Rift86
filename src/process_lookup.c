@@ -20,6 +20,7 @@
 #include "process_thread.h"
 #include "process_token.h"
 #include "process_registry.h"
+#include "process_snapshot.h"
 #include "platform_internal.h"
 #include "pe_bytes.h"
 
@@ -139,7 +140,7 @@ static int supported(const char *dll, const char *name)
         for (size_t i = 0; i < sizeof apis / sizeof apis[0]; ++i)
             if (!strcmp(name, apis[i].name)) return 1;
         return r86_ini_supported(name) || r86_lstring_supported(name) || r86_local_supported(name) || r86_startup_supported(name) || r86_platform_supported(name) || r86_kernel_supported(name) ||
-               r86_find_supported(name) || r86_event_supported(name) || r86_thread_supported(name) ||
+               r86_find_supported(name) || r86_event_supported(name) || r86_thread_supported(name) || r86_snapshot_supported(name) ||
                !strcmp(name, "SetConsoleCtrlHandler");
     }
     if (r86_same_dll(dll, "advapi32.dll")) return r86_token_supported(name) || r86_registry_supported(name);

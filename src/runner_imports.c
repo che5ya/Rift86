@@ -70,6 +70,8 @@ static int process_import(RunnerImports *imports, const R86ProcessImport *symbol
     if (handled) return handled;
     handled = r86_event_dispatch(&imports->events, symbol->name, args_va, argc, value);
     if (handled) return handled;
+    handled = r86_snapshot_dispatch(&imports->snapshots, symbol->name, args_va, argc, value);
+    if (handled) return handled;
     if (!strcmp(symbol->name, "CloseHandle")) {
         int token = r86_token_dispatch(&imports->tokens, symbol->name, args_va, argc, value);
         if (token) return token;

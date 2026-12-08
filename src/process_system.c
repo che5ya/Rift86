@@ -1,6 +1,7 @@
 /* Serialize Win32 SYSTEM_INFO, MEMORYSTATUS and FILETIME for an i386 guest.
  * The guest has one scalar family-4 CPU and one bounded process arena. */
 #include "process_system.h"
+#include "pe_bytes.h"
 #include <string.h>
 
 #ifdef _WIN32
@@ -90,11 +91,31 @@ static uint32_t memory_status(R86PlatformCall *c)
     return 0;
 }
 
+static uint32_t memory_status_ex(R86PlatformCall *c)
+{
+    const uint8_t *size = r86_platform_range(c, c->a[0], 4, false);
+    if (!size) return 0;
+    if (pe_u32(size) != 64) { c->bridge->last_error = 87; return 0; }
+    uint8_t *out = r86_platform_range(c, c->a[0], 64, true);
+    if (!out) return 0;
+    memset(out, 0, 64);
+    uint32_t total = (uint32_t)c->bridge->image->size;
+    uint32_t avail = r86_process_available(c->bridge->process);
+    r86_put_u32(out, 64);
+    r86_put_u32(out + 4, total ? (uint32_t)(100ull * (total - avail) / total) : 0);
+    for (unsigned i = 8; i < 56; i += 16) {
+        r86_put_u32(out + i, total);
+        r86_put_u32(out + i + 8, avail);
+    }
+    return 1;
+}
+
 uint32_t r86_process_system(R86PlatformCall *c)
 {
     switch (c->operation) {
     case R86P_GetSystemInfo: return system_info(c);
     case R86P_GlobalMemoryStatus: return memory_status(c);
+    case R86P_GlobalMemoryStatusEx: return memory_status_ex(c);
     case R86P_SetFileApisToOEM:
         c->bridge->process->file_apis_oem = 1;
         return 0;

@@ -252,6 +252,7 @@ for %%c in (user-locale-control locale-compare-control system-directory-control)
 call :control temp-file-control 55
 call :control registry-read-control 56
 call :control full-path-control 49
+call :control module-snapshot-control 57
 
 :obtain
 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%kit%\get-guest.ps1" >>"%report%" 2>&1

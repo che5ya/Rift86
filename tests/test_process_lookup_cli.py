@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 from test_file_cli import DATA_RAW, DATA_RVA, IAT, LIBRARY, LOOKUP_TABLE, call_import, dword, file_fixture, load_eax, push, store_eax, va
-from test_pe_cli import return_value
+from test_pe_cli import SECTIONS, return_value
 from test_window_cli import guard
 
 CRT_STRING = "?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@"
@@ -130,13 +130,15 @@ def full_path_fixture():
     length, part, output = 0x130, 0x134, 0x160
     code = call(0, va(SOURCE), 0, 0, 0) + guard(0, 1, nonzero=True)
     code += b'\x48' + store_eax(length)
-    code += call(0, va(SOURCE), 96, va(output), va(part))
-    code += b'\x3b\x05' + dword(va(length)) + b'\x74\x06' + return_value(2)
+    code += call(0, va(SOURCE), 260, va(output), va(part)) + guard(0, 2, nonzero=True)
+    code += b'\x3b\x05' + dword(va(length)) + b'\x76\x06' + return_value(2)
     code += load_eax(part) + guard(0, 3, nonzero=True)
     code += b'\x8b\x00' + guard(0xae00d55c, 4)  # U+D55C U+AE00 at lpFilePart.
     code += load_eax(part) + b'\x8b\x40\x08' + guard(0x00660064, 5)  # "df".
     code += load_eax(part) + b'\x0f\xb7\x40\x0c' + guard(0, 6)
-    return image(['GetFullPathNameW'], code, [(SOURCE, path)])
+    data = image(['GetFullPathNameW'], code, [(SOURCE, path)])
+    struct.pack_into('<I', data, SECTIONS + 40 + 8, 0x400)  # Room for a native MAX_PATH result.
+    return data
 
 
 def string_type_fixture():
