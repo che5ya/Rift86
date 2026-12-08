@@ -197,6 +197,11 @@ static Operation x87(Decoder *d, uint8_t opcode)
     Instruction *ins = d->ins;
     unsigned extension = d->sub;
     if (rm.kind == MEMORY) {
+        if ((opcode == 0xdb && extension == 0) || (opcode == 0xdf && (extension == 0 || extension == 5))) {
+            rm.width = opcode == 0xdb ? 4 : extension == 0 ? 2 : 8;
+            ins->src = rm;
+            return X87_LOAD_INTEGER;
+        }
         ins->src = ins->dst = rm;
         if (opcode == 0xd9 && extension == 5) return X87_LOAD_CONTROL;
         if (opcode == 0xd9 && extension == 7) return X87_STORE_CONTROL;

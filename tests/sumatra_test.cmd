@@ -253,6 +253,7 @@ call :control temp-file-control 55
 call :control registry-read-control 56
 call :control full-path-control 49
 call :control module-snapshot-control 57
+call :control x87-integer-control 58
 
 :obtain
 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%kit%\get-guest.ps1" >>"%report%" 2>&1

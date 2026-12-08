@@ -1,4 +1,4 @@
-/* Intel SDM Vol. 1, x87 registers and exceptions, and Vol. 2, FLD/FST/FSTP. */
+/* Intel SDM Vol. 1, x87 registers and exceptions, and Vol. 2, FLD/FILD/FST/FSTP. */
 #include "rift86_internal.h"
 
 enum { RESET_CONTROL = 0x037f, CONTROL_BITS = 0x1f3f, CONTROL_BIT6 = 0x40,
@@ -118,22 +118,9 @@ static RealStore narrow(R86X87Value value, RealFormat fmt, uint16_t cw)
     return result;
 }
 
-static R86Status load_real(const Machine *m, const R86Context *cpu, R86X87 *x87,
-                           Operand source, uint32_t *fault)
+static R86Status push_value(R86X87 *x87, R86X87Value value, unsigned flags)
 {
-    unsigned slot = (top(x87) + 7) & 7, flags = 0;
-    R86X87Value value = {0};
-    if (source.kind == MEMORY) {
-        const uint8_t *p = r86_memory_input(m, cpu, source, fault);
-        if (!p) return R86_MEMORY_FAULT;
-        uint64_t bits = 0;
-        for (unsigned i = 0; i < source.width; ++i) bits |= (uint64_t)p[i] << (8 * i);
-        value = widen(bits, real_format(source.width), &flags);
-    } else if (source.kind == REGISTER) {
-        unsigned index = (top(x87) + source.reg) & 7;
-        value = x87->reg[index];
-        if (!(x87->occupied & (1u << index))) flags = FP_INVALID | STACK_FAULT;
-    } else if (source.value) value = (R86X87Value){INTEGER_BIT, EXT_BIAS};
+    unsigned slot = (top(x87) + 7) & 7;
     x87->status &= ~ROUND_UP;
     if (x87->occupied & (1u << slot)) {
         flags = FP_INVALID | STACK_FAULT;
@@ -145,6 +132,48 @@ static R86Status load_real(const Machine *m, const R86Context *cpu, R86X87 *x87,
     x87->occupied |= (uint8_t)(1u << slot);
     set_top(x87, slot);
     return R86_RETURNED;
+}
+
+static bool memory_bits(const Machine *m, const R86Context *cpu, Operand source,
+                        uint64_t *bits, uint32_t *fault)
+{
+    const uint8_t *p = r86_memory_input(m, cpu, source, fault);
+    if (!p) return false;
+    *bits = 0;
+    for (unsigned i = 0; i < source.width; ++i) *bits |= (uint64_t)p[i] << (8 * i);
+    return true;
+}
+
+static R86Status load_real(const Machine *m, const R86Context *cpu, R86X87 *x87,
+                           Operand source, uint32_t *fault)
+{
+    unsigned flags = 0;
+    R86X87Value value = {0};
+    if (source.kind == MEMORY) {
+        uint64_t bits;
+        if (!memory_bits(m, cpu, source, &bits, fault)) return R86_MEMORY_FAULT;
+        value = widen(bits, real_format(source.width), &flags);
+    } else if (source.kind == REGISTER) {
+        unsigned index = (top(x87) + source.reg) & 7;
+        value = x87->reg[index];
+        if (!(x87->occupied & (1u << index))) flags = FP_INVALID | STACK_FAULT;
+    } else if (source.value) value = (R86X87Value){INTEGER_BIT, EXT_BIAS};
+    return push_value(x87, value, flags);
+}
+
+static R86Status load_integer(const Machine *m, const R86Context *cpu, R86X87 *x87,
+                              Operand source, uint32_t *fault)
+{
+    uint64_t raw;
+    if (!memory_bits(m, cpu, source, &raw, fault)) return R86_MEMORY_FAULT;
+    if (!raw) return push_value(x87, (R86X87Value){0}, 0);
+    unsigned shift = 64 - 8 * source.width;
+    uint64_t sig = raw << shift;
+    bool negative = (sig & INTEGER_BIT) != 0;
+    if (negative) sig = UINT64_C(0) - sig;
+    unsigned exp = EXT_BIAS + 63 - shift;
+    while (!(sig & INTEGER_BIT)) { sig <<= 1; --exp; }
+    return push_value(x87, (R86X87Value){sig, (uint16_t)(exp | (negative ? EXT_SIGN : 0))}, 0);
 }
 
 static R86Status store_real(const Machine *m, const R86Context *cpu, R86X87 *x87,
@@ -202,6 +231,7 @@ R86Status r86_x87_step(const Machine *m, R86Context *cpu, const Instruction *ins
         value = x87->status;
         break;
     case X87_LOAD_REAL: return load_real(m, cpu, x87, ins->src, fault);
+    case X87_LOAD_INTEGER: return load_integer(m, cpu, x87, ins->src, fault);
     case X87_STORE_REAL: case X87_POP_REAL:
         return store_real(m, cpu, x87, ins, fault, op == X87_POP_REAL);
     default: return R86_UNSUPPORTED;

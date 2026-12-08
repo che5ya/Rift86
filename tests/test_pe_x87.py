@@ -13,6 +13,7 @@ from test_window_cli import guard
 
 PASS = 51
 STACK_PASS = 53
+INTEGER_PASS = 58
 
 
 def x87_fixture():
@@ -71,6 +72,21 @@ def stack_fixture():
     return image
 
 
+def integer_fixture():
+    values = ((b'\xdf\x05', 0, -32768), (b'\xdb\x05', 4, 2147483647),
+              (b'\xdf\x2d', 8, -(1 << 63)), (b'\xdf\x2d', 16, (1 << 53) + 1))
+    code = b'\xdb\xe3'
+    for i, (opcode, offset, value) in enumerate(values):
+        code += opcode + struct.pack('<I', va(offset))
+        code += b'\xdd\x1d' + struct.pack('<I', va(24))  # Store and pop as binary64.
+        low, high = struct.unpack('<II', struct.pack('<d', value))
+        code += load_eax(24) + guard(low, 2 * i + 1)
+        code += load_eax(28) + guard(high, 2 * i + 2)
+    image = fixture(code + return_value(INTEGER_PASS))
+    struct.pack_into('<h2xiqq', image, DATA_RAW, *(value for _, _, value in values))
+    return image
+
+
 class X87Tests(unittest.TestCase):
     def run_image(self, image):
         with tempfile.TemporaryDirectory() as directory:
@@ -85,6 +101,10 @@ class X87Tests(unittest.TestCase):
     def test_stack_and_real_stores(self):
         run = self.run_image(stack_fixture())
         self.assertEqual((run.returncode, run.stdout, run.stderr), (STACK_PASS, "", ""))
+
+    def test_signed_integer_loads(self):
+        run = self.run_image(integer_fixture())
+        self.assertEqual((run.returncode, run.stdout, run.stderr), (INTEGER_PASS, "", ""))
 
     def test_wide_store_checks_the_full_range(self):
         address = 0x400000 + TEXT_RVA + ENTRY_OFFSET
