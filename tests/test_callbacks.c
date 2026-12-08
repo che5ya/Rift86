@@ -8,7 +8,8 @@
 #define CHECK(e) do { if (!(e)) { fprintf(stderr, "%s:%d: %s\n", __func__, __LINE__, #e); exit(1); } } while (0)
 enum {
     BASE = 0x10000, ENTRY = 0, OUTER = 32, INNER = 64, BAD_RET = 96,
-    RECURSIVE = 112, WIDE = 144, SLOT = 208, IMAGE = 240, RAM = 2048,
+    RECURSIVE = 112, WIDE = 144, X87_READ = 168, X87_ENTRY = 184,
+    SLOT = 208, IMAGE = 240, CW_OUT = 244, CW_IN = 248, RAM = 2048,
     TOP_IMPORT = 1, NESTED_IMPORT, RECURSE_IMPORT, WIDE_IMPORT
 };
 typedef struct {
@@ -124,6 +125,31 @@ static void positive(Fixture *f)
     CHECK(out.cpu.esp == BASE + RAM && out.cpu.eip == UINT32_MAX);
 }
 
+static void check_callback_x87_control(void)
+{
+    Fixture f = {.proc = X87_READ};
+    bind_fixture(&f);
+    uint8_t save[] = {0xd9,0x3d,0,0,0,0, 0x0f,0xb7,0x05,0,0,0,0, 0xc2,16,0};
+    put32(save + 2, BASE + CW_OUT);
+    put32(save + 9, BASE + CW_OUT);
+    memcpy(f.ram + X87_READ, save, sizeof save);
+    uint8_t entry[] = {0xd9,0x2d,0,0,0,0, 0xb9,0x34,0x12,0,0, 0,0,0,0,0,0, 0xc3};
+    put32(entry + 2, BASE + CW_IN);
+    memcpy(f.ram + X87_ENTRY, entry, sizeof entry);
+    call_import(f.ram + X87_ENTRY + 11, TOP_IMPORT);
+    put32(f.ram + CW_IN, 0x077f);
+    CHECK(EmuExecute(BASE + X87_ENTRY, 0) == 0x077f);
+    CHECK(r86_win86_last().result.status == R86_RETURNED);
+
+    /* Top-level calls on the same binding retain the x87 control word. */
+    memcpy(f.ram + X87_ENTRY, save, sizeof save - 2);
+    f.ram[X87_ENTRY + sizeof save - 3] = 0xc3;
+    CHECK(EmuExecute(BASE + X87_ENTRY, 0) == 0x077f);
+    CHECK(r86_win86_bind_section(BASE, f.ram, RAM, IMAGE, (R86CodeRange){0, SLOT}));
+    CHECK(EmuExecute(BASE + X87_ENTRY, 0) == 0x037f);
+    r86_win86_unbind();
+}
+
 static void *worker(void *unused)
 {
     (void)unused;
@@ -168,6 +194,7 @@ int main(void)
     f.spawn_worker = 0;
     positive(&f); /* A failed nested call leaves the next dispatch usable. */
     r86_win86_unbind();
+    check_callback_x87_control();
     puts("PASS: stdcall callbacks, nested stack/flags, two threads, fault propagation and reentry limit");
     return 0;
 }

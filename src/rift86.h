@@ -23,7 +23,8 @@ typedef enum {
     R86_CALLBACK_LIMIT,
     R86_PROCESS_EXIT,
     R86_DIVIDE_ERROR,
-    R86_CFG_FAULT
+    R86_CFG_FAULT,
+    R86_X87_ERROR
 } R86Status;
 
 typedef struct {
@@ -56,7 +57,11 @@ R86Result r86_run(R86Cpu *cpu, const uint8_t *memory, size_t memory_size,
  * Register array order follows the Intel ModR/M register encoding. */
 enum { R86_EAX, R86_ECX, R86_EDX, R86_EBX, R86_ESP, R86_EBP, R86_ESI, R86_EDI };
 typedef struct {
+    uint16_t control, status; /* Zero-initialized control selects the x87 reset word. */
+} R86X87;
+typedef struct {
     uint32_t reg[8], eip, eflags;
+    R86X87 x87;
 } R86Context;
 R86Result r86_run_context(R86Context *cpu, const uint8_t *memory, size_t memory_size,
                           uint32_t return_address, uint32_t step_limit);

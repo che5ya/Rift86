@@ -5,7 +5,7 @@ NATIVE_CC ?= $(CC)
 ARM_CC ?= armv7-w64-mingw32-clang
 PYTHON ?= python3
 
-engine := src/rift86.c src/rift86_decode.c src/rift86_data.c src/rift86_alu.c
+engine := src/rift86.c src/rift86_decode.c src/rift86_data.c src/rift86_alu.c src/rift86_x87.c
 test_headers := src/rift86.h src/rift86_internal.h tests/add_fixture.h
 
 adapter_headers := src/win86_adapter.h src/x86emul.h src/rift86.h src/rift86_internal.h
@@ -70,6 +70,7 @@ test: build/test_engine build/test_win86_adapter build/test_callbacks build/rift
 	$(PYTHON) -B tests/test_pe_cfg.py build/rift86-run
 	$(PYTHON) -B tests/test_pe_cmpxchg.py build/rift86-run
 	$(PYTHON) -B tests/test_pe_heap.py build/rift86-run
+	$(PYTHON) -B tests/test_pe_x87.py build/rift86-run
 	$(PYTHON) -B tests/test_pe_resources.py build/rift86-run
 	$(PYTHON) -B tests/test_file_cli.py build/rift86-run
 	$(PYTHON) -B tests/test_window_cli.py build/rift86-run

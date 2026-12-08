@@ -171,6 +171,28 @@ static Operation group(Decoder *d, uint8_t b)
     return sub == 4 ? SHIFT_LEFT : sub == 5 ? SHIFT_RIGHT : sub == 7 ? SHIFT_ARITH : INVALID;
 }
 
+static Operation x87(Decoder *d, uint8_t opcode)
+{
+    Operand rm = modrm(d, 2);
+    Instruction *ins = d->ins;
+    unsigned extension = d->sub;
+    if (rm.kind == MEMORY) {
+        ins->src = ins->dst = rm;
+        if (opcode == 0xd9 && extension == 5) return X87_LOAD_CONTROL;
+        if (opcode == 0xd9 && extension == 7) return X87_STORE_CONTROL;
+        if (opcode == 0xdd && extension == 7) return X87_STORE_STATUS;
+    } else if (opcode == 0xdb && extension == 4) {
+        if (rm.reg == 2) return X87_CLEAR;
+        if (rm.reg == 3) return X87_INIT;
+    } else if (opcode == 0xdf && extension == 4 && rm.reg == 0) {
+        ins->dst = reg(R86_EAX, 2);
+        return X87_STORE_STATUS;
+    } else if (opcode == 0xd9 && extension == 2 && rm.reg == 0) {
+        return X87_WAIT; /* FNOP checks for pending exceptions. */
+    }
+    return INVALID;
+}
+
 static Operation simple(Decoder *d, uint8_t b)
 {
     Instruction *ins = d->ins;
@@ -197,6 +219,7 @@ static Operation simple(Decoder *d, uint8_t b)
         ins->dst = reg(b & 7, w); ins->src = imm(take(d, w));
         return MOV;
     }
+    if (b >= 0xd8 && b <= 0xdf) return x87(d, b);
     if ((b >= 0xa4 && b <= 0xa7) || (b >= 0xaa && b <= 0xaf)) {
         ins->condition = b;
         ins->dst.width = (uint8_t)((b & 1) ? w : 1);
@@ -240,6 +263,7 @@ static Operation simple(Decoder *d, uint8_t b)
     case 0xc9: return w == 4 ? LEAVE : INVALID;
     case 0x9c: return w == 4 ? PUSHF : INVALID;
     case 0x9d: return w == 4 ? POPF : INVALID;
+    case 0x9b: return X87_WAIT;
     case 0xe8: case 0xe9: case 0xeb:
         if (w != 4) return INVALID;
         ins->src = imm(b == 0xeb ? r86_sign_extend(take(d,1),1) : take(d,4));

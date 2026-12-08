@@ -293,6 +293,29 @@ static void check_string_repeat(void)
     CHECK(ram[88] == 0x34 && ram[91] == 0xff);
 }
 
+static void check_x87_pending_exception(void)
+{
+    /* FLDCW [12]; FWAIT; FNCLEX; FNSTSW AX; padding; unmask invalid operation. */
+    const uint8_t code[] = {0xd9,0x2d,12,0,0,0, 0x9b, 0xdb,0xe2, 0xdf,0xe0, 0, 0x7e,0x03};
+    R86Context cpu = {.reg={[R86_EAX]=0xabcdffff}, .eflags=0x246,
+                      .x87={.control=0x037f, .status=0x4c65}};
+    CHECK(r86_run_context(&cpu, code, sizeof code, 99, 1).status == R86_STEP_LIMIT);
+    CHECK(cpu.eip == 6 && cpu.x87.status == 0xcce5);
+    R86Result pending = r86_run_context(&cpu, code, sizeof code, 99, 1);
+    CHECK(pending.status == R86_X87_ERROR && cpu.eip == 6);
+    cpu.eip = 7;
+    CHECK(r86_run_context(&cpu, code, sizeof code, 99, 2).status == R86_STEP_LIMIT);
+    CHECK(cpu.reg[R86_EAX] == 0xabcd4c00 && cpu.eflags == 0x246 && cpu.x87.control == 0x037e);
+#if defined(__x86_64__) && defined(__GNUC__)
+    uint32_t saved[7], input[7] = {0x037f, 0x4c65, 0xffff, 0, 0, 0, 0};
+    uint16_t unmask = 0x037e, native;
+    __asm__ volatile ("fnstenv %0; fldenv %2; fldcw %3; fnclex; fnstsw %1; fldenv %0"
+                      : "=m"(saved), "=m"(native) : "m"(input), "m"(unmask));
+    /* TOP and exception flags are defined. FNCLEX leaves the condition codes undefined. */
+    CHECK((native & 0xb8ff) == (cpu.x87.status & 0xb8ff));
+#endif
+}
+
 int main(void)
 {
     size_t count = sizeof add_cases / sizeof add_cases[0];
@@ -301,6 +324,7 @@ int main(void)
     check_register_addressing();
     check_shift_and_partial_registers();
     check_string_repeat();
+    check_x87_pending_exception();
     check_full_width_divide();
     check_bad_instruction();
     check_short_instruction();

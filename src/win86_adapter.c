@@ -14,6 +14,7 @@ typedef struct {
     R86Binding binding;
     uint32_t stack_top;
     R86Win86Outcome last;
+    R86X87 x87;
     R86ImportHandler imports;
     uint32_t callback_top;
     uint32_t import_ecx;
@@ -23,8 +24,8 @@ typedef struct {
     uint32_t exit_code, seh_chain;
 } Win86Thread;
 
-/* The loader binds its buffer on each calling thread. All guest CPU state is
- * local to one EmuExecute invocation; no legacy engine instances are loaded.
+/* The loader binds its buffer and x87 state on each calling thread.
+ * Each EmuExecute invocation has its own integer registers.
  */
 static R86_THREAD_LOCAL Win86Thread thread = {
     .last.result.status = R86_INVALID_ARGUMENT
@@ -174,6 +175,7 @@ static void run(R86Win86Outcome *out, const uint32_t *args, size_t count, bool s
     binding.exiting = &thread.exiting;
     binding.exit_code = &thread.exit_code;
     binding.import_ecx = &thread.import_ecx;
+    binding.x87 = &thread.x87;
     R86Call call = {.args = args, .arg_count = count,
                     .return_address = UINT32_MAX, .step_limit = thread.step_limit};
     out->result = r86_call_mapped_from(&out->cpu, thread.ram, &call, binding);

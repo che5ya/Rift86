@@ -25,6 +25,7 @@ typedef enum {
     BT, BTS, BTR, BTC, SHLD, SHRD, CPUID, STRING,
     ROL, ROR, RCL, RCR, BSF, BSR, BSWAP, SIGN_ACC, SIGN_PAIR,
     WIDE_MUL, WIDE_IMUL, WIDE_DIV, WIDE_IDIV,
+    X87_WAIT, X87_LOAD_CONTROL, X87_STORE_CONTROL, X87_STORE_STATUS, X87_CLEAR, X87_INIT,
     CALL_DIRECT, CALL_INDIRECT, JMP_DIRECT, JMP_INDIRECT, CONDITIONAL, NEAR_RET
 } Operation;
 
@@ -63,6 +64,7 @@ typedef struct {
     bool *exiting;
     uint32_t *exit_code;
     uint32_t *import_ecx;
+    R86X87 *x87;
 } R86Binding;
 
 static inline bool contains(GuestMemory memory, uint32_t address, size_t width)
@@ -91,6 +93,8 @@ R86_LOCAL bool r86_data_step(const Machine *m, R86Context *cpu, const Instructio
 R86_LOCAL bool r86_string_step(const Machine *m, R86Context *cpu, const Instruction *ins, uint32_t *fault);
 R86_LOCAL uint32_t r86_double_shift(Operation op, uint32_t dst, uint32_t src, uint32_t count, uint32_t *flags);
 R86_LOCAL R86Status r86_wide(R86Context *cpu, Operation op, unsigned width, uint32_t operand);
+R86_LOCAL R86Status r86_x87_step(const Machine *m, R86Context *cpu, const Instruction *ins,
+                               Operation op, uint32_t *fault);
 R86_LOCAL uint32_t r86_rotate(Operation op, uint32_t x, uint32_t count, unsigned width, uint32_t *flags);
 R86_LOCAL uint32_t r86_alu(Operation op, uint32_t left, uint32_t right, unsigned width,
                            uint32_t *flags);

@@ -56,6 +56,7 @@ static const char *execution_error(R86Status status)
     case R86_UNSUPPORTED: return "unsupported instruction";
     case R86_TRUNCATED: return "truncated instruction";
     case R86_DIVIDE_ERROR: return "guest integer divide error";
+    case R86_X87_ERROR: return "pending guest x87 exception";
     case R86_MEMORY_FAULT: return "guest memory fault";
     case R86_STEP_LIMIT: return "instruction limit reached";
     case R86_CALLBACK_LIMIT: return "callback nesting limit reached";
