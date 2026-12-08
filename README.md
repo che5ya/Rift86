@@ -118,7 +118,7 @@ Extract `build/Rift86-SurfaceRT-Notepad2.zip` on Surface RT and run `run-test.cm
 
 ## SumatraPDF 3.1.2 viewing trial
 
-Build the Surface RT ZIP with `make device-sumatra-test` using the ARM32 toolchain below. Extract `build/Rift86-SurfaceRT-SumatraPDF.zip` into a fresh directory and run `run-test.cmd` with a visible desktop. The script runs eighteen controls before starting the original portable i386 SumatraPDF from the publisher. It downloads and verifies the pinned ZIP if `SumatraPDF-3.1.2.zip` is absent beside the script. Each run uses a fresh working directory and its own viewer settings.
+Build the Surface RT ZIP with `make device-sumatra-test` using the ARM32 toolchain below. Extract `build/Rift86-SurfaceRT-SumatraPDF.zip` into a fresh directory and run `run-test.cmd` with a visible desktop. The script runs twenty-three controls before starting the original portable i386 SumatraPDF from the publisher. It downloads and verifies the pinned ZIP if `SumatraPDF-3.1.2.zip` is absent beside the script. Each run uses a fresh working directory and its own viewer settings.
 
 The trial opens a generated PDF, checks that the last page is the third by its rendered marker, navigates to pages 2 and 3, checks that 200% zoom increases the rendered area of a colored marker, closes the viewer, and verifies page 1 again in a fresh process. See `result.txt` for each stage, the captured Rift86 trace and any skipped checks. The last recorded device trial reached guest startup. [Test driver](tests/sumatra_driver.c) · [Windows reference workflow](.github/workflows/windows-sumatra-reference.yml)
 
@@ -159,6 +159,14 @@ At `6037c40`, Windows x64 Rift86 passed all fifteen controls. The x87, ANSI modu
 On the first-generation Surface RT with Windows RT 8.1 (ARM32, build 6.3.9600), the `cb26738` kit passed all fifteen controls and verified both publisher hashes. Rift86 bound all 602 imports and called `InitializeSListHead`, `GetEnvironmentStringsW` and `FreeEnvironmentStringsW` before stopping at the same `KERNEL32!CreateEventW` call. The first page was blocked and the driver exited with code 2.
 
 At `f334e6a`, Windows x64 Rift86 passed all eighteen controls. Native x86 Windows passed both event controls, the x87 stack control and all seven viewing stages. The Rift86 viewer passed `CreateEventW`, `FLDZ` and x87 real stores before stopping at `KERNEL32!CreateThread` at `0x004b6055`. The first page remained blocked. [Windows trial](https://github.com/che5ya/Rift86/actions/runs/48066869176/job/147479057974)
+
+On the first-generation Surface RT with Windows RT 8.1 (ARM32, build 6.3.9600), the `0a72f7e` kit passed all eighteen controls, including named events, multiple-object waits and x87 stack operations. Both publisher hashes matched. SumatraPDF bound 602 imports and stopped at the same `KERNEL32!CreateThread` call before rendering the first page. The report recorded `[open] BLOCKED` and driver exit code 2.
+
+At `2a333a2`, both Windows routes passed the guest thread and static TLS controls. The Rift86 viewer ran past `CreateThread`, `SetEvent` and `ResetEvent`, then stopped at `KERNEL32!GetUserDefaultLCID` at `0x00669445`. The native viewer completed all seven stages. [Windows trial](https://github.com/che5ya/Rift86/actions/runs/48092319629/job/147568971325)
+
+The `4874e33` Windows trial passed all twenty-three Rift86 controls. SumatraPDF passed user locale lookup and obtained the guest system directory. Its system DLL initialization then attempted a null write at `0x0042ec74` after `LoadLibraryW` rejected the full path. [Windows trial](https://github.com/che5ya/Rift86/actions/runs/48093873756/job/147574578344)
+
+At `0055291`, Windows x64 Rift86 passed all twenty-three controls, including loading `kernel32.dll` and `ntdll.dll` through the virtual system directory. SumatraPDF started a worker at `0x004b7430` and completed system DLL initialization before stopping at `KERNEL32!GetTempPathW` at `0x0042d832`. The first page remained blocked. The native x86 viewer passed all seven viewing stages. [Windows trial](https://github.com/che5ya/Rift86/actions/runs/48094410464/job/147576499130)
 
 ## 7-Zip 25.01 startup test history
 
