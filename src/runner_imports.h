@@ -12,6 +12,7 @@
 #include "process_icons.h"
 #include "process_local.h"
 #include "process_monitor.h"
+#include "process_registry.h"
 #include "process_thread.h"
 #include "process_token.h"
 #include "variant_bridge.h"
@@ -27,6 +28,7 @@ typedef struct {
     R86CrtBridge crt;
     R86PlatformBridge platform;
     R86TokenBridge tokens;
+    R86Registry registry;
     R86EventBridge events;
     R86ThreadBridge threads;
     R86GuiBridge gui;

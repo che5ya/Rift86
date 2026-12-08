@@ -185,6 +185,7 @@ static int run_entry(const R86PeImage *image, int argc, char **argv, int trace)
     imports.local.platform = &imports.platform;
     imports.gui.platform = &imports.platform;
     imports.tokens.platform = &imports.platform;
+    imports.registry.platform = &imports.platform;
     imports.events.platform = &imports.platform;
     imports.events.threads = &imports.threads;
     imports.threads = (R86ThreadBridge){.platform=&imports.platform, .dispatch=r86_runner_dispatch,
@@ -234,6 +235,7 @@ done:
     r86_resource_close(&imports.platform);
     r86_gui_close(&imports.gui);
     r86_token_close(&imports.tokens);
+    r86_registry_close(&imports.registry);
     r86_event_close(&imports.events);
     r86_console_close(&imports.console);
     r86_find_close(&imports.find);

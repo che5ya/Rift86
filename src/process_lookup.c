@@ -19,6 +19,7 @@
 #include "process_startup.h"
 #include "process_thread.h"
 #include "process_token.h"
+#include "process_registry.h"
 #include "platform_internal.h"
 #include "pe_bytes.h"
 
@@ -141,7 +142,7 @@ static int supported(const char *dll, const char *name)
                r86_find_supported(name) || r86_event_supported(name) || r86_thread_supported(name) ||
                !strcmp(name, "SetConsoleCtrlHandler");
     }
-    if (r86_same_dll(dll, "advapi32.dll")) return r86_token_supported(name);
+    if (r86_same_dll(dll, "advapi32.dll")) return r86_token_supported(name) || r86_registry_supported(name);
     if (r86_same_dll(dll, "msvcrt.dll"))
         return r86_crt_supported(name) || !strcmp(name, "_iob") || !strcmp(name, "_adjust_fdiv");
     if (r86_same_dll(dll, "user32.dll"))

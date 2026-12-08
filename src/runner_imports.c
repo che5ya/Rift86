@@ -61,6 +61,8 @@ static int process_import(RunnerImports *imports, const R86ProcessImport *symbol
     if (r86_same_dll(symbol->dll, "ADVAPI32.dll")) {
         if (!strcmp(symbol->name, "IsTextUnicode"))
             return r86_text_unicode(&imports->process, args_va, argc, value);
+        int registry = r86_registry_dispatch(&imports->registry, symbol->name, args_va, argc, value);
+        if (registry) return registry;
         return r86_token_dispatch(&imports->tokens, symbol->name, args_va, argc, value);
     }
     if (!r86_same_dll(symbol->dll, "KERNEL32.dll")) return 0;
