@@ -118,7 +118,7 @@ Extract `build/Rift86-SurfaceRT-Notepad2.zip` on Surface RT and run `run-test.cm
 
 ## SumatraPDF 3.1.2 viewing trial
 
-Build the Surface RT ZIP with `make device-sumatra-test` using the ARM32 toolchain below. Extract `build/Rift86-SurfaceRT-SumatraPDF.zip` into a fresh directory and run `run-test.cmd` with a visible desktop. The script runs twenty-three controls before starting the original portable i386 SumatraPDF from the publisher. It downloads and verifies the pinned ZIP if `SumatraPDF-3.1.2.zip` is absent beside the script. Each run uses a fresh working directory and its own viewer settings.
+Build the Surface RT ZIP with `make device-sumatra-test` using the ARM32 toolchain below. Extract `build/Rift86-SurfaceRT-SumatraPDF.zip` into a fresh directory and run `run-test.cmd` with a visible desktop. The script runs twenty-eight controls before starting the original portable i386 SumatraPDF from the publisher. It downloads and verifies the pinned ZIP if `SumatraPDF-3.1.2.zip` is absent beside the script. Each run uses a fresh working directory and its own viewer settings.
 
 The trial opens a generated PDF, checks that the last page is the third by its rendered marker, navigates to pages 2 and 3, checks that 200% zoom increases the rendered area of a colored marker, closes the viewer, and verifies page 1 again in a fresh process. See `result.txt` for each stage, the captured Rift86 trace and any skipped checks. The last recorded device trial reached guest startup. [Test driver](tests/sumatra_driver.c) · [Windows reference workflow](.github/workflows/windows-sumatra-reference.yml)
 
@@ -167,6 +167,14 @@ At `2a333a2`, both Windows routes passed the guest thread and static TLS control
 The `4874e33` Windows trial passed all twenty-three Rift86 controls. SumatraPDF passed user locale lookup and obtained the guest system directory. Its system DLL initialization then attempted a null write at `0x0042ec74` after `LoadLibraryW` rejected the full path. [Windows trial](https://github.com/che5ya/Rift86/actions/runs/48093873756/job/147574578344)
 
 At `0055291`, Windows x64 Rift86 passed all twenty-three controls, including loading `kernel32.dll` and `ntdll.dll` through the virtual system directory. SumatraPDF started a worker at `0x004b7430` and completed system DLL initialization before stopping at `KERNEL32!GetTempPathW` at `0x0042d832`. The first page remained blocked. The native x86 viewer passed all seven viewing stages. [Windows trial](https://github.com/che5ya/Rift86/actions/runs/48094410464/job/147576499130)
+
+On the first-generation Surface RT with Windows RT 8.1 (ARM32, build 6.3.9600), `d658c40` passed all twenty-three controls. Both publisher hashes matched. SumatraPDF bound 602 imports, started its worker, initialized the system DLLs and stopped at `KERNEL32!GetTempPathW` at `0x0042d832`. The report recorded `[open] BLOCKED` and driver exit code 2.
+
+The temporary file and registry controls passed on native x86 Windows and Windows x64 Rift86. The viewer advanced through `GetTempPathW` and `RegOpenKeyExW`, then through `GetFullPathNameW` and `GetLongPathNameW`. At `5496271` it stopped at `KERNEL32!CreateToolhelp32Snapshot` at `0x004cb63d`. [Windows trial](https://github.com/che5ya/Rift86/actions/runs/48101496694/job/147601731409)
+
+At `8b7d9e3`, all twenty-seven Rift86 controls passed on Windows x64, including the module snapshot and extended memory status. SumatraPDF read its module list and memory information before reaching x87 `FILD` at `0x004cb565`. [Windows trial](https://github.com/che5ya/Rift86/actions/runs/48102202748/job/147604262080)
+
+At `8515468`, Windows x64 Rift86 passed all twenty-eight controls. The native x86 reference also passed the new controls and all seven viewing stages. Rift86 executed `FILD` and stopped at x87 `FCHS` (`D9 E0`) at `0x004cb575`, before rendering the first page. [Windows trial](https://github.com/che5ya/Rift86/actions/runs/48102842058/job/147606502543)
 
 ## 7-Zip 25.01 startup test history
 

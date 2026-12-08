@@ -118,7 +118,7 @@ Surface RT에서 `build/Rift86-SurfaceRT-Notepad2.zip`을 풀고 그 폴더의 `
 
 ## SumatraPDF 3.1.2 열람 시험
 
-아래 ARM32 도구 체인으로 `make device-sumatra-test`를 실행해 Surface RT용 ZIP을 빌드합니다. `build/Rift86-SurfaceRT-SumatraPDF.zip`을 새 폴더에 풀고 데스크톱이 표시된 상태에서 `run-test.cmd`를 실행합니다. 대조 시험 23건을 수행한 뒤 공식 i386 포터블 배포본으로 SumatraPDF를 실행합니다. 스크립트 옆에 `SumatraPDF-3.1.2.zip`이 없으면 자동으로 내려받고 고정된 해시와 대조합니다. 매번 새 작업 폴더와 별도 뷰어 설정을 사용합니다.
+아래 ARM32 도구 체인으로 `make device-sumatra-test`를 실행해 Surface RT용 ZIP을 빌드합니다. `build/Rift86-SurfaceRT-SumatraPDF.zip`을 새 폴더에 풀고 데스크톱이 표시된 상태에서 `run-test.cmd`를 실행합니다. 대조 시험 28건을 수행한 뒤 공식 i386 포터블 배포본으로 SumatraPDF를 실행합니다. 스크립트 옆에 `SumatraPDF-3.1.2.zip`이 없으면 자동으로 내려받고 고정된 해시와 대조합니다. 매번 새 작업 폴더와 별도 뷰어 설정을 사용합니다.
 
 자동 시험은 생성한 PDF를 열고 마지막 쪽으로 이동해 3쪽의 표식이 표시되는지 확인합니다. 2쪽과 3쪽으로 이동하고 200% 확대에서 색 표식이 화면에 차지하는 면적이 커지는지 확인합니다. 종료 후 새 프로세스에서 1쪽을 다시 엽니다. `result.txt`에 단계별 결과, 생략한 시험과 Rift86 진단 로그가 기록됩니다. 마지막 실기 시험에서는 게스트 시작 코드까지 실행했습니다. [시험 프로그램](tests/sumatra_driver.c) · [Windows 기준 시험](.github/workflows/windows-sumatra-reference.yml)
 
@@ -167,6 +167,14 @@ Windows RT 8.1(ARM32, 빌드 6.3.9600)을 실행하는 Surface RT에서는 `c8e3
 `4874e33`의 Windows 시험에서 Rift86 대조 시험 23건을 통과했습니다. SumatraPDF는 사용자 로캘 조회를 처리하고 게스트 시스템 디렉터리를 얻었습니다. 시스템 DLL 초기화 중 `LoadLibraryW`가 전체 경로를 거부하자 뷰어는 `0x0042ec74`에서 널 주소에 쓰기를 시도했습니다. [Windows 시험 결과](https://github.com/che5ya/Rift86/actions/runs/48093873756/job/147574578344)
 
 `0055291`에서 Windows x64용 Rift86은 가상 시스템 디렉터리를 통해 `kernel32.dll`과 `ntdll.dll`을 여는 검사를 포함해 대조 시험 23건을 통과했습니다. SumatraPDF는 `0x004b7430`에서 작업 스레드를 시작하고 시스템 DLL 초기화를 마친 뒤 `0x0042d832`의 `KERNEL32!GetTempPathW`에서 멈췄습니다. 첫 페이지 열기는 여전히 차단됐습니다. 네이티브 x86 뷰어는 열람 시험 7단계를 통과했습니다. [Windows 시험 결과](https://github.com/che5ya/Rift86/actions/runs/48094410464/job/147576499130)
+
+1세대 Surface RT의 Windows RT 8.1(ARM32, 빌드 6.3.9600)에서 `d658c40`으로 대조 시험 23건을 모두 통과했습니다. 공식 ZIP과 실행 파일의 해시가 기준과 일치했습니다. SumatraPDF는 가져오기 602개를 연결하고 작업 스레드 시작과 시스템 DLL 초기화를 마친 뒤 `0x0042d832`의 `KERNEL32!GetTempPathW`에서 멈췄습니다. 실기 보고서에는 `[open] BLOCKED`와 시험 프로그램 종료 코드 2가 기록됐습니다.
+
+임시 파일과 레지스트리 대조 시험은 네이티브 x86 Windows와 Windows x64용 Rift86에서 통과했습니다. 뷰어는 `GetTempPathW`, `RegOpenKeyExW`, `GetFullPathNameW`, `GetLongPathNameW`를 통과했고 `5496271`에서 `0x004cb63d`의 `KERNEL32!CreateToolhelp32Snapshot`에서 멈췄습니다. [Windows 시험 결과](https://github.com/che5ya/Rift86/actions/runs/48101496694/job/147601731409)
+
+`8b7d9e3`의 Windows x64용 Rift86은 모듈 스냅샷과 확장 메모리 상태를 포함해 대조 시험 27건을 통과했습니다. SumatraPDF는 모듈 목록과 메모리 정보를 읽은 뒤 `0x004cb565`의 x87 `FILD`에 도달했습니다. [Windows 시험 결과](https://github.com/che5ya/Rift86/actions/runs/48102202748/job/147604262080)
+
+`8515468`의 Windows x64용 Rift86은 대조 시험 28건을 모두 통과했습니다. 네이티브 x86도 새 대조 시험과 열람 시험 7단계를 통과했습니다. Rift86은 `FILD`를 처리한 뒤 첫 페이지를 렌더링하기 전 `0x004cb575`의 x87 `FCHS`(`D9 E0`)에서 멈췄습니다. [Windows 시험 결과](https://github.com/che5ya/Rift86/actions/runs/48102842058/job/147606502543)
 
 ## 7-Zip 25.01 기동 시험 이력
 
