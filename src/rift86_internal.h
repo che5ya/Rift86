@@ -26,6 +26,7 @@ typedef enum {
     ROL, ROR, RCL, RCR, BSF, BSR, BSWAP, SIGN_ACC, SIGN_PAIR,
     WIDE_MUL, WIDE_IMUL, WIDE_DIV, WIDE_IDIV,
     X87_WAIT, X87_LOAD_CONTROL, X87_STORE_CONTROL, X87_STORE_STATUS, X87_CLEAR, X87_INIT,
+    X87_LOAD_REAL, X87_STORE_REAL, X87_POP_REAL,
     CALL_DIRECT, CALL_INDIRECT, JMP_DIRECT, JMP_INDIRECT, CONDITIONAL, NEAR_RET
 } Operation;
 
@@ -84,6 +85,8 @@ typedef struct {
 } Machine;
 
 R86_LOCAL uint32_t r86_address(const R86Context *cpu, Operand op);
+R86_LOCAL const uint8_t *r86_memory_input(const Machine *m, const R86Context *cpu, Operand op, uint32_t *fault);
+R86_LOCAL uint8_t *r86_memory_output(const Machine *m, const R86Context *cpu, Operand op, uint32_t *fault);
 R86_LOCAL bool r86_read(const Machine *m, const R86Context *cpu, Operand op,
                         uint32_t *value, uint32_t *fault);
 R86_LOCAL bool r86_write(const Machine *m, R86Context *cpu, Operand op,

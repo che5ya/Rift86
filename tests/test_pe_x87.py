@@ -12,6 +12,7 @@ from test_window_cli import guard
 
 
 PASS = 51
+STACK_PASS = 53
 
 
 def x87_fixture():
@@ -35,6 +36,33 @@ def x87_fixture():
     return image
 
 
+def stack_fixture():
+    def absolute(opcode, offset):
+        return opcode + struct.pack("<I", va(offset))
+
+    code = b"\xdb\xe3\xd9\xee"  # FNINIT; FLDZ.
+    code += absolute(b"\xdd\x15", 16)  # FST qword, retain ST(0).
+    code += load_eax(16) + guard(0, 1) + load_eax(20) + guard(0, 2)
+    code += b"\x31\xc0\xdf\xe0\x25\x00\x38\x00\x00" + guard(0x3800, 3)
+    code += b"\xd9\xe8\xd9\xc1"  # FLD1; FLD ST(1), copying zero.
+    code += absolute(b"\xd9\x1d", 24) + load_eax(24) + guard(0, 4)
+    code += absolute(b"\xdd\x1d", 16) + load_eax(20) + guard(0x3ff00000, 5)
+    code += b"\xdd\xd8"  # FSTP ST(0), discarding the original zero.
+    code += absolute(b"\xdd\x05", 0) + absolute(b"\xd9\x1d", 24)  # From binary64 to binary32.
+    code += load_eax(24) + guard(0x3f800000, 6)  # Half-ULP tie rounds to even.
+    code += absolute(b"\xd9\x2d", 8)  # Round toward positive infinity.
+    code += absolute(b"\xdd\x05", 0) + absolute(b"\xd9\x1d", 24)
+    code += load_eax(24) + guard(0x3f800001, 7)
+    code += absolute(b"\xd9\x05", 12) + absolute(b"\xdd\x1d", 16)  # Negative zero.
+    code += load_eax(16) + guard(0, 8) + load_eax(20) + guard(0x80000000, 9)
+    code += b"\x31\xc0\xdf\xe0\x25\x3f\x38\x00\x00" + guard(0x20, 10)  # TOP and #P.
+    code += absolute(b"\xdd\x1d", 16) + load_eax(20) + guard(0xfff80000, 11)  # Masked underflow.
+    code += b"\x31\xc0\xdf\xe0\x25\x41\x38\x00\x00" + guard(0x0841, 12)
+    image = fixture(code + return_value(STACK_PASS))
+    struct.pack_into("<QII", image, DATA_RAW, 0x3ff0000010000000, 0x0b7f, 0x80000000)
+    return image
+
+
 class X87Tests(unittest.TestCase):
     def run_image(self, image):
         with tempfile.TemporaryDirectory() as directory:
@@ -45,6 +73,20 @@ class X87Tests(unittest.TestCase):
     def test_control_and_status_words(self):
         run = self.run_image(x87_fixture())
         self.assertEqual((run.returncode, run.stdout, run.stderr), (PASS, "", ""))
+
+    def test_stack_and_real_stores(self):
+        run = self.run_image(stack_fixture())
+        self.assertEqual((run.returncode, run.stdout, run.stderr), (STACK_PASS, "", ""))
+
+    def test_wide_store_checks_the_full_range(self):
+        address = 0x400000 + TEXT_RVA + ENTRY_OFFSET
+        # The first four bytes lie before .text. The second four overlap it.
+        destination = 0x400000 + TEXT_RVA - 4
+        code = b"\xd9\xee\xdd\x1d" + struct.pack("<I", destination) + b"\xc3"
+        run = self.run_image(fixture(code))
+        self.assertEqual(run.returncode, 1, run.stderr)
+        self.assertIn(f"guest memory fault at 0x{address + 2:08x}", run.stderr)
+        self.assertIn(f"access 0x{destination:08x}", run.stderr)
 
     def test_store_rejects_overlapping_code(self):
         address = 0x400000 + TEXT_RVA + ENTRY_OFFSET

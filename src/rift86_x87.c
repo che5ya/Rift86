@@ -1,8 +1,24 @@
-/* Intel SDM Vol. 1, x87 environment, and Vol. 2, FNCLEX, FNINIT and FLDCW. */
+/* Intel SDM Vol. 1, x87 registers and exceptions, and Vol. 2, FLD/FST/FSTP. */
 #include "rift86_internal.h"
 
 enum { RESET_CONTROL = 0x037f, CONTROL_BITS = 0x1f3f, CONTROL_BIT6 = 0x40,
-       EXCEPTION_FLAGS = 0x003f, EXCEPTION_SUMMARY = 0x0080, BUSY = 0x8000 };
+       EXCEPTION_FLAGS = 0x003f, EXCEPTION_SUMMARY = 0x0080, BUSY = 0x8000,
+       FP_INVALID = 0x01, FP_DENORMAL = 0x02, FP_OVERFLOW = 0x08,
+       FP_UNDERFLOW = 0x10, FP_PRECISION = 0x20, STACK_FAULT = 0x40,
+       ROUND_UP = 0x0200, TOP_MASK = 0x3800, TOP_SHIFT = 11,
+       EXT_BIAS = 16383, EXT_EXP = 0x7fff, EXT_SIGN = 0x8000 };
+
+#define INTEGER_BIT (UINT64_C(1) << 63)
+#define QUIET_BIT (UINT64_C(1) << 62)
+static const R86X87Value indefinite = {INTEGER_BIT | QUIET_BIT, EXT_SIGN | EXT_EXP};
+
+typedef struct { unsigned fraction; int bias; } RealFormat;
+typedef struct { uint64_t bits; unsigned flags; bool rounded_up; } RealStore;
+
+static uint16_t control(const R86X87 *x87)
+{
+    return x87->control ? x87->control : RESET_CONTROL;
+}
 
 static void load_control(R86X87 *x87, uint16_t value)
 {
@@ -12,11 +28,153 @@ static void load_control(R86X87 *x87, uint16_t value)
         x87->status |= EXCEPTION_SUMMARY | BUSY;
 }
 
+static unsigned top(const R86X87 *x87)
+{
+    return (x87->status & TOP_MASK) >> TOP_SHIFT;
+}
+
+static void set_top(R86X87 *x87, unsigned slot)
+{
+    x87->status = (uint16_t)((x87->status & ~TOP_MASK) | (slot << TOP_SHIFT));
+}
+
+static unsigned raise_flags(R86X87 *x87, unsigned flags)
+{
+    unsigned unmasked = flags & EXCEPTION_FLAGS & ~control(x87);
+    x87->status |= (uint16_t)flags;
+    if (unmasked) x87->status |= EXCEPTION_SUMMARY | BUSY;
+    return unmasked;
+}
+
+static RealFormat real_format(unsigned width)
+{
+    return width == 4 ? (RealFormat){23, 127} : (RealFormat){52, 1023};
+}
+
+static R86X87Value widen(uint64_t bits, RealFormat fmt, unsigned *flags)
+{
+    unsigned max_exp = 2 * fmt.bias + 1;
+    unsigned exp = (unsigned)(bits >> fmt.fraction) & max_exp;
+    uint16_t sign = (bits >> fmt.fraction) > max_exp ? EXT_SIGN : 0;
+    uint64_t sig = bits << (63 - fmt.fraction) & ~INTEGER_BIT;
+    if (exp == max_exp) {
+        if (sig && !(sig & QUIET_BIT)) { *flags = FP_INVALID; sig |= QUIET_BIT; }
+        return (R86X87Value){sig | INTEGER_BIT, sign | EXT_EXP};
+    }
+    if (!exp && !sig) return (R86X87Value){0, sign};
+    int exponent = EXT_BIAS - fmt.bias + (int)exp;
+    if (exp) sig |= INTEGER_BIT;
+    else {
+        *flags = FP_DENORMAL;
+        ++exponent;
+        while (!(sig & INTEGER_BIT)) { sig <<= 1; --exponent; }
+    }
+    return (R86X87Value){sig, sign | (uint16_t)exponent};
+}
+
+static RealStore round_significand(uint64_t sig, unsigned shift, unsigned mode, bool negative)
+{
+    uint64_t whole = shift >= 64 ? 0 : sig >> shift;
+    uint64_t rest = shift >= 64 ? sig : sig & ((UINT64_C(1) << shift) - 1);
+    if (!rest) return (RealStore){.bits = whole};
+    uint64_t half = shift > 64 ? 0 : UINT64_C(1) << (shift - 1);
+    bool up = mode == 1 ? negative : mode == 2 ? !negative :
+              mode == 0 && half && (rest > half || (rest == half && (whole & 1)));
+    return (RealStore){whole + up, FP_PRECISION, up};
+}
+
+static RealStore narrow(R86X87Value value, RealFormat fmt, unsigned mode)
+{
+    uint64_t limit = UINT64_C(1) << fmt.fraction;
+    unsigned max_exp = 2 * fmt.bias + 1;
+    bool negative = (value.sign_exponent & EXT_SIGN) != 0;
+    uint64_t sign = negative ? (uint64_t)(max_exp + 1) * limit : 0;
+    int exp = value.sign_exponent & EXT_EXP;
+    if (exp == EXT_EXP) {
+        uint64_t payload = (value.significand & ~INTEGER_BIT) >> (63 - fmt.fraction);
+        return (RealStore){.bits = sign | (max_exp * limit) | payload};
+    }
+    if (!value.significand) return (RealStore){.bits = sign};
+    exp += fmt.bias - EXT_BIAS;
+    unsigned shift = 63 - fmt.fraction + (exp < 1 ? (unsigned)(1 - exp) : 0);
+    RealStore result = round_significand(value.significand, shift, mode, negative);
+    if (exp < 1) {
+        if (result.flags) result.flags |= FP_UNDERFLOW;
+        result.bits |= sign; /* A carry into bit fraction is the smallest normal. */
+        return result;
+    }
+    if (result.bits == 2 * limit) { ++exp; result.bits >>= 1; }
+    if (exp >= (int)max_exp) {
+        bool infinity = mode == 0 || (mode == 1 && negative) || (mode == 2 && !negative);
+        return (RealStore){sign | ((max_exp * limit) - !infinity), FP_OVERFLOW | FP_PRECISION, infinity};
+    }
+    result.bits = sign | ((uint64_t)exp * limit) | (result.bits & (limit - 1));
+    return result;
+}
+
+static R86Status load_real(const Machine *m, const R86Context *cpu, R86X87 *x87,
+                           Operand source, uint32_t *fault)
+{
+    unsigned slot = (top(x87) + 7) & 7, flags = 0;
+    R86X87Value value = {0};
+    if (source.kind == MEMORY) {
+        const uint8_t *p = r86_memory_input(m, cpu, source, fault);
+        if (!p) return R86_MEMORY_FAULT;
+        uint64_t bits = 0;
+        for (unsigned i = 0; i < source.width; ++i) bits |= (uint64_t)p[i] << (8 * i);
+        value = widen(bits, real_format(source.width), &flags);
+    } else if (source.kind == REGISTER) {
+        unsigned index = (top(x87) + source.reg) & 7;
+        value = x87->reg[index];
+        if (!(x87->occupied & (1u << index))) flags = FP_INVALID | STACK_FAULT;
+    } else if (source.value) value = (R86X87Value){INTEGER_BIT, EXT_BIAS};
+    x87->status &= ~ROUND_UP;
+    if (x87->occupied & (1u << slot)) {
+        flags = FP_INVALID | STACK_FAULT;
+        x87->status |= ROUND_UP;
+    }
+    if (raise_flags(x87, flags) & FP_INVALID) return R86_RETURNED;
+    if (flags & STACK_FAULT) value = indefinite;
+    x87->reg[slot] = value;
+    x87->occupied |= (uint8_t)(1u << slot);
+    set_top(x87, slot);
+    return R86_RETURNED;
+}
+
+static R86Status store_real(const Machine *m, const R86Context *cpu, R86X87 *x87,
+                            const Instruction *ins, uint32_t *fault, bool pop)
+{
+    Operand dest = ins->dst;
+    uint8_t *p = dest.kind == MEMORY ? r86_memory_output(m, cpu, dest, fault) : NULL;
+    if (dest.kind == MEMORY && !p) return R86_MEMORY_FAULT;
+    unsigned slot = top(x87);
+    bool occupied = (x87->occupied & (1u << slot)) != 0;
+    R86X87Value value = occupied ? x87->reg[slot] : indefinite;
+    x87->status &= ~ROUND_UP;
+    if (!occupied && raise_flags(x87, FP_INVALID | STACK_FAULT)) return R86_RETURNED;
+    if (p) {
+        RealStore output = narrow(value, real_format(dest.width), (control(x87) >> 10) & 3);
+        if (output.rounded_up) x87->status |= ROUND_UP;
+        if (raise_flags(x87, output.flags) & (FP_OVERFLOW | FP_UNDERFLOW)) return R86_RETURNED;
+        for (unsigned i = 0; i < dest.width; ++i) p[i] = (uint8_t)(output.bits >> (8 * i));
+    } else {
+        unsigned index = (slot + dest.reg) & 7;
+        x87->reg[index] = value;
+        x87->occupied |= (uint8_t)(1u << index);
+    }
+    if (pop) {
+        x87->occupied &= (uint8_t)~(1u << slot);
+        set_top(x87, (slot + 1) & 7);
+    }
+    return R86_RETURNED;
+}
+
 R86Status r86_x87_step(const Machine *m, R86Context *cpu, const Instruction *ins,
                        Operation op, uint32_t *fault)
 {
     R86X87 *x87 = m->binding.x87 ? m->binding.x87 : &cpu->x87;
-    if ((op == X87_WAIT || op == X87_LOAD_CONTROL) && (x87->status & EXCEPTION_SUMMARY))
+    if ((op == X87_WAIT || op == X87_LOAD_CONTROL || op >= X87_LOAD_REAL) &&
+        (x87->status & EXCEPTION_SUMMARY))
         return R86_X87_ERROR;
     uint32_t value;
     switch (op) {
@@ -32,11 +190,14 @@ R86Status r86_x87_step(const Machine *m, R86Context *cpu, const Instruction *ins
         load_control(x87, (uint16_t)value);
         return R86_RETURNED;
     case X87_STORE_CONTROL:
-        value = x87->control ? x87->control : RESET_CONTROL;
+        value = control(x87);
         break;
     case X87_STORE_STATUS:
         value = x87->status;
         break;
+    case X87_LOAD_REAL: return load_real(m, cpu, x87, ins->src, fault);
+    case X87_STORE_REAL: case X87_POP_REAL:
+        return store_real(m, cpu, x87, ins, fault, op == X87_POP_REAL);
     default: return R86_UNSUPPORTED;
     }
     return r86_write(m, cpu, ins->dst, value, fault) ? R86_RETURNED : R86_MEMORY_FAULT;

@@ -57,7 +57,13 @@ R86Result r86_run(R86Cpu *cpu, const uint8_t *memory, size_t memory_size,
  * Register array order follows the Intel ModR/M register encoding. */
 enum { R86_EAX, R86_ECX, R86_EDX, R86_EBX, R86_ESP, R86_EBP, R86_ESI, R86_EDI };
 typedef struct {
+    uint64_t significand;   /* Explicit integer bit, as in the x87 register format. */
+    uint16_t sign_exponent;
+} R86X87Value;
+typedef struct {
     uint16_t control, status; /* Zero-initialized control selects the x87 reset word. */
+    uint8_t occupied;         /* One bit per physical register. TOP lives in status. */
+    R86X87Value reg[8];
 } R86X87;
 typedef struct {
     uint32_t reg[8], eip, eflags;

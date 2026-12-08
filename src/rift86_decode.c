@@ -171,6 +171,26 @@ static Operation group(Decoder *d, uint8_t b)
     return sub == 4 ? SHIFT_LEFT : sub == 5 ? SHIFT_RIGHT : sub == 7 ? SHIFT_ARITH : INVALID;
 }
 
+static Operation x87_real(Instruction *ins, Operand rm, unsigned sub, uint8_t opcode)
+{
+    if (rm.kind == MEMORY) {
+        if (opcode != 0xd9 && opcode != 0xdd) return INVALID;
+        rm.width = opcode == 0xd9 ? 4 : 8;
+        ins->src = ins->dst = rm;
+    } else if (opcode == 0xd9) {
+        if (sub == 5 && (rm.reg == 0 || rm.reg == 6)) {
+            ins->src = imm(rm.reg == 0); /* FLD1 / FLDZ. */
+            return X87_LOAD_REAL;
+        }
+        if (sub != 0) return INVALID;
+        ins->src = rm;
+    } else if (opcode == 0xdd && (sub == 2 || sub == 3)) ins->dst = rm;
+    else return INVALID;
+    if (sub == 0) return X87_LOAD_REAL;
+    if (sub == 2) return X87_STORE_REAL;
+    return sub == 3 ? X87_POP_REAL : INVALID;
+}
+
 static Operation x87(Decoder *d, uint8_t opcode)
 {
     Operand rm = modrm(d, 2);
@@ -190,7 +210,7 @@ static Operation x87(Decoder *d, uint8_t opcode)
     } else if (opcode == 0xd9 && extension == 2 && rm.reg == 0) {
         return X87_WAIT; /* FNOP checks for pending exceptions. */
     }
-    return INVALID;
+    return x87_real(ins, rm, extension, opcode);
 }
 
 static Operation simple(Decoder *d, uint8_t b)

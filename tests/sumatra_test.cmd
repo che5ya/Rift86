@@ -245,7 +245,8 @@ goto :events
 >>"%report%" echo [slist-control] PASS (exit=49)
 
 :events
-for %%c in (named-event-control event-wait-control) do call :event_control %%c
+for %%c in (named-event-control event-wait-control) do call :control %%c 52
+call :control x87-stack-control 53
 
 :obtain
 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%kit%\get-guest.ps1" >>"%report%" 2>&1
@@ -284,18 +285,18 @@ popd
 echo Usage: run-test.cmd [--native-reference]
 exit /b 1
 
-:event_control
-if "%route%"=="Native x86" goto :event_native
+:control
+if "%route%"=="Native x86" goto :control_native
 "%kit%\rift86-run.exe" --trace --process "%kit%\%~1.exe" <nul >>"%report%" 2>&1
-goto :event_result
-:event_native
+goto :control_result
+:control_native
 "%kit%\%~1.exe" <nul >>"%report%" 2>&1
-:event_result
+:control_result
 set "control_rc=%ERRORLEVEL%"
-if "%control_rc%"=="52" goto :event_pass
+if "%control_rc%"=="%~2" goto :control_pass
 >>"%report%" echo [%~1] FAIL (exit=%control_rc%)
 set "checks_failed=1"
 exit /b 0
-:event_pass
->>"%report%" echo [%~1] PASS (exit=52)
+:control_pass
+>>"%report%" echo [%~1] PASS (exit=%control_rc%)
 exit /b 0

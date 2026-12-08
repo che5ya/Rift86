@@ -30,17 +30,36 @@ static bool tib_address(const R86Binding *binding, uint32_t *address, unsigned w
     return offset <= binding->tib_size && width <= binding->tib_size - offset;
 }
 
+const uint8_t *r86_memory_input(const Machine *m, const R86Context *cpu, Operand op, uint32_t *fault)
+{
+    *fault = r86_address(cpu, op);
+    if (op.fs && (!m->binding.tib_va || !tib_address(&m->binding, fault, op.width))) return NULL;
+    return contains(m->ram, *fault, op.width) ? m->ram.bytes + (*fault - m->ram.base) : NULL;
+}
+
+uint8_t *r86_memory_output(const Machine *m, const R86Context *cpu, Operand op, uint32_t *fault)
+{
+    if (!r86_memory_input(m, cpu, op, fault) || !m->writable) return NULL;
+    uint32_t guard_slot = m->binding.guard_slot;
+    if (guard_slot && (*fault >= guard_slot ? *fault - guard_slot < 4
+                                           : guard_slot - *fault < op.width)) return NULL;
+    if (m->binding.protect_code && m->code.size &&
+        (*fault >= m->code.base ? *fault - m->code.base < m->code.size
+                                : m->code.base - *fault < op.width)) return NULL;
+    return m->writable + (*fault - m->ram.base);
+}
+
 bool r86_read(const Machine *m, const R86Context *cpu, Operand op, uint32_t *value, uint32_t *fault)
 {
     if (op.kind == MEMORY) {
-        *fault = r86_address(cpu, op);
         if (op.fs && !m->binding.tib_va) {
+            *fault = r86_address(cpu, op);
             if (*fault || op.width != 4 || !m->binding.seh_chain) return false;
             *value = *m->binding.seh_chain;
         } else {
-            if (op.fs && !tib_address(&m->binding, fault, op.width)) return false;
-            if (!contains(m->ram, *fault, op.width)) return false;
-            *value = load_bytes(m->ram.bytes + (*fault - m->ram.base), op.width);
+            const uint8_t *p = r86_memory_input(m, cpu, op, fault);
+            if (!p) return false;
+            *value = load_bytes(p, op.width);
         }
     } else if (op.kind == REGISTER) {
         bool high = op.width == 1 && op.reg >= 4;
@@ -60,23 +79,14 @@ bool r86_write(const Machine *m, R86Context *cpu, Operand op, uint32_t v, uint32
         *r = (*r & ~(mask << shift)) | ((v & mask) << shift);
         return true;
     }
-    *fault = r86_address(cpu, op);
     if (op.fs && !m->binding.tib_va) {
+        *fault = r86_address(cpu, op);
         if (*fault || op.width != 4 || !m->writable || !m->binding.seh_chain) return false;
         *m->binding.seh_chain = v;
         return true;
     }
-    if (op.fs && !tib_address(&m->binding, fault, op.width)) return false;
-    if (!m->writable || !contains(m->ram, *fault, op.width)) return false;
-    uint32_t guard_slot = m->binding.guard_slot;
-    if (guard_slot && (*fault >= guard_slot ? *fault - guard_slot < 4
-                                           : guard_slot - *fault < op.width))
-        return false;
-    if (m->binding.protect_code && m->code.size &&
-        (*fault >= m->code.base ? *fault - m->code.base < m->code.size
-                                : m->code.base - *fault < op.width))
-        return false;
-    uint8_t *p = m->writable + (*fault - m->ram.base);
+    uint8_t *p = r86_memory_output(m, cpu, op, fault);
+    if (!p) return false;
     for (unsigned i = 0; i < op.width; ++i) p[i] = (uint8_t)(v >> (8 * i));
     return true;
 }
