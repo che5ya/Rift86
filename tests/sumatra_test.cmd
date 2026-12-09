@@ -265,6 +265,7 @@ call :control calendar-control 49
 call :control gdi-pattern-control 66
 call :control window-assets-control 49
 call :control scrollbar-control 67
+call :control menu-control 68
 
 :obtain
 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%kit%\get-guest.ps1" >>"%report%" 2>&1

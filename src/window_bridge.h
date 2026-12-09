@@ -12,10 +12,11 @@ typedef struct {
     R86IconBridge *icons; /* System and guest resource handles owned by the process. */
     struct R86WindowObjects *objects;
     struct R86WindowQueue *queue;
+    struct R86Menu *menus;
     const unsigned *active_workers;
     int (*idle)(void *, uint32_t);
     void *idle_context;
-    uint32_t next_atom, next_hwnd;
+    uint32_t next_atom, next_hwnd, next_menu;
     int trace;
     R86Result callback_error;
 } R86WindowBridge;

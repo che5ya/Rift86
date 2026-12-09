@@ -122,7 +122,10 @@ static int destroy(R86Window *w)
         if (child->parent == w->hwnd && r86_window_host_live(&child->host)) destroy(child);
     }
     callback(w, 0x82, 0, 0); /* WM_NCDESTROY */
-    return r86_window_host_destroy(&w->host);
+    if (!r86_window_host_destroy(&w->host)) return 0;
+    r86_window_menu_destroyed(w->bridge, w->menu);
+    w->menu = 0;
+    return 1;
 }
 
 static int window_long(R86Window *w, const uint32_t *a, int set, uint32_t *value)

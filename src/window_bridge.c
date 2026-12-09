@@ -17,7 +17,7 @@ void r86_window_bridge_init(R86WindowBridge *b, const R86PeImage *image)
 void r86_window_bridge_close(R86WindowBridge *b)
 {
     r86_window_queue_close(b);
-    if (!b->objects) return;
+    if (!b->objects) { r86_window_menu_close(b); return; }
     /* Closing one HWND can pump messages for others. Disable guest input first. */
     for (unsigned i = 0; i < R86_WINDOWS; ++i) b->objects->windows[i].host.accept_input = 0;
     for (unsigned i = R86_WINDOWS; i--;) r86_window_host_close(&b->objects->windows[i].host);
@@ -25,6 +25,7 @@ void r86_window_bridge_close(R86WindowBridge *b)
         if (b->objects->classes[i].atom) r86_window_host_unregister(&b->objects->classes[i].host);
     free(b->objects);
     b->objects = NULL;
+    r86_window_menu_close(b);
 }
 
 const uint8_t *r86_window_span(const R86PeImage *image, uint32_t va, size_t bytes)
@@ -193,7 +194,9 @@ int r86_window_named_dispatch(R86WindowBridge *b, const char *name, uint32_t arg
         return r86_window_instance(b, name, a, value);
     }
     int geometry = r86_window_geometry(b, name, args_va, argc, value);
-    return geometry ? geometry : r86_window_queue_dispatch(b, name, args_va, argc, value);
+    if (geometry) return geometry;
+    int menu = r86_window_menu_dispatch(b, name, args_va, argc, value);
+    return menu ? menu : r86_window_queue_dispatch(b, name, args_va, argc, value);
 }
 
 int r86_window_dispatch(void *context, uint32_t target, uint32_t args_va,
