@@ -2,6 +2,7 @@
  * WNDPROC trampoline. The host never receives guest function or data pointers. */
 #include "window_internal.h"
 #include "window_imports.h"
+#include "window_gdi.h"
 #include "pe_bytes.h"
 
 #include <stdio.h>
@@ -99,8 +100,7 @@ static R86WindowClass *new_class_slot(R86WindowBridge *b, const uint16_t *name)
 
 static int class_decor(R86WindowBridge *b, const uint8_t *raw, int ex, R86WindowDecor *decor)
 {
-    decor->color_brush = pe_u32(raw+28);
-    return decor->color_brush <= 31 &&
+    return r86_gdi_class_brush(b->gdi, pe_u32(raw+28), &decor->background_brush) &&
         r86_icons_host(b->icons, pe_u32(raw+20), 0, &decor->icon) &&
         r86_icons_host(b->icons, ex ? pe_u32(raw+40) : 0, 0, &decor->small_icon) &&
         r86_icons_host(b->icons, pe_u32(raw+24), 1, &decor->cursor);
@@ -142,7 +142,7 @@ static int register_class(R86WindowBridge *b, uint32_t address, int ex, uint32_t
     slot->wndproc = proc; slot->style = style; slot->instance = b->image->base;
     slot->extra = pe_u32(raw+12); slot->menu_id = menu <= UINT16_MAX ? menu : 0;
     slot->icon = pe_u32(raw+20); slot->cursor = pe_u32(raw+24);
-    slot->background = decor.color_brush; slot->small_icon = ex ? pe_u32(raw+40) : 0;
+    slot->background = pe_u32(raw+28); slot->small_icon = ex ? pe_u32(raw+40) : 0;
     *value = slot->atom = b->next_atom++;
     if (b->trace) {
         fputs("stage=window status=registered class=", stderr);

@@ -39,11 +39,10 @@ typedef struct {
     R86ControlKind control;
 } R86WindowPlacement;
 
-/* icon/small_icon/cursor are translated native resources owned by the resource bridge.
- * color_brush is zero or a Windows system color index plus one. */
+/* Icons and the cursor are translated resources. A background brush may be
+ * a system color index plus one or a native stock brush from the GDI bridge. */
 typedef struct {
-    uintptr_t icon, small_icon, cursor;
-    uint32_t color_brush;
+    uintptr_t icon, small_icon, cursor, background_brush;
 } R86WindowDecor;
 
 int r86_window_host_register(R86WindowHostClass *cls, const uint16_t *name, uint32_t style,

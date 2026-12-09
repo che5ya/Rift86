@@ -66,6 +66,8 @@ int r86_icons_host(const R86IconBridge *icons, uint32_t id, int cursor, uintptr_
     return id == 0;
 }
 
+static uint32_t draw(const char *dll, const char *name, const uint32_t *args, unsigned words);
+
 static void install_classes(void)
 {
     text_at(NAME, "Rift86TestParent"); text_at(OTHER, "Rift86TestChild");
@@ -79,6 +81,12 @@ static void install_classes(void)
     r86_put_u32(ram + WC+24, 0x12345678); /* Foreign cursor handle. */
     assert(!invoke("RegisterClassW", (uint32_t[]){BASE+WC}, 1));
     r86_put_u32(ram + WC+24, 0);
+    uint32_t font = draw("GDI32.dll", "GetStockObject", (uint32_t[]){13}, 1);
+    uint32_t brush = draw("GDI32.dll", "GetStockObject", (uint32_t[]){4}, 1);
+    assert(font && brush);
+    r86_put_u32(ram + WC+28, font);
+    assert(!invoke("RegisterClassW", (uint32_t[]){BASE+WC}, 1));
+    r86_put_u32(ram + WC+28, brush);
     uint32_t a = invoke("RegisterClassW", (uint32_t[]){BASE+WC}, 1);
     uint32_t b = invoke("RegisterClassExW", (uint32_t[]){BASE+EX}, 1);
     assert(a && b && a != b && !invoke("RegisterClassExW", (uint32_t[]){BASE+EX}, 1));

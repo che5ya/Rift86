@@ -69,21 +69,27 @@ const uint8_t *r86_gdi_bitmap_pixels(R86GdiBridge *gdi, const R86GdiObject *bitm
     return guest;
 }
 
-static uint32_t load_bitmap(R86GdiBridge *gdi, const uint32_t *a)
+static const uint8_t *bitmap_resource(const R86PeImage *image, uint32_t id, BitmapInfo *info)
 {
-    const R86PeImage *image = gdi->window->image;
-    const uint32_t accepted_flags = 0x2000; /* LR_CREATEDIBSECTION */
-    if (a[0] != image->base || a[1] > UINT16_MAX || a[2] || a[3] || a[4] ||
-        a[5] != accepted_flags) return 0;
+    if (id > UINT16_MAX) return NULL;
     uint16_t language = 0x0409;
 #ifdef _WIN32
     language = GetThreadUILanguage();
 #endif
     R86PeResource resource;
-    if (r86_pe_resource(image, 2, (uint16_t)a[1], language, &resource)) return 0;
+    if (r86_pe_resource(image, 2, (uint16_t)id, language, &resource)) return NULL;
     const uint8_t *data = image->bytes + resource.data_rva;
+    return bitmap_info(data, resource.size, info) ? data : NULL;
+}
+
+static uint32_t load_bitmap(R86GdiBridge *gdi, const uint32_t *a)
+{
+    const R86PeImage *image = gdi->window->image;
+    const uint32_t accepted_flags = 0x2000; /* LR_CREATEDIBSECTION */
+    if (a[0] != image->base || a[2] || a[3] || a[4] || a[5] != accepted_flags) return 0;
     BitmapInfo info;
-    if (!bitmap_info(data, resource.size, &info)) return 0;
+    const uint8_t *data = bitmap_resource(image, a[1], &info);
+    if (!data) return 0;
     uintptr_t bitmap = 1;
     void *pixels = NULL;
 #ifdef _WIN32
@@ -94,6 +100,34 @@ static uint32_t load_bitmap(R86GdiBridge *gdi, const uint32_t *a)
     if (bitmap) memcpy(pixels, data + info.offset, native.header.biSizeImage);
 #endif
     return save_bitmap(gdi, bitmap, pixels, &info, data + info.offset);
+}
+
+static uint32_t load_ddb(R86GdiBridge *gdi, const uint32_t *a)
+{
+    const R86PeImage *image = gdi->window->image;
+    BitmapInfo info;
+    const uint8_t *data = a[0] == image->base ? bitmap_resource(image, a[1], &info) : NULL;
+    if (!data) return 0;
+    uintptr_t native = 1;
+#ifdef _WIN32
+    struct { BITMAPINFOHEADER header; RGBQUAD palette[256]; } format;
+    memcpy(&format, data, info.offset);
+    format.header.biSizeImage = info.stride * info.height;
+    HDC dc = GetDC(NULL);
+    if (!dc) return 0;
+    native = (uintptr_t)CreateDIBitmap(dc, &format.header, CBM_INIT, data + info.offset,
+                                       (const BITMAPINFO *)&format, DIB_RGB_COLORS);
+    ReleaseDC(NULL, dc);
+#endif
+    uint32_t handle = r86_gdi_new_handle(gdi, GDI_BITMAP, native, 0);
+    R86GdiObject *bitmap = r86_gdi_find(gdi, handle);
+    if (bitmap) {
+        bitmap->width = info.width;
+        bitmap->height = info.height;
+        bitmap->stride = info.stride;
+        bitmap->bits = info.depth;
+    }
+    return handle;
 }
 
 static uint32_t copy_bitmap(R86GdiBridge *gdi, const uint32_t *a)
@@ -207,6 +241,7 @@ int r86_gdi_images(R86GdiBridge *gdi, R86GdiOp op, const uint32_t *a, uint32_t *
     *value = 0;
     switch (op) {
     case LOAD_BITMAP: *value = load_bitmap(gdi, a); return 1;
+    case LOAD_BITMAP_RESOURCE: *value = load_ddb(gdi, a); return 1;
     case COPY_BITMAP: *value = copy_bitmap(gdi, a); return 1;
     case OBJECT_INFO: return object_info(gdi, a, value);
     case CREATE_LIST: *value = create_list(gdi, a); return 1;

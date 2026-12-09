@@ -161,7 +161,7 @@ static uint16_t register_class(const uint16_t *name, uint32_t style, const R86Wi
         cls.hIcon = (HICON)decor->icon;
         cls.hIconSm = (HICON)decor->small_icon;
         cls.hCursor = (HCURSOR)decor->cursor;
-        cls.hbrBackground = (HBRUSH)(uintptr_t)decor->color_brush;
+        cls.hbrBackground = (HBRUSH)decor->background_brush;
     }
     return RegisterClassExW(&cls);
 }
@@ -256,7 +256,7 @@ static bool owns_class(const R86WindowHostClass *cls)
 int r86_window_host_register(R86WindowHostClass *cls, const uint16_t *name, uint32_t style,
                              const R86WindowDecor *decor)
 {
-    if (!cls || cls->atom || !name || !name[0] || (decor && decor->color_brush > 31)) return 0;
+    if (!cls || cls->atom || !name || !name[0]) return 0;
     uint16_t atom = register_class(name, style, decor);
     if (!atom) return 0;
     *cls = (R86WindowHostClass){.atom = atom, .owner_thread = current_thread(), .input_class = input_class(name)};

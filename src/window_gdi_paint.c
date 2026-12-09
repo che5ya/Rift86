@@ -98,6 +98,24 @@ static uint32_t solid_brush(R86GdiBridge *b, uint32_t color)
     return r86_gdi_new_handle(b, GDI_BRUSH, brush, 0);
 }
 
+int r86_gdi_class_brush(const R86GdiBridge *b, uint32_t id, uintptr_t *native)
+{
+    if (id <= 31) { *native = id; return 1; } /* System colors are encoded as index + 1. */
+    const R86GdiObject *brush = b ? r86_gdi_find(b, id) : NULL;
+    if (!brush || brush->kind != BORROWED) return 0;
+    /* USER32 owns class backgrounds. Shared stock brushes need no lifetime transfer. */
+#ifdef _WIN32
+    for (int i = WHITE_BRUSH; i <= NULL_BRUSH; ++i)
+        if (brush->native == (uintptr_t)GetStockObject(i)) { *native = brush->native; return 1; }
+    if (brush->native == (uintptr_t)GetStockObject(DC_BRUSH)) { *native = brush->native; return 1; }
+    return 0;
+#else
+    if (brush->stock > 5 && brush->stock != 18) return 0;
+    *native = 0;
+    return 1;
+#endif
+}
+
 static int set_origin(R86GdiBridge *b, R86GdiObject *dc, const uint32_t *a, uint32_t *value)
 {
     uint8_t *out = a[3] ? r86_process_span(b->window->process, a[3], 8, 1) : NULL;

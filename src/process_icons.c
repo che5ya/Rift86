@@ -60,15 +60,26 @@ static unsigned language(void)
 
 /* Packed GRPICONDIR and GRPICONDIRENTRY (14 bytes, unlike a disk ICO).
  * Select display size/color using Windows; headless uses a 32x32 32-bit desktop. */
-static const uint8_t *select_entry(const uint8_t *group, unsigned count)
+static unsigned image_width(const uint8_t *entry, int cursor)
+{
+    return cursor ? pe_u16(entry) : entry[0] ? entry[0] : 256;
+}
+
+static unsigned image_height(const uint8_t *entry, int cursor)
+{
+    return cursor ? pe_u16(entry + 2) / 2 : entry[1] ? entry[1] : 256;
+}
+
+static const uint8_t *select_entry(const uint8_t *group, unsigned count, int cursor)
 {
 #ifdef _WIN32
     size_t bytes = 6u + 14u * count;
     uint8_t *aligned = malloc(bytes);
     if (!aligned) return NULL;
     memcpy(aligned, group, bytes);
-    int id = LookupIconIdFromDirectoryEx(aligned, TRUE, GetSystemMetrics(SM_CXICON),
-                                         GetSystemMetrics(SM_CYICON), LR_DEFAULTCOLOR);
+    int id = LookupIconIdFromDirectoryEx(aligned, !cursor,
+        GetSystemMetrics(cursor ? SM_CXCURSOR : SM_CXICON),
+        GetSystemMetrics(cursor ? SM_CYCURSOR : SM_CYICON), LR_DEFAULTCOLOR);
     free(aligned);
     for (unsigned i = 0; id && i < count; ++i) {
         const uint8_t *e = group + 6 + i*14;
@@ -80,7 +91,7 @@ static const uint8_t *select_entry(const uint8_t *group, unsigned count)
     unsigned distance = UINT32_MAX, depth = 0;
     for (unsigned i = 0; i < count; ++i) {
         const uint8_t *e = group + 6 + i*14;
-        int width = e[0] ? e[0] : 256, height = e[1] ? e[1] : 256;
+        int width = (int)image_width(e, cursor), height = (int)image_height(e, cursor);
         unsigned delta = (unsigned)(abs(width - 32) + abs(height - 32));
         if (delta < distance || (delta == distance && pe_u16(e+6) > depth)) {
             best = e; distance = delta; depth = pe_u16(e+6);
@@ -91,10 +102,9 @@ static const uint8_t *select_entry(const uint8_t *group, unsigned count)
 }
 
 /* Check both XOR and AND bitmap scanlines before USER32 sees a guest DIB. */
-static int bitmap_valid(const uint8_t *e, const uint8_t *dib, uint32_t size)
+static int bitmap_valid(unsigned width, unsigned height, const uint8_t *dib, uint32_t size)
 {
-    unsigned width = e[0] ? e[0] : 256, height = e[1] ? e[1] : 256;
-    if (size < 40 || pe_u32(dib) != 40 || pe_u32(dib+4) != width ||
+    if (!width || !height || size < 40 || pe_u32(dib) != 40 || pe_u32(dib+4) != width ||
         pe_u32(dib+8) != 2u * height || pe_u16(dib+12) != 1 || pe_u32(dib+16)) return 0;
     unsigned bits = pe_u16(dib+14);
     if (!(bits == 1 || bits == 4 || bits == 8 || bits == 16 || bits == 24 || bits == 32)) return 0;
@@ -102,32 +112,42 @@ static int bitmap_valid(const uint8_t *e, const uint8_t *dib, uint32_t size)
     if (bits <= 8 && !palette) palette = 1u << bits;
     if (palette > (size-40)/4 || (bits <= 8 && palette > (1u << bits))) return 0;
     uint32_t color = ((width * bits + 31)/32)*4, mask = ((width + 31)/32)*4;
-    return size - 40 - 4*palette >= height*(color + mask);
+    return height <= (size - 40 - 4*palette) / (color + mask);
 }
 
-static uint32_t module_icon(R86IconBridge *b, unsigned id, uintptr_t *native)
+static int resource_image_valid(const uint8_t *entry, const uint8_t *image, uint32_t size, int cursor)
+{
+    unsigned width = image_width(entry, cursor), height = image_height(entry, cursor);
+    if (!cursor) return bitmap_valid(width, height, image, size);
+    /* RT_CURSOR starts with two hotspot WORDs. The group height includes the mask. */
+    if (size < 4 || (pe_u16(entry + 2) & 1) || pe_u16(image) >= width || pe_u16(image + 2) >= height)
+        return 0;
+    return bitmap_valid(width, height, image + 4, size - 4);
+}
+
+static uint32_t module_image(R86IconBridge *b, unsigned id, int cursor, uintptr_t *native)
 {
     const R86PeImage *image = b->platform->image;
     R86PeResource resource;
     unsigned lang = language();
-    uint32_t err = r86_pe_resource(image, 14, (uint16_t)id, (uint16_t)lang, &resource);
+    uint32_t err = r86_pe_resource(image, cursor ? 12 : 14, (uint16_t)id, (uint16_t)lang, &resource);
     if (err) return err;
     const uint8_t *g = image->bytes + resource.data_rva;
-    if (resource.size < 6 || pe_u16(g) || pe_u16(g+2) != 1) return BAD_DATA;
+    if (resource.size < 6 || pe_u16(g) || pe_u16(g+2) != (cursor ? 2 : 1)) return BAD_DATA;
     unsigned count = pe_u16(g+4);
     if (!count || count > (resource.size-6)/14) return BAD_DATA;
-    const uint8_t *e = select_entry(g, count);
+    const uint8_t *e = select_entry(g, count, cursor);
     if (!e) return BAD_DATA;
-    err = r86_pe_resource(image, 3, pe_u16(e+12), (uint16_t)lang, &resource);
+    err = r86_pe_resource(image, cursor ? 1 : 3, pe_u16(e+12), (uint16_t)lang, &resource);
     if (err) return err;
     const uint8_t *dib = image->bytes + resource.data_rva;
-    if (resource.size != pe_u32(e+8) || !bitmap_valid(e, dib, resource.size)) return BAD_DATA;
+    if (resource.size != pe_u32(e+8) || !resource_image_valid(e, dib, resource.size, cursor)) return BAD_DATA;
 #ifdef _WIN32
     /* API takes a DWORD-aligned buffer; the guest's resource may be unaligned. */
     uint8_t *aligned = malloc(resource.size);
     if (!aligned) return NO_MEMORY;
     memcpy(aligned, dib, resource.size);
-    HICON icon = CreateIconFromResourceEx(aligned, resource.size, TRUE, 0x30000,
+    HICON icon = CreateIconFromResourceEx(aligned, resource.size, !cursor, 0x30000,
                                           0, 0, LR_DEFAULTSIZE);
     free(aligned);
     if (!icon) return BAD_DATA;
@@ -142,7 +162,7 @@ static int load(R86IconBridge *b, const uint8_t *args, int cursor, uint32_t *val
 {
     uint32_t module = pe_u32(args), id = pe_u32(args+4);
     if (module && module != b->platform->image->base) return fail(b, 126, value);
-    if (id > UINT16_MAX || (module && cursor)) return 0; /* Named and guest group cursors. */
+    if (id > UINT16_MAX) return 0; /* Named resources. */
     uint32_t key = ICON_ID | (module ? MODULE_BIT : 0) | (cursor ? CURSOR_BIT : 0) | id;
     uintptr_t native;
     if (r86_icons_host(b, key, cursor, &native)) { *value = key; return 1; }
@@ -150,7 +170,7 @@ static int load(R86IconBridge *b, const uint8_t *args, int cursor, uint32_t *val
     R86IconResource *r = calloc(1, sizeof *r);
     if (!r) return fail(b, NO_MEMORY, value);
     uint32_t error = 0;
-    if (module) error = module_icon(b, id, &r->native);
+    if (module) error = module_image(b, id, cursor, &r->native);
 #ifdef _WIN32
     else {
         LPCWSTR name = MAKEINTRESOURCEW(id);
@@ -226,7 +246,10 @@ void r86_icons_close(R86IconBridge *b)
         R86IconResource *r = b->resources;
         b->resources = r->next;
 #ifdef _WIN32
-        if (r->owned) DestroyIcon((HICON)r->native);
+        if (r->owned) {
+            if (r->cursor) DestroyCursor((HCURSOR)r->native);
+            else DestroyIcon((HICON)r->native);
+        }
 #endif
         free(r);
     }

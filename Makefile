@@ -83,6 +83,7 @@ test: build/test_engine build/test_win86_adapter build/test_callbacks build/rift
 	$(PYTHON) -B tests/test_pe_x87.py build/rift86-run
 	$(PYTHON) -B tests/test_pe_gdiplus.py build/rift86-run
 	$(PYTHON) -B tests/test_pe_gdi_pattern.py build/rift86-run
+	$(PYTHON) -B tests/test_pe_window_assets.py build/rift86-run
 	$(PYTHON) -B tests/test_pe_file_meta.py build/rift86-run
 	$(PYTHON) -B tests/test_pe_system_time.py build/rift86-run
 	$(PYTHON) -B tests/test_pe_resources.py build/rift86-run

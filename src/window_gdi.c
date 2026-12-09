@@ -311,7 +311,7 @@ void r86_gdi_forget(R86GdiBridge *gdi, R86GdiObject *object)
 
 static const char *library(unsigned op)
 {
-    if (op <= RELEASE_DC || op == LOAD_BITMAP || op == COPY_BITMAP) return "USER32.dll";
+    if (op <= RELEASE_DC || op == LOAD_BITMAP || op == LOAD_BITMAP_RESOURCE || op == COPY_BITMAP) return "USER32.dll";
     return op >= CREATE_LIST ? "COMCTL32.dll" : "GDI32.dll";
 }
 
@@ -330,6 +330,7 @@ int r86_gdi_dispatch(R86GdiBridge *gdi, const R86ProcessImport *symbol, uint32_t
         [TEXT_ALIGN] = {"SetTextAlign", 2}, [TEXT_COLOR] = {"SetTextColor", 2},
         [BACKGROUND_COLOR] = {"SetBkColor", 2}, [BACKGROUND_MODE] = {"SetBkMode", 2}, [MAP_MODE] = {"SetMapMode", 2},
         [ENUM_FONT] = {"EnumFontsW", 4}, [LOAD_BITMAP] = {"LoadImageW", 6}, [COPY_BITMAP] = {"CopyImage", 5},
+        [LOAD_BITMAP_RESOURCE] = {"LoadBitmapW", 2},
         [OBJECT_INFO] = {"GetObjectW", 3}, [CREATE_LIST] = {"ImageList_Create", 5},
         [ADD_LIST_MASKED] = {"ImageList_AddMasked", 3}, [DESTROY_LIST] = {"ImageList_Destroy", 1}
     };
