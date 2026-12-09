@@ -11,6 +11,19 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
+static uint32_t system_to_file_time(const uint8_t *in, uint8_t *out, uint32_t *error)
+{
+    SYSTEMTIME system_time;
+    FILETIME file_time;
+    memcpy(&system_time, in, sizeof system_time);
+    if (!SystemTimeToFileTime(&system_time, &file_time)) {
+        *error = GetLastError();
+        return 0;
+    }
+    memcpy(out, &file_time, sizeof file_time);
+    return 1;
+}
+
 static uint32_t convert(R86PlatformCall *c, const uint8_t *in, uint8_t *out, uint8_t *extra)
 {
     FILETIME ft, result;
@@ -40,6 +53,31 @@ static uint32_t convert(R86PlatformCall *c, const uint8_t *in, uint8_t *out, uin
 #include <errno.h>
 #include <time.h>
 
+static const int64_t epoch = INT64_C(11644473600);
+
+static uint32_t system_to_file_time(const uint8_t *in, uint8_t *out, uint32_t *error)
+{
+    int year = pe_u16(in), milliseconds = pe_u16(in + 14);
+    struct tm original = {.tm_year = year - 1900, .tm_mon = (int)pe_u16(in + 2) - 1,
+        .tm_mday = pe_u16(in + 6), .tm_hour = pe_u16(in + 8), .tm_min = pe_u16(in + 10),
+        .tm_sec = pe_u16(in + 12)};
+    struct tm checked = original;
+    errno = 0;
+    time_t utc = timegm(&checked);
+    if (year < 1601 || milliseconds > 999 || (utc == (time_t)-1 && errno) ||
+        checked.tm_year != original.tm_year || checked.tm_mon != original.tm_mon ||
+        checked.tm_mday != original.tm_mday || checked.tm_hour != original.tm_hour ||
+        checked.tm_min != original.tm_min || checked.tm_sec != original.tm_sec ||
+        (uint64_t)((int64_t)utc + epoch) > (INT64_MAX - (int64_t)milliseconds * 10000) / UINT64_C(10000000)) {
+        *error = 87;
+        return 0;
+    }
+    uint64_t ticks = (uint64_t)((int64_t)utc + epoch) * UINT64_C(10000000) + (uint32_t)milliseconds * 10000u;
+    r86_put_u32(out, (uint32_t)ticks);
+    r86_put_u32(out + 4, (uint32_t)(ticks >> 32));
+    return 1;
+}
+
 static void put16(uint8_t *p, unsigned word)
 {
     p[0] = (uint8_t)word;
@@ -50,7 +88,6 @@ static uint32_t convert(R86PlatformCall *c, const uint8_t *in, uint8_t *out, uin
 {
     uint64_t ticks = (uint64_t)pe_u32(in + 4) << 32 | pe_u32(in);
     if (ticks > INT64_MAX) return 0;
-    const int64_t epoch = INT64_C(11644473600);
     time_t secs = (int64_t)(ticks / 10000000) - epoch;
     struct tm tm;
     if (c->operation == R86P_FileTimeToLocalFileTime) {
@@ -84,11 +121,13 @@ static uint32_t convert(R86PlatformCall *c, const uint8_t *in, uint8_t *out, uin
 uint32_t r86_platform_time(R86PlatformCall *c)
 {
     int dos = c->operation == R86P_FileTimeToDosDateTime;
+    int system_input = c->operation == R86P_SystemTimeToFileTime;
     unsigned size = dos ? 2 : c->operation == R86P_FileTimeToSystemTime ? 16 : 8;
-    const uint8_t *in = r86_platform_range(c, c->a[0], 8, false);
+    const uint8_t *in = r86_platform_range(c, c->a[0], system_input ? 16 : 8, false);
     if (!in) return 0;
     uint8_t *out = r86_platform_range(c, c->a[1], size, true);
     if (!out) return 0;
+    if (system_input) return system_to_file_time(in, out, &c->bridge->last_error);
     uint8_t *extra = dos ? r86_platform_range(c, c->a[2], 2, true) : NULL;
     if (dos && !extra) return 0;
     uint32_t ok = convert(c, in, out, extra);
