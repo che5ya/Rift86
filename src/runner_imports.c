@@ -31,6 +31,8 @@ static int process_import(RunnerImports *imports, const R86ProcessImport *symbol
     if (gui) return gui;
     int drawing = r86_gdi_dispatch(&imports->gdi, symbol, args_va, argc, value);
     if (drawing) return drawing;
+    drawing = r86_gdiplus_dispatch(&imports->gdiplus, symbol, args_va, argc, value);
+    if (drawing) return drawing;
     if (r86_same_dll(symbol->dll, "COMCTL32.dll") && !strcmp(symbol->name, "CreateStatusWindowW"))
         return r86_window_named_dispatch(&imports->window, symbol->name, args_va, argc, value);
     if (r86_same_dll(symbol->dll, "SHELL32.dll")) {

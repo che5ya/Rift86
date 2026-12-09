@@ -198,6 +198,7 @@ static int run_entry(const R86PeImage *image, int argc, char **argv, int trace)
     imports.window.trace = trace;
     imports.gdi.window = &imports.window;
     imports.window.gdi = &imports.gdi;
+    imports.gdiplus = (R86GdiPlus){.platform = &imports.platform, .gdi = &imports.gdi};
     if (argc && (!r86_process_init(&imports.process, image, argc, argv) ||
                  !r86_crt_init(&imports.crt, &imports.process))) {
         fputs("Cannot initialize guest process arguments or CRT data\n", stderr);
@@ -215,6 +216,7 @@ static int run_entry(const R86PeImage *image, int argc, char **argv, int trace)
             fputs("Cannot initialize the guest thread gate\n", stderr);
             goto done;
         }
+        imports.gdiplus.initial_thread = imports.platform.thread_id;
         imports.window.active_workers = &imports.threads.running;
         imports.window.idle = r86_threads_pause;
         imports.window.idle_context = &imports.threads;
@@ -232,6 +234,7 @@ static int run_entry(const R86PeImage *image, int argc, char **argv, int trace)
     rc = execute_image(image, &imports, argc != 0);
 done:
     r86_threads_close(&imports.threads);
+    r86_gdiplus_close(&imports.gdiplus);
     r86_local_close(&imports.local);
     r86_resource_close(&imports.platform);
     r86_gui_close(&imports.gui);

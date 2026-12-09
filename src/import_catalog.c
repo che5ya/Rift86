@@ -153,6 +153,10 @@ static const R86ProcessImport symbols[] = {
 #include "sumatra_imports.inc"
     {"kernel32.dll", "OpenEventA"},
     {"kernel32.dll", "GetExitCodeThread"},
+    {"gdiplus.dll", "@NotificationHook"},
+    {"gdiplus.dll", "@NotificationUnhook"},
+    {"gdiplus.dll", "GdipBitmapGetPixel"},
+    {"gdiplus.dll", "GdipGraphicsClear"},
 };
 _Static_assert(sizeof symbols / sizeof symbols[0] <= R86_PROCESS_IMPORT_SLOTS,
                "process import trace capacity");

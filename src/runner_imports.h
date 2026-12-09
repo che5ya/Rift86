@@ -8,6 +8,7 @@
 #include "process_console.h"
 #include "process_event.h"
 #include "process_find.h"
+#include "process_gdiplus.h"
 #include "process_gui.h"
 #include "process_icons.h"
 #include "process_local.h"
@@ -24,6 +25,7 @@ typedef struct {
     R86FileBridge files;
     R86WindowBridge window;
     R86GdiBridge gdi;
+    R86GdiPlus gdiplus;
     R86VariantBridge variant;
     R86Process process;
     R86CrtBridge crt;
