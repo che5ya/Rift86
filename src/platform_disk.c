@@ -115,6 +115,27 @@ uint32_t r86_platform_attributes(const R86GuestPath *path, uint32_t *out)
     return err;
 }
 
+static uint64_t filetime(FILETIME value)
+{
+    return ((uint64_t)value.dwHighDateTime << 32) | value.dwLowDateTime;
+}
+
+uint32_t r86_platform_attributes_ex(const R86GuestPath *path, R86FileInfo *out)
+{
+    R86DiskParent p = {0};
+    WIN32_FILE_ATTRIBUTE_DATA data;
+    uint32_t error = r86_disk_locate(&p, path);
+    if (!error) {
+        if (!GetFileAttributesExW(p.path, GetFileExInfoStandard, &data)) error = GetLastError();
+        else if (data.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) error = ERROR_ACCESS_DENIED;
+        else *out = (R86FileInfo){.attributes = data.dwFileAttributes, .created = filetime(data.ftCreationTime),
+            .accessed = filetime(data.ftLastAccessTime), .modified = filetime(data.ftLastWriteTime),
+            .size = ((uint64_t)data.nFileSizeHigh << 32) | data.nFileSizeLow};
+    }
+    r86_disk_release(&p);
+    return error;
+}
+
 uint32_t r86_platform_long_name(const R86GuestPath *path, R86GuestPath *out)
 {
     if (!path->name[0]) { out->name[0] = 0; return 0; }
@@ -236,6 +257,23 @@ uint32_t r86_platform_attributes(const R86GuestPath *path, uint32_t *out)
     }
     r86_disk_release(&p);
     return err;
+}
+
+uint32_t r86_platform_attributes_ex(const R86GuestPath *path, R86FileInfo *out)
+{
+    R86DiskParent p;
+    struct stat data;
+    uint32_t error = r86_disk_locate(&p, path);
+    if (!error) {
+        if (fstatat(p.dir, p.leaf, &data, AT_SYMLINK_NOFOLLOW)) error = r86_platform_errno(errno);
+        else if (!S_ISREG(data.st_mode) && !S_ISDIR(data.st_mode)) error = 5;
+        else {
+            r86_platform_stat_info(p.dir, p.leaf, AT_SYMLINK_NOFOLLOW, &data, out);
+            if (S_ISDIR(data.st_mode)) out->size = 0;
+        }
+    }
+    r86_disk_release(&p);
+    return error;
 }
 
 uint32_t r86_platform_long_name(const R86GuestPath *path, R86GuestPath *out)

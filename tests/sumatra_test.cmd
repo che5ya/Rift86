@@ -260,6 +260,7 @@ call :control x87-log-control 61
 call :control x87-round-control 62
 call :control gdiplus-startup-control 63
 call :control gdiplus-drawing-control 64
+call :control file-metadata-control 65
 
 :obtain
 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%kit%\get-guest.ps1" >>"%report%" 2>&1

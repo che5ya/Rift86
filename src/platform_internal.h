@@ -29,6 +29,8 @@ uint8_t *r86_platform_range(R86PlatformCall *call, uint32_t va, size_t bytes, bo
 uint32_t r86_platform_time(R86PlatformCall *call);
 uint32_t r86_platform_temp(R86PlatformCall *call);
 uint32_t r86_platform_file(R86PlatformCall *call);
+uint32_t r86_platform_file_meta(R86PlatformCall *call);
+uint32_t r86_platform_file_handle(R86PlatformCall *call, uint32_t id, uintptr_t *native);
 uint32_t r86_platform_system(R86PlatformCall *call);
 uint32_t r86_platform_copy_module_name(R86PlatformCall *call, uint32_t source, unsigned width);
 uint32_t r86_platform_current_id(bool thread);

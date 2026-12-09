@@ -20,6 +20,8 @@ uint32_t r86_platform_std(unsigned index, uintptr_t *handle);
 uint32_t r86_platform_file_type(uintptr_t handle, uint32_t *type);
 uint32_t r86_platform_console(uintptr_t handle, uint32_t *mode);
 #ifndef _WIN32
+struct stat;
+void r86_platform_stat_info(int dir, const char *name, int flags, const struct stat *st, R86FileInfo *out);
 uint32_t r86_platform_errno(int error);
 #endif
 #endif

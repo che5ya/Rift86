@@ -9,6 +9,7 @@ from package_notepad2_test import assert_machine, assert_rt_imports
 from test_pe_cfg import cfg_fixture
 from test_pe_cmpxchg import cmpxchg_fixture
 from test_pe_events import named_event_fixture, wait_event_fixture
+from test_pe_file_meta import file_metadata_fixture
 from test_pe_gdiplus import gdiplus_drawing_fixture, gdiplus_startup_fixture
 from test_pe_heap import heap_fixture
 from test_pe_tls import tls_fixture
@@ -117,6 +118,7 @@ def main():
     files["x87-round-control.exe"] = round_fixture()
     files["gdiplus-startup-control.exe"] = gdiplus_startup_fixture()
     files["gdiplus-drawing-control.exe"] = gdiplus_drawing_fixture()
+    files["file-metadata-control.exe"] = file_metadata_fixture(len(files["Rift86-pages.pdf"]))
     for source, name in (("sumatra_test.cmd", "run-test.cmd"), ("sumatra_release.ps1", "get-guest.ps1")):
         files[name] = (TESTS / source).read_text(encoding="ascii").replace("\n", "\r\n").encode("ascii")
     files["SHA256.txt"] = "".join(

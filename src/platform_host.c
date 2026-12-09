@@ -194,21 +194,26 @@ static uint64_t ticks(struct timespec t)
            (unsigned long)t.tv_nsec / 100;
 }
 
+void r86_platform_stat_info(int dir, const char *name, int flags, const struct stat *s, R86FileInfo *out)
+{
+    struct statx x;
+    out->created = 0; /* Filesystems without a birth timestamp report zero. */
+    if (statx(dir, name, flags, STATX_BTIME, &x) == 0 && (x.stx_mask & STATX_BTIME))
+        out->created = ticks((struct timespec){(time_t)x.stx_btime.tv_sec, x.stx_btime.tv_nsec});
+    out->attributes = (S_ISDIR(s->st_mode) ? 0x10u : 0x20u) | ((s->st_mode & 0222) ? 0u : 1u);
+    out->accessed = ticks(s->st_atim);
+    out->modified = ticks(s->st_mtim);
+    out->size = (uint64_t)s->st_size;
+    out->volume = (uint32_t)s->st_dev;
+    out->links = (uint32_t)s->st_nlink;
+    out->index = (uint64_t)s->st_ino;
+}
+
 uint32_t r86_platform_info(uintptr_t h, R86FileInfo *out)
 {
     struct stat s;
     if (fstat((int)h, &s)) return r86_platform_errno(errno);
-    struct statx x;
-    out->created = 0; /* Filesystems without a birth timestamp report zero. */
-    if (statx((int)h, "", AT_EMPTY_PATH, STATX_BTIME, &x) == 0 && (x.stx_mask & STATX_BTIME))
-        out->created = ticks((struct timespec){(time_t)x.stx_btime.tv_sec, x.stx_btime.tv_nsec});
-    out->attributes = (S_ISDIR(s.st_mode) ? 0x10u : 0x20u) | ((s.st_mode & 0222) ? 0u : 1u);
-    out->accessed = ticks(s.st_atim);
-    out->modified = ticks(s.st_mtim);
-    out->size = (uint64_t)s.st_size;
-    out->volume = (uint32_t)s.st_dev;
-    out->links = (uint32_t)s.st_nlink;
-    out->index = (uint64_t)s.st_ino;
+    r86_platform_stat_info((int)h, "", AT_EMPTY_PATH, &s, out);
     return 0;
 }
 

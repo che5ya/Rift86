@@ -1,6 +1,7 @@
 #ifndef RIFT86_PLATFORM_PATH_H
 #define RIFT86_PLATFORM_PATH_H
 #include "platform_internal.h"
+#include "platform_host.h"
 
 typedef struct {
     uint16_t name[R86_PATH_UNITS]; /* Normalized relative components separated by backslashes. */
@@ -21,6 +22,7 @@ typedef struct {
 uint32_t r86_platform_open(const R86GuestPath *path, R86CreateFile *file);
 uint32_t r86_platform_long_name(const R86GuestPath *path, R86GuestPath *out);
 uint32_t r86_platform_attributes(const R86GuestPath *path, uint32_t *attributes);
+uint32_t r86_platform_attributes_ex(const R86GuestPath *path, R86FileInfo *out);
 uint32_t r86_platform_mkdir(const R86GuestPath *path);
 uint32_t r86_disk_move(const R86GuestPath *from, const R86GuestPath *to, uint32_t flags);
 uint32_t r86_disk_remove(const R86GuestPath *path, bool directory);
