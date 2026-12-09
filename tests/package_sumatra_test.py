@@ -22,6 +22,7 @@ from test_pe_scrollbar import scrollbar_fixture
 from test_pe_snapshot import snapshot_fixture
 from test_pe_system_time import calendar_fixture
 from test_pe_window_assets import window_assets_fixture
+from test_pe_window_metrics import window_metrics_fixture
 from test_pe_x87 import (
     arithmetic_fixture, integer_fixture, log_fixture, round_fixture, stack_fixture, stack_ops_fixture, x87_fixture,
 )
@@ -130,6 +131,7 @@ def main():
     files["scrollbar-control.exe"] = scrollbar_fixture()
     files["menu-control.exe"] = menu_fixture()
     files["gdiplus-path-control.exe"] = gdiplus_path_fixture()
+    files["window-metrics-control.exe"] = window_metrics_fixture()
     for source, name in (("sumatra_test.cmd", "run-test.cmd"), ("sumatra_release.ps1", "get-guest.ps1")):
         files[name] = (TESTS / source).read_text(encoding="ascii").replace("\n", "\r\n").encode("ascii")
     files["SHA256.txt"] = "".join(

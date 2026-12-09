@@ -9,6 +9,8 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 _Static_assert(sizeof(MONITORINFO) == 40 && sizeof(MONITORINFOEXW) == 104, "Win32 monitor layout");
+_Static_assert(sizeof(NONCLIENTMETRICSW) == 504 && offsetof(NONCLIENTMETRICSW, lfMessageFont) == 408,
+               "Win32 nonclient metrics layout");
 #endif
 
 typedef enum { COLOR, METRIC, CURSOR, SET_CURSOR, FROM_POINT, FROM_RECT, INFO, PARAMETER, UNKNOWN } Operation;
@@ -210,6 +212,43 @@ static int wheel_lines(Call *c)
     return 1;
 }
 
+static int nonclient_metrics(Call *c)
+{
+    uint32_t va = pe_u32(c->args + 8), size = pe_u32(c->args + 4);
+    if (!va || (size != 500 && size != 504)) return fail(c, 87);
+    const uint8_t *header = span(c, va, 4, 0);
+    if (!header) return -1;
+    if (pe_u32(header) != size) return fail(c, 87);
+    uint8_t *out = span(c, va, size, 1);
+    if (!out) return -1;
+#ifdef _WIN32
+    NONCLIENTMETRICSW native = {.cbSize = sizeof native};
+    if (!SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, sizeof native, &native, 0))
+        return fail(c, GetLastError());
+    memcpy(out, &native, size);
+#else
+    /* Match the headless desktop metrics and supply usable LOGFONTW records. */
+    static const struct { unsigned offset, size; } fields[] = {
+        {4, 1}, {8, 17}, {12, 17}, {16, 23}, {20, 23}, {116, 16}, {120, 16}, {216, 19}, {220, 19}
+    };
+    static const unsigned fonts[] = {24, 124, 224, 316, 408};
+    memset(out, 0, size);
+    for (unsigned i = 0; i < sizeof fields / sizeof fields[0]; ++i)
+        r86_put_u32(out + fields[i].offset, fields[i].size);
+    for (unsigned i = 0; i < sizeof fonts / sizeof fonts[0]; ++i) {
+        uint8_t *font = out + fonts[i];
+        const char face[] = "Segoe UI";
+        r86_put_u32(font, (uint32_t)-12);
+        r86_put_u32(font + 16, 400);
+        font[23] = 1; /* DEFAULT_CHARSET */
+        for (size_t j = 0; j < sizeof face - 1; ++j) font[28 + 2*j] = (uint8_t)face[j];
+    }
+#endif
+    r86_put_u32(out, size);
+    *c->value = 1;
+    return 1;
+}
+
 int r86_monitor_dispatch(R86MonitorBridge *bridge, const char *name, uint32_t args_va,
                          uint32_t *argc, uint32_t *value)
 {
@@ -220,7 +259,7 @@ int r86_monitor_dispatch(R86MonitorBridge *bridge, const char *name, uint32_t ar
     c.args = span(&c, args_va, n * 4, 0);
     if (!c.args || *argc < n) { *value = args_va; return -1; }
     uint32_t index = pe_u32(c.args);
-    if (op == PARAMETER && index != 0x30 && index != 0x68) return 0;
+    if (op == PARAMETER && index != 0x29 && index != 0x30 && index != 0x68) return 0;
     *value = 0;
     *argc = n;
     if (op == FROM_POINT || op == FROM_RECT) return selection(&c, op);
@@ -233,7 +272,10 @@ int r86_monitor_dispatch(R86MonitorBridge *bridge, const char *name, uint32_t ar
         *value = 1;
         return 1;
     }
-    if (op == PARAMETER) return index == 0x30 ? work_area(&c) : wheel_lines(&c);
+    if (op == PARAMETER) {
+        if (index == 0x29) return nonclient_metrics(&c);
+        return index == 0x30 ? work_area(&c) : wheel_lines(&c);
+    }
 #ifdef _WIN32
     *value = op == COLOR ? GetSysColor((int)index) : (uint32_t)GetSystemMetrics((int)index);
 #else
