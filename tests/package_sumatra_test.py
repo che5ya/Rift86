@@ -17,6 +17,7 @@ from test_pe_tls import tls_fixture
 from test_pe_threads import thread_fixture, thread_static_tls_fixture
 from test_pe_temp import temp_fixture
 from test_pe_registry import registry_fixture
+from test_pe_scrollbar import scrollbar_fixture
 from test_pe_snapshot import snapshot_fixture
 from test_pe_system_time import calendar_fixture
 from test_pe_window_assets import window_assets_fixture
@@ -125,6 +126,7 @@ def main():
     files["calendar-control.exe"] = calendar_fixture()
     files["gdi-pattern-control.exe"] = pattern_fixture()
     files["window-assets-control.exe"] = window_assets_fixture()
+    files["scrollbar-control.exe"] = scrollbar_fixture()
     for source, name in (("sumatra_test.cmd", "run-test.cmd"), ("sumatra_release.ps1", "get-guest.ps1")):
         files[name] = (TESTS / source).read_text(encoding="ascii").replace("\n", "\r\n").encode("ascii")
     files["SHA256.txt"] = "".join(

@@ -7,7 +7,8 @@
 #include <windows.h>
 #endif
 
-enum { CLIENT_RECT, WINDOW_RECT, INVALIDATE, MOVE, POSITION, SHOW, VISIBLE, UPDATE, TITLE, GET_SCROLL, SET_SCROLL, PLACEMENT, ZOOMED, ICONIC, SCROLL_WINDOW };
+enum { CLIENT_RECT, WINDOW_RECT, INVALIDATE, MOVE, POSITION, SHOW, VISIBLE, UPDATE, TITLE,
+       GET_SCROLL, SET_SCROLL, SHOW_SCROLL, SCROLL_POS, PLACEMENT, ZOOMED, ICONIC, SCROLL_WINDOW };
 static const struct { const char *name; unsigned words; } geometry[] = {
     [CLIENT_RECT] = {"GetClientRect", 2}, [WINDOW_RECT] = {"GetWindowRect", 2},
     [INVALIDATE] = {"InvalidateRect", 3}, [MOVE] = {"MoveWindow", 6},
@@ -15,6 +16,7 @@ static const struct { const char *name; unsigned words; } geometry[] = {
     [VISIBLE] = {"IsWindowVisible", 1}, [UPDATE] = {"UpdateWindow", 1},
     [TITLE] = {"SetWindowTextW", 2}, [GET_SCROLL] = {"GetScrollInfo", 3},
     [SET_SCROLL] = {"SetScrollInfo", 4}, [PLACEMENT] = {"GetWindowPlacement", 2},
+    [SHOW_SCROLL] = {"ShowScrollBar", 3}, [SCROLL_POS] = {"GetScrollPos", 2},
     [ZOOMED] = {"IsZoomed", 1}, [ICONIC] = {"IsIconic", 1},
     [SCROLL_WINDOW] = {"ScrollWindow", 5}
 };
@@ -173,6 +175,32 @@ static int scroll(R86Window *w, unsigned op, const uint32_t *a, uint32_t *value)
     return 1;
 }
 
+static uint32_t show_scrollbar(R86Window *w, uint32_t bar, int show)
+{
+    enum { HORZ = 0, VERT = 1, BOTH = 3, H_STYLE = 0x00100000, V_STYLE = 0x00200000 };
+    if (bar != HORZ && bar != VERT && bar != BOTH) return 0;
+    uint32_t change = bar == BOTH ? H_STYLE | V_STYLE : bar == HORZ ? H_STYLE : V_STYLE;
+#ifdef _WIN32
+    if (!ShowScrollBar(w->host.window, (int)bar, show)) return 0;
+    /* Keep the guest GWL_STYLE view in step with the actual window. */
+    uint32_t native_style = (uint32_t)GetWindowLongW(w->host.window, GWL_STYLE);
+    w->style = (w->style & ~change) | (native_style & change);
+#else
+    w->style = (w->style & ~change) | (show ? change : 0);
+#endif
+    return 1;
+}
+
+static uint32_t scroll_position(const R86Window *w, uint32_t bar)
+{
+    if (bar > 1) return 0;
+#ifdef _WIN32
+    return (uint32_t)GetScrollPos(w->host.window, (int)bar);
+#else
+    return w->scroll[bar][3];
+#endif
+}
+
 static int placement(R86Window *w, uint32_t va, uint32_t *value)
 {
     enum { BYTES = 44 };
@@ -242,6 +270,8 @@ int r86_window_geometry(R86WindowBridge *b, const char *name, uint32_t args_va,
     if (op == PLACEMENT) return placement(w, a[1], value);
     if (op == SCROLL_WINDOW) return scroll_window(w, a, value);
     if (op == GET_SCROLL || op == SET_SCROLL) return scroll(w, op, a, value);
+    if (op == SHOW_SCROLL) { *value = show_scrollbar(w, a[1], a[2] != 0); return 1; }
+    if (op == SCROLL_POS) { *value = scroll_position(w, a[1]); return 1; }
     *value = command(w, op, a);
     return 1;
 }
