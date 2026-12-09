@@ -118,7 +118,7 @@ Surface RT에서 `build/Rift86-SurfaceRT-Notepad2.zip`을 풀고 그 폴더의 `
 
 ## SumatraPDF 3.1.2 열람 시험
 
-아래 ARM32 도구 체인으로 `make device-sumatra-test`를 실행해 Surface RT용 ZIP을 빌드합니다. `build/Rift86-SurfaceRT-SumatraPDF.zip`을 새 폴더에 풀고 데스크톱이 표시된 상태에서 `run-test.cmd`를 실행합니다. 대조 시험 32건을 수행한 뒤 공식 i386 포터블 배포본으로 SumatraPDF를 실행합니다. 스크립트 옆에 `SumatraPDF-3.1.2.zip`이 없으면 자동으로 내려받고 고정된 해시와 대조합니다. 매번 새 작업 폴더와 별도 뷰어 설정을 사용합니다.
+아래 ARM32 도구 체인으로 `make device-sumatra-test`를 실행해 Surface RT용 ZIP을 빌드합니다. `build/Rift86-SurfaceRT-SumatraPDF.zip`을 새 폴더에 풀고 데스크톱이 표시된 상태에서 `run-test.cmd`를 실행합니다. 대조 시험 36건을 수행한 뒤 공식 i386 포터블 배포본으로 SumatraPDF를 실행합니다. 스크립트 옆에 `SumatraPDF-3.1.2.zip`이 없으면 자동으로 내려받고 고정된 해시와 대조합니다. 매번 새 작업 폴더와 별도 뷰어 설정을 사용합니다.
 
 자동 시험은 생성한 PDF를 열고 마지막 쪽으로 이동해 3쪽의 표식이 표시되는지 확인합니다. 2쪽과 3쪽으로 이동하고 200% 확대에서 색 표식이 화면에 차지하는 면적이 커지는지 확인합니다. 종료 후 새 프로세스에서 1쪽을 다시 엽니다. `result.txt`에 단계별 결과, 생략한 시험과 Rift86 진단 로그가 기록됩니다. 마지막 실기 시험에서는 게스트 시작 코드까지 실행했습니다. [시험 프로그램](tests/sumatra_driver.c) · [Windows 기준 시험](.github/workflows/windows-sumatra-reference.yml)
 
@@ -187,6 +187,14 @@ Windows RT 8.1(ARM32, 빌드 6.3.9600)을 실행하는 Surface RT에서는 `c8e3
 `0fb75eb`의 Windows x64용 Rift86은 대조 시험 31건을 모두 통과했고, 네이티브 x86은 로그 대조 시험과 열람 시험 7단계를 통과했습니다. Rift86에서 SumatraPDF는 `FLDLG2`와 `FYL2X`를 지난 뒤 첫 페이지를 표시하기 전 `0x0066e471`의 x87 `FRNDINT`(`D9 FC`)에서 멈췄습니다. [Windows 시험 결과](https://github.com/che5ya/Rift86/actions/runs/48113679894/job/147645210029)
 
 `6a4333e`의 Windows x64용 Rift86은 대조 시험 32건을 모두 통과했습니다. SumatraPDF는 `FRNDINT`와 OLE·공용 컨트롤 초기화를 지난 뒤 `0x0041e818`의 `gdiplus.dll!GdiplusStartup`에서 멈췄습니다. 첫 페이지는 표시되지 않았습니다. 네이티브 x86은 반올림 대조 시험과 열람 시험 7단계를 통과했습니다. [Windows 시험 결과](https://github.com/che5ya/Rift86/actions/runs/48114301483/job/147647427888)
+
+1세대 Surface RT의 Windows RT 8.1(ARM32, 빌드 6.3.9600)에서 `d35d183`의 대조 시험 32건을 모두 통과했습니다. 해시 검증을 마친 SumatraPDF 3.1.2 i386 실행 파일은 x87 로그·반올림 구간을 지나 같은 `GdiplusStartup`에서 멈췄습니다. 보고서에는 `[open] BLOCKED`와 시험 프로그램 종료 코드 2가 기록됐습니다.
+
+`5dd2ede`의 Windows x64용 Rift86은 GDI+ 시작, 알림 함수, 비트맵 그리기를 포함한 대조 시험 34건을 통과했습니다. 네이티브 x86도 새 대조 시험 두 건과 열람 시험 7단계를 통과했습니다. Rift86은 GDI+ 초기화와 창 클래스 등록을 지나 `0x004a950e`의 `KERNEL32!GetFileAttributesExW`까지 진행했습니다. [Windows 시험 결과](https://github.com/che5ya/Rift86/actions/runs/48192327796/job/147923092563)
+
+`c9615de`의 Windows x64용 Rift86은 대조 시험 35건을 통과했습니다. SumatraPDF는 설정 파일을 열어 읽은 뒤 설정을 처리하는 중 `0x004c9552`의 `KERNEL32!SystemTimeToFileTime`에 도달했습니다. 네이티브 x86은 파일 메타데이터 대조 시험과 열람 시험 7단계를 통과했습니다. [Windows 시험 결과](https://github.com/che5ya/Rift86/actions/runs/48193043251/job/147925543150)
+
+`4be5b99`의 Windows x64용 Rift86은 대조 시험 36건을 통과했습니다. SumatraPDF는 UTC 날짜를 변환하고 창 아이콘과 기본 GDI 객체를 불러온 뒤 첫 페이지를 표시하기 전 `0x0041d906`의 `GDI32!CreateBitmap`에서 멈췄습니다. 네이티브 x86은 날짜 대조 시험과 열람 시험 7단계를 통과했습니다. [Windows 시험 결과](https://github.com/che5ya/Rift86/actions/runs/48193494565/job/147927120688)
 
 ## 7-Zip 25.01 기동 시험 이력
 
