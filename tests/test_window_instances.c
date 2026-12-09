@@ -50,6 +50,9 @@ R86Win86Outcome r86_win86_callback(uint32_t address, const uint32_t args[4])
     } else if (args[1] == 2 || args[1] == 0x82) {
         assert(destroyed < 4);
         destruction[destroyed++] = args[0];
+    } else if (args[1] == 0x100) {
+        assert(address == GUEST_PROC+4 && args[2] == 0x25 && args[3] == 1);
+        out.cpu.eax = 29;
     } else {
         assert(args[1] == 0x8104 && args[2] == 7 && args[3] == 8);
         out.cpu.eax = address == GUEST_PROC+4 ? 29 : 13;
@@ -210,6 +213,20 @@ static void test_edit_control(void)
     assert(pe_u32(ram + 0x520) == 5 && pe_u32(ram + 0x524) == 8);
     send_control(edit, 0xb2, 0, BASE+0x550);
     assert(pe_u32(ram + 0x558) > pe_u32(ram + 0x550));
+
+    uint32_t old_proc = invoke("GetWindowLongW", (uint32_t[]){edit, (uint32_t)-4}, 2);
+    assert(old_proc && old_proc != GUEST_PROC+4);
+    assert(invoke("SetWindowLongW", (uint32_t[]){edit, (uint32_t)-4, GUEST_PROC+4}, 3) == old_proc);
+    assert(invoke("GetWindowLongW", (uint32_t[]){edit, (uint32_t)-4}, 2) == GUEST_PROC+4);
+    assert(send_control(edit, 0x100, 0x25, 1) == 29);
+    assert(invoke("CallWindowProcW", (uint32_t[]){old_proc, edit, 0x0e, 0, 0}, 5) == 8);
+    const uint32_t bad_proc[] = {edit, (uint32_t)-4, BASE+TITLE};
+    for (unsigned i = 0; i < 3; ++i) r86_put_u32(ram + 4*i, bad_proc[i]);
+    uint32_t words = 3, bad = 0;
+    assert(r86_window_named_dispatch(&bridge, "SetWindowLongW", BASE, &words, &bad) == -1);
+    assert(bad == BASE+TITLE);
+    assert(invoke("SetWindowLongW", (uint32_t[]){edit, (uint32_t)-4, old_proc}, 3) == GUEST_PROC+4);
+    assert(invoke("GetWindowLongW", (uint32_t[]){edit, (uint32_t)-4}, 2) == old_proc);
     assert(invoke("DestroyWindow", &edit, 1));
 }
 

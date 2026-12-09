@@ -6,6 +6,7 @@
 
 enum { WM_CREATE_GUEST = 1, WM_NCCREATE_GUEST = 0x81, CS32_BYTES = 48 };
 #define WS_CHILD_GUEST UINT32_C(0x40000000)
+#define CONTROL_PROC_BASE UINT32_C(0x77000000)
 
 R86Window *r86_window_lookup(R86WindowBridge *b, uint32_t id)
 {
@@ -26,18 +27,23 @@ static R86Window *unused(R86WindowBridge *b)
     return NULL;
 }
 
-static uint32_t callback(void *context, uint32_t message, uint32_t wp, uint32_t lp)
+static uint32_t invoke_proc(R86Window *w, uint32_t proc, uint32_t message, uint32_t wp, uint32_t lp)
 {
-    R86Window *w = context;
     R86WindowBridge *b = w->bridge;
     if (b->callback_error.status != R86_RETURNED) return 0;
     uint32_t args[] = {w->hwnd, message, wp, lp};
     ++w->callback_depth;
-    R86Win86Outcome result = r86_win86_callback(w->wndproc, args);
+    R86Win86Outcome result = r86_win86_callback(proc, args);
     --w->callback_depth;
     if (result.result.status == R86_RETURNED) return result.cpu.eax;
     if (b->callback_error.status == R86_RETURNED) b->callback_error = result.result;
     return 0;
+}
+
+static uint32_t callback(void *context, uint32_t message, uint32_t wp, uint32_t lp)
+{
+    R86Window *w = context;
+    return invoke_proc(w, w->wndproc, message, wp, lp);
 }
 
 /* Native creation processes its own CREATESTRUCTW. The x86 WNDPROC sees
@@ -98,8 +104,8 @@ static int create(R86WindowBridge *b, const uint32_t *a, R86ControlKind kind, ui
         .parent=parent ? &parent->host : NULL, .child_id=a[9], .control=kind};
     R86WindowHostClass *host_class = wc ? &wc->host : &b->objects->control_class;
     if (kind) r86_window_host_control_class(host_class);
-    if (!r86_window_host_create(&w->host, host_class, &place, kind ? NULL : callback, w)) return 1;
-    if (kind) { *value = w->hwnd; return 1; }
+    if (!r86_window_host_create(&w->host, host_class, &place, callback, w)) return 1;
+    if (kind) { w->host.input_ready = r86_win86_callback_ready; *value = w->hwnd; return 1; }
     if (create_messages(w, a)) {
         w->host.input_ready = r86_win86_callback_ready;
         w->host.accept_input = b->process != NULL;
@@ -133,6 +139,48 @@ static int destroy(R86Window *w)
     return 1;
 }
 
+static uint32_t control_proc(const R86Window *w)
+{
+    return CONTROL_PROC_BASE + (uint32_t)w->host.control;
+}
+
+static int guest_proc(const R86Window *w, uint32_t proc)
+{
+    const R86PeImage *image = w->bridge->image;
+    uint32_t code = image->base + image->code_rva;
+    return proc >= code && proc - code < image->code_size;
+}
+
+static int window_proc_long(R86Window *w, uint32_t proc, int set, uint32_t *value)
+{
+    *value = w->wndproc ? w->wndproc : control_proc(w);
+    if (set) {
+        if (w->host.control && proc == control_proc(w)) proc = 0;
+        else if (!guest_proc(w, proc)) { *value = proc; return -1; }
+        w->wndproc = proc;
+        if (w->host.control) w->host.accept_input = proc != 0;
+    }
+    return 1;
+}
+
+static int call_window_proc(R86WindowBridge *b, const uint32_t *a, uint32_t *value)
+{
+    R86Window *w = r86_window_lookup(b, a[1]);
+    if (!w) return 1;
+    if (w->host.control && a[0] == control_proc(w)) {
+        if (r86_window_host_control_key(a[2], a[3], a[4])) {
+            *value = r86_window_host_control_default(&w->host, a[2], a[3], a[4]);
+            return 1;
+        }
+        return r86_window_control_message(w, a + 1, value);
+    }
+    if (!guest_proc(w, a[0])) { *value = a[0]; return -1; }
+    *value = invoke_proc(w, a[0], a[2], a[3], a[4]);
+    if (b->callback_error.status == R86_RETURNED) return 1;
+    *value = b->callback_error.instruction_address;
+    return -1;
+}
+
 static int window_long(R86Window *w, const uint32_t *a, int set, uint32_t *value)
 {
     uint32_t index = a[1];
@@ -143,7 +191,7 @@ static int window_long(R86Window *w, const uint32_t *a, int set, uint32_t *value
     }
     switch ((int32_t)index) {
     case -21: *value = w->userdata; if (set) w->userdata = a[2]; return 1;
-    case -4: *value = w->wndproc; break;
+    case -4: return window_proc_long(w, set ? a[2] : 0, set, value);
     case -6: *value = w->bridge->image->base; break;
     case -8: *value = w->parent; break;
     case -12: *value = w->id; break;
@@ -156,6 +204,7 @@ static int window_long(R86Window *w, const uint32_t *a, int set, uint32_t *value
 
 int r86_window_instance(R86WindowBridge *b, const char *name, const uint32_t *a, uint32_t *value)
 {
+    if (!strcmp(name, "CallWindowProcW")) return call_window_proc(b, a, value);
     if (!strcmp(name, "CreateWindowExW")) {
         int handled = create(b, a, R86_CONTROL_NONE, value);
         if (b->callback_error.status == R86_RETURNED) return handled;
@@ -192,6 +241,9 @@ int r86_window_instance(R86WindowBridge *b, const char *name, const uint32_t *a,
         }
         if (!strcmp(name, "DestroyWindow")) {
             *value = destroy(w) != 0;
+        } else if (w->host.control && r86_window_host_control_key(a[1], a[2], a[3])) {
+            *value = w->wndproc ? callback(w, a[1], a[2], a[3])
+                               : r86_window_host_control_default(&w->host, a[1], a[2], a[3]);
         } else if (w->host.control) {
             return r86_window_control_message(w, a, value);
         } else if (a[1] >= 0x8000 && a[1] <= 0xbfff)

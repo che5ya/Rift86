@@ -26,6 +26,7 @@ struct R86WindowHost {
     R86WindowHostClass *cls;
     R86WindowHost *parent, *first_child, *next_sibling;
     R86WindowHost *next_attached; /* Host-owned TLS list on Windows. */
+    uintptr_t default_proc; /* Private native control procedure. */
     R86ControlKind control;
     int child, accept_input;
     int (*input_ready)(void); /* Active guest import frame on the owning thread. */
@@ -58,6 +59,9 @@ int r86_window_host_input(R86WindowHost *host, uint32_t message, uintptr_t wp, u
                           uint32_t *result);
 uint32_t r86_window_host_send(R86WindowHost *host, uint32_t message,
                               uint32_t wparam, uint32_t lparam);
+int r86_window_host_control_key(uint32_t message, uintptr_t wparam, uintptr_t lparam);
+uint32_t r86_window_host_control_default(R86WindowHost *host, uint32_t message,
+                                         uint32_t wparam, uint32_t lparam);
 int r86_window_host_destroy(R86WindowHost *host);
 void r86_window_host_close(R86WindowHost *host);
 

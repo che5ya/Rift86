@@ -115,9 +115,14 @@ static LRESULT CALLBACK control_proc(HWND window, UINT message, WPARAM wp, LPARA
                                      UINT_PTR id, DWORD_PTR data)
 {
     (void)data;
+    R86WindowHost **link = attached(window);
+    R86WindowHost *host = *link;
+    if (host != (R86WindowHost *)id) return subclass.next(window, message, wp, lp);
     if (message == WM_NCDESTROY) {
-        R86WindowHost **link = attached(window);
-        if (*link == (R86WindowHost *)id) detach_native(link);
+        detach_native(link);
+    } else if (host->accept_input && host->input_ready && host->input_ready() &&
+               r86_window_host_control_key(message, (uintptr_t)wp, (uintptr_t)lp)) {
+        return (LRESULT)(int32_t)host->callback(host->context, message, (uint32_t)wp, (uint32_t)lp);
     }
     return subclass.next(window, message, wp, lp);
 }
@@ -185,6 +190,7 @@ static void *create_window(R86WindowHost *host, R86WindowHostClass *cls, const R
                                   p->style, (int)p->x, (int)p->y, (int)p->width, (int)p->height,
                                   parent, menu, GetModuleHandleW(NULL), NULL);
     if (!window) return NULL;
+    if (p->control) host->default_proc = (uintptr_t)GetWindowLongPtrW(window, GWLP_WNDPROC);
     SetLastError(ERROR_SUCCESS);
     BOOL linked = p->control ? subclass.set(window, control_proc, (UINT_PTR)host, 0)
         : SetWindowLongPtrW(window, 0, (LONG_PTR)host) != 0 || GetLastError() == ERROR_SUCCESS;
@@ -283,7 +289,8 @@ int r86_window_host_create(R86WindowHost *host, R86WindowHostClass *cls,
     void *window = create_window(host, cls, p);
     if (!window) return 0;
     *host = (R86WindowHost){.callback = callback, .context = context, .cls = cls,
-                            .parent = p->parent, .child = child, .control = p->control, .window = window};
+                            .parent = p->parent, .child = child, .control = p->control, .window = window,
+                            .default_proc = host->default_proc};
     if (host->parent) {
         host->next_sibling = host->parent->first_child;
         host->parent->first_child = host;
@@ -328,6 +335,27 @@ uint32_t r86_window_host_send(R86WindowHost *host, uint32_t message, uint32_t wp
 {
     if (message < 0x8000 || message > 0xbfff || !r86_window_host_live(host) || host->control) return 0;
     return send_message(host, message, wparam, lparam);
+}
+
+int r86_window_host_control_key(uint32_t message, uintptr_t wp, uintptr_t lp)
+{
+    if (wp > UINT16_MAX || (lp > UINT32_MAX && lp != (uintptr_t)(intptr_t)(int32_t)lp)) return 0;
+    switch (message) {
+    case 0x100: case 0x101: case 0x102: case 0x104: case 0x105: case 0x106:
+        return 1;
+    default: return 0;
+    }
+}
+
+uint32_t r86_window_host_control_default(R86WindowHost *host, uint32_t message,
+                                         uint32_t wp, uint32_t lp)
+{
+    if (!r86_window_host_live(host) || !host->control || !r86_window_host_control_key(message, wp, lp)) return 0;
+#ifdef _WIN32
+    WNDPROC proc = (WNDPROC)host->default_proc;
+    if (proc) return (uint32_t)CallWindowProcW(proc, host->window, message, wp, (LPARAM)(int32_t)lp);
+#endif
+    return 0;
 }
 
 int r86_window_host_destroy(R86WindowHost *host)

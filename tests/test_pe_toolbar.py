@@ -14,11 +14,12 @@ PASS = 70
 LIBRARIES = (('USER32.dll', ('RegisterClassW', 'CreateWindowExW', 'SendMessageW', 'DestroyWindow')),
              ('COMCTL32.dll', ('InitCommonControlsEx',)))
 IAT, LOOKUP, DLL = 0x60, 0x40, 0x80
-PARENT, TOOLBAR, REBAR, ICC = 0x110, 0x114, 0x118, 0x120
+PARENT, TOOLBAR, REBAR, EDIT, ICC = 0x110, 0x114, 0x118, 0x11c, 0x120
 WNDCLASS, CLASS, TOOL_CLASS, BAR_CLASS = 0x140, 0x170, 0x1a0, 0x1c0
 BUTTON, LABEL, NEW_LABEL, INFO, OUT, RECT, BAND, BAR_INFO = (
     0x1e0, 0x210, 0x220, 0x240, 0x260, 0x280, 0x290, 0x2d0
 )
+EDIT_CLASS = 0x2e0
 IMPORTS = {symbol: IAT + library * 0x14 + i * 4
            for library, (_, names) in enumerate(LIBRARIES) for i, symbol in enumerate(names)}
 
@@ -61,7 +62,7 @@ def toolbar_image(code, *, invalid=False):
     struct.pack_into('<2I', data, ICC, 8, 0x404)
     struct.pack_into('<10I', data, WNDCLASS, 0, proc, 0, 0, BASE, 0, 0, 0, 0, va(CLASS))
     for off, s in ((CLASS, 'Rift86ToolbarTrial'), (TOOL_CLASS, 'ToolbarWindow32'), (BAR_CLASS, 'ReBarWindow32'),
-                   (LABEL, '열기'), (NEW_LABEL, '문서')):
+                   (EDIT_CLASS, 'Edit'), (LABEL, '열기'), (NEW_LABEL, '문서')):
         encoded = (s + '\0').encode('utf-16-le')
         data[off:off + len(encoded)] = encoded
     struct.pack_into('<10I', data, BUTTON, 0xfffffffe, 502, 4, 37, 0x300000 if invalid else va(LABEL),
@@ -114,7 +115,14 @@ def toolbar_fixture(*, invalid=False):
     code += load_eax(TOOLBAR) + store_eax(BAND + 28)
     code += send(REBAR, 0x40a, 0xffffffff, va(BAND)) + guard(1, 20)
     code += send(REBAR, 0x40c) + guard(1, 21)
-    code += call('DestroyWindow', parent) + guard(1, 22)
+    code += call('CreateWindowExW', 0, va(EDIT_CLASS), 0, 0x40000000, 0, 1, 70, 20,
+                 load_eax(TOOLBAR) + b'\x50', 103, BASE, 0)
+    code += guard(0, 22, nonzero=True) + store_eax(EDIT)
+    code += send(EDIT, 0x30) + send(EDIT, 0x0c, 0, va(NEW_LABEL)) + guard(1, 23)
+    code += send(EDIT, 0x0d, 3, va(OUT)) + guard(2, 24)
+    code += load_eax(OUT) + guard(int.from_bytes('문서'.encode('utf-16-le'), 'little'), 25)
+    code += send(EDIT, 0xb1, 0, 2) + send(EDIT, 0xb0, va(OUT), va(OUT+4)) + guard(0x20000, 26)
+    code += call('DestroyWindow', parent) + guard(1, 27)
     return toolbar_image(code + return_value(PASS))
 
 

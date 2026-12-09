@@ -176,7 +176,7 @@ static const struct { const char *name; unsigned words; uint32_t token; } export
     {"SendMessageW", 4, R86_API_SEND_MESSAGE_W}, {"DestroyWindow", 1, R86_API_DESTROY_WINDOW},
     {"UnregisterClassW", 2, R86_API_UNREGISTER_CLASS_W}, {"DefWindowProcW", 4, 0},
     {"GetDlgCtrlID", 1, 0}, {"GetParent", 1, 0}, {"IsWindow", 1, 0}, {"IsWindowUnicode", 1, 0}, {"IsChild", 2, 0},
-    {"GetWindowLongW", 2, 0}, {"SetWindowLongW", 3, 0},
+    {"GetWindowLongW", 2, 0}, {"SetWindowLongW", 3, 0}, {"CallWindowProcW", 5, 0},
     {"GetDlgItem", 2, 0}, {"SetDlgItemTextW", 3, 0}, {"SetDlgItemInt", 4, 0},
     {"GetDlgItemTextW", 4, 0}, {"DragAcceptFiles", 2, 0}
 };
