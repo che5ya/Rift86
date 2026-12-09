@@ -118,7 +118,7 @@ Extract `build/Rift86-SurfaceRT-Notepad2.zip` on Surface RT and run `run-test.cm
 
 ## SumatraPDF 3.1.2 viewing trial
 
-Build the Surface RT ZIP with `make device-sumatra-test` using the ARM32 toolchain below. Extract `build/Rift86-SurfaceRT-SumatraPDF.zip` into a fresh directory and run `run-test.cmd` with a visible desktop. The script runs thirty-six controls before starting the original portable i386 SumatraPDF from the publisher. It downloads and verifies the pinned ZIP if `SumatraPDF-3.1.2.zip` is absent beside the script. Each run uses a fresh working directory and its own viewer settings.
+Build the Surface RT ZIP with `make device-sumatra-test` using the ARM32 toolchain below. Extract `build/Rift86-SurfaceRT-SumatraPDF.zip` into a fresh directory and run `run-test.cmd` with a visible desktop. The script runs thirty-nine controls before starting the original portable i386 SumatraPDF from the publisher. It downloads and verifies the pinned ZIP if `SumatraPDF-3.1.2.zip` is absent beside the script. Each run uses a fresh working directory and its own viewer settings.
 
 The trial opens a generated PDF, checks that the last page is the third by its rendered marker, navigates to pages 2 and 3, checks that 200% zoom increases the rendered area of a colored marker, closes the viewer, and verifies page 1 again in a fresh process. See `result.txt` for each stage, the captured Rift86 trace and any skipped checks. The last recorded device trial reached guest startup. [Test driver](tests/sumatra_driver.c) · [Windows reference workflow](.github/workflows/windows-sumatra-reference.yml)
 
@@ -195,6 +195,14 @@ At `5dd2ede`, Windows x64 Rift86 passed all thirty-four controls, including GDI+
 At `c9615de`, Windows x64 Rift86 passed all thirty-five controls and SumatraPDF opened and read its settings file. The viewer reached `KERNEL32!SystemTimeToFileTime` at `0x004c9552` while processing those settings. The native x86 reference passed the file metadata control and all seven viewing stages. [Windows trial](https://github.com/che5ya/Rift86/actions/runs/48193043251/job/147925543150)
 
 At `4be5b99`, Windows x64 Rift86 passed all thirty-six controls. SumatraPDF processed the UTC date and loaded its window icon and a stock GDI object. It stopped before rendering the first page at `GDI32!CreateBitmap` at `0x0041d906`. The native x86 reference passed the calendar control and all seven viewing stages. [Windows trial](https://github.com/che5ya/Rift86/actions/runs/48193494565/job/147927120688)
+
+On the first-generation Surface RT running Windows RT 8.1 (ARM32, build 6.3.9600), `a17bc72` passed all thirty-six controls, including GDI+ bitmap drawing and pixel readback. The verified SumatraPDF 3.1.2 i386 executable stopped before the first page at the same `CreateBitmap`. The report recorded `[open] BLOCKED` and driver exit code 2.
+
+At `38fc4b7`, Windows x64 Rift86 passed all thirty-seven controls. The viewer created the splitter bitmap and pattern brush and then stopped at `USER32!LoadCursorW` at `0x0041d9ce` while loading its own cursor. The native x86 reference passed the pattern control and all seven viewing stages. [Windows trial](https://github.com/che5ya/Rift86/actions/runs/48331502743/job/148400967301)
+
+At `a1d5a12`, Windows x64 Rift86 passed all thirty-eight controls. The viewer registered `SUMATRA_PDF_FRAME`, loaded its cursor and bitmap resources, and reached `USER32!ShowScrollBar` at `0x004148b8` before rendering the first page. The native x86 reference passed the window assets control and all seven viewing stages. [Windows trial](https://github.com/che5ya/Rift86/actions/runs/48332528122/job/148404610017)
+
+At `fc80462`, Windows x64 Rift86 passed all thirty-nine controls. SumatraPDF continued past `ShowScrollBar` to `USER32!CreateMenu` at `0x004bdcc1`. The first page did not render. The native x86 reference passed the scrollbar control and all seven viewing stages. [Windows trial](https://github.com/che5ya/Rift86/actions/runs/48333238630/job/148407156869)
 
 ## 7-Zip 25.01 startup test history
 
