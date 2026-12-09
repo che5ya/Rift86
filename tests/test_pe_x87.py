@@ -18,6 +18,7 @@ ARITHMETIC_PASS = 59
 STACK_OPS_PASS = 60
 LOG_PASS = 61
 ROUND_PASS = 62
+SQRT_PASS = 73
 
 
 def x87_fixture():
@@ -198,6 +199,32 @@ def round_fixture():
     return image
 
 
+def sqrt_fixture():
+    def operand(opcode, offset):
+        return opcode + struct.pack('<I', va(offset))
+
+    def status(expected, failure):
+        return b'\x31\xc0\xdf\xe0\x25\xff\x3a\0\0' + guard(expected, failure)
+
+    code = b'\xdb\xe3' + operand(b'\xdd\x05', 0) + b'\xd9\xfa'  # FSQRT(9).
+    code += status(0x3800, 1) + operand(b'\xdd\x1d', 40) + load_eax(44) + guard(0x40080000, 2)
+    code += operand(b'\xdd\x05', 8) + b'\xd9\xfa' + status(0x3820, 3)
+    code += operand(b'\xdb\x3d', 40) + load_eax(40) + guard(0xf9de6484, 4)
+    code += load_eax(44) + guard(0xb504f333, 5) + load_eax(48) + guard(0xabab3fff, 6)
+    code += b'\xdb\xe3' + operand(b'\xd9\x2d', 32) + operand(b'\xdd\x05', 8) + b'\xd9\xfa'
+    code += status(0x3a20, 7) + operand(b'\xd9\x1d', 40) + load_eax(40) + guard(0x3fb504f4, 8)
+    code += b'\xdb\xe3\xd9\xee\xd9\xe0\xd9\xfa' + operand(b'\xdd\x1d', 40)
+    code += load_eax(44) + guard(0x80000000, 9)
+    code += operand(b'\xdd\x05', 16) + b'\xd9\xfa' + status(0x3801, 10)
+    code += operand(b'\xdd\x1d', 40) + load_eax(44) + guard(0xfff80000, 11)
+    code += b'\xdb\xe3' + operand(b'\xd9\x2d', 34) + operand(b'\xdd\x05', 16) + b'\xd9\xfa'
+    code += status(0x3881, 12) + b'\xdb\xe3'
+    image = fixture(code + return_value(SQRT_PASS))
+    struct.pack_into('<ddd', image, DATA_RAW, 9.0, 2.0, -1.0)
+    struct.pack_into('<HH', image, DATA_RAW + 32, 0x087f, 0x037e)
+    return image
+
+
 class X87Tests(unittest.TestCase):
     def run_image(self, image):
         with tempfile.TemporaryDirectory() as directory:
@@ -232,6 +259,10 @@ class X87Tests(unittest.TestCase):
     def test_round_to_integral_extended_value(self):
         run = self.run_image(round_fixture())
         self.assertEqual((run.returncode, run.stdout, run.stderr), (ROUND_PASS, "", ""))
+
+    def test_square_root_and_guest_precision(self):
+        run = self.run_image(sqrt_fixture())
+        self.assertEqual((run.returncode, run.stdout, run.stderr), (SQRT_PASS, "", ""))
 
     def test_wide_store_checks_the_full_range(self):
         address = 0x400000 + TEXT_RVA + ENTRY_OFFSET

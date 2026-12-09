@@ -211,3 +211,45 @@ X87Arithmetic r86_x87_integral(R86X87Value value, uint16_t cw)
     return (X87Arithmetic){.value = {normalized.sig.hi, (uint16_t)(sign | normalized.exp)},
                            .flags = flags | integer.flags, .rounded_up = integer.rounded_up};
 }
+
+/* Intel SDM Vol. 2, FSQRT. Compute the leading 64 bits of the root
+ * using exact integer squares. The remainder decides rounding and #P. */
+static Number square_root(Number input)
+{
+    int exponent = input.exp - EXT_BIAS;
+    unsigned odd = (unsigned)exponent & 1;
+    uint64_t sig = input.sig.hi;
+    Wide radicand = odd ? (Wide){sig, 0} : (Wide){sig >> 1, sig << 63};
+    uint64_t root = INTEGER_BIT;
+    for (uint64_t bit = INTEGER_BIT >> 1; bit; bit >>= 1) {
+        uint64_t candidate = root | bit;
+        Wide square = product(candidate, candidate);
+        if (square.hi < radicand.hi || (square.hi == radicand.hi && square.lo <= radicand.lo))
+            root = candidate;
+    }
+    Wide square = product(root, root);
+    Wide remainder = {radicand.hi - square.hi - (radicand.lo < square.lo), radicand.lo - square.lo};
+    /* (root + 1/2)^2 is root^2 + root + 1/4. The integer radicand
+     * cannot tie, so the low word only needs a halfway and sticky bit. */
+    uint64_t low = remainder.hi || remainder.lo > root ? INTEGER_BIT : 0;
+    low |= nonzero(remainder);
+    return (Number){(exponent - (int)odd) / 2 + EXT_BIAS, false, {root, low}};
+}
+
+X87Arithmetic r86_x87_sqrt(R86X87Value value, uint16_t cw)
+{
+    unsigned exp = value.sign_exponent & EXT_EXP;
+    if (exp && !(value.significand & INTEGER_BIT)) return r86_x87_invalid(0);
+    if (r86_x87_nan_value(value)) {
+        unsigned flags = r86_x87_signaling_nan(value) ? FP_INVALID : 0;
+        value.significand |= QUIET_BIT;
+        return (X87Arithmetic){.value = value, .flags = flags};
+    }
+    if (!value.significand) return (X87Arithmetic){.value = value};
+    if (value.sign_exponent & EXT_SIGN) return r86_x87_invalid(0);
+    if (r86_x87_infinity(value)) return (X87Arithmetic){.value = value};
+    /* Native FSQRT also reports #D for extended pseudo-denormals. */
+    unsigned flags = !exp ? FP_DENORMAL : 0;
+    if (flags && !(cw & FP_DENORMAL)) return (X87Arithmetic){.flags = flags, .suppress = true};
+    return r86_x87_pack(square_root(r86_x87_unpack(value)), cw, flags);
+}

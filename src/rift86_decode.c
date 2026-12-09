@@ -292,6 +292,8 @@ static Operation x87(Decoder *d, uint8_t opcode)
         return X87_EXCHANGE;
     } else if (opcode == 0xd9 && extension == 6 && rm.reg == 1) {
         return X87_LOG2;
+    } else if (opcode == 0xd9 && extension == 7 && rm.reg == 2) {
+        return X87_SQRT;
     } else if (opcode == 0xd9 && extension == 7 && rm.reg == 4) {
         return X87_ROUND;
     }
