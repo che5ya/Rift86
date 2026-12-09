@@ -185,6 +185,20 @@ static void test_dialog_item(void)
     assert(invoke("DestroyWindow", &item, 1));
 }
 
+static void test_default_messages(void)
+{
+    text_at(0x320, "Guest caption");
+    assert(invoke("DefWindowProcW", (uint32_t[]){child,0x0c,0,BASE+0x320}, 4));
+    assert(invoke("DefWindowProcW", (uint32_t[]){child,0x0e,0,0}, 4) == 13);
+    assert(invoke("DefWindowProcW", (uint32_t[]){child,0x0d,6,BASE+0x520}, 4) == 5);
+    assert(pe_u16(ram + 0x520) == 'G' && !pe_u16(ram + 0x52a));
+    const uint32_t bad_text[] = {child,0x0d,32,BASE+sizeof ram-4};
+    for (unsigned i = 0; i < 4; ++i) r86_put_u32(ram + 4*i, bad_text[i]);
+    uint32_t words = 4, value = 0;
+    assert(r86_window_named_dispatch(&bridge, "DefWindowProcW", BASE, &words, &value) == -1);
+    assert(value == bad_text[3] && words == 4);
+}
+
 static void test_edit_control(void)
 {
     const uint32_t edit = create_control("Edit", 88);
@@ -363,6 +377,7 @@ int main(void)
     test_dialog_item();
     test_edit_control();
     test_class_cursor();
+    test_default_messages();
     test_bitmap();
     r86_gdi_close(&gdi);
     assert(invoke("GetDlgCtrlID", &child, 1) == 123);

@@ -236,9 +236,8 @@ int r86_window_instance(R86WindowBridge *b, const char *name, const uint32_t *a,
         if (!strcmp(name, "GetWindowLongW") || !strcmp(name, "SetWindowLongW"))
             return window_long(w, a, name[0] == 'S', value);
         if (!strcmp(name, "DefWindowProcW")) {
-            if (a[1] == WM_NCCREATE_GUEST) *value = 1;
-            else if (a[1] != WM_CREATE_GUEST && a[1] != 2 && a[1] != 0x82) return 0;
-            return 1;
+            if (a[1] == 0x10) { destroy(w); return 1; } /* WM_CLOSE */
+            return r86_window_default(w, a, value);
         }
         if (!strcmp(name, "DestroyWindow")) {
             *value = destroy(w) != 0;

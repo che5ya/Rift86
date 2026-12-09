@@ -11,10 +11,12 @@ from test_pe_cli import DATA_RAW, DATA_RVA, ENTRY_OFFSET, OPTIONAL, SECTIONS, TE
 from test_window_cli import RET16, guard, stack_arg
 
 PASS = 71
-IMPORTS = ('RegisterClassW', 'CreateWindowExW', 'LoadCursorW', 'GetClassLongW', 'SetClassLongW', 'DestroyWindow')
+IMPORTS = ('RegisterClassW', 'CreateWindowExW', 'LoadCursorW', 'GetClassLongW', 'SetClassLongW',
+           'DefWindowProcW', 'DestroyWindow')
 IAT, LOOKUP, DLL = 0x40, 0x80, 0xc0
 PARENT, FIRST, SECOND, OLD, ARROW, IBEAM = 0x100, 0x104, 0x108, 0x10c, 0x110, 0x114
 WNDCLASS, CLASS, EDIT_CLASS = 0x140, 0x170, 0x1a0
+TITLE, OUTPUT = 0x1b0, 0x1d0
 CURSOR_FIELD = 0xfffffff4
 
 
@@ -49,6 +51,10 @@ def class_cursor_fixture():
     code += call('SetClassLongW', saved(SECOND), CURSOR_FIELD, saved(IBEAM)) + equal_saved(ARROW, 7)
     code += call('GetClassLongW', saved(FIRST), CURSOR_FIELD) + equal_saved(IBEAM, 8)
     code += call('SetClassLongW', saved(FIRST), CURSOR_FIELD, saved(OLD)) + equal_saved(IBEAM, 9)
+    code += call('DefWindowProcW', saved(PARENT), 0x0c, 0, va(TITLE)) + guard(0, 11, nonzero=True)
+    code += call('DefWindowProcW', saved(PARENT), 0x0e, 0, 0) + guard(2, 12)
+    code += call('DefWindowProcW', saved(PARENT), 0x0d, 3, va(OUTPUT)) + guard(2, 13)
+    code += load_eax(OUTPUT) + guard(int.from_bytes('창문'.encode('utf-16-le'), 'little'), 14)
     code += call('DestroyWindow', saved(PARENT)) + guard(0, 10, nonzero=True) + return_value(PASS)
     proc = BASE + TEXT_RVA + ENTRY_OFFSET + len(code)
     code += stack_arg(1) + b'\x3d\x81\0\0\0\x0f\x94\xc0\x0f\xb6\xc0' + RET16
@@ -65,7 +71,7 @@ def class_cursor_fixture():
             struct.pack_into('<I', data, table + 4*i, DATA_RVA + offset)
         offset += len(entry)
     struct.pack_into('<10I', data, WNDCLASS, 0, proc, 0, 0, BASE, 0, 0, 0, 0, va(CLASS))
-    for off, name in ((CLASS, 'Rift86CursorTrial'), (EDIT_CLASS, 'Edit')):
+    for off, name in ((CLASS, 'Rift86CursorTrial'), (EDIT_CLASS, 'Edit'), (TITLE, '창문')):
         encoded = (name + '\0').encode('utf-16-le')
         data[off:off + len(encoded)] = encoded
     struct.pack_into('<II', pe, OPTIONAL + 104, DATA_RVA, 40)

@@ -63,6 +63,7 @@ int r86_window_read_text(R86Window *w, uint32_t va, uint32_t units, uint32_t *va
 int r86_window_write_text(R86Window *w, uint32_t va, uint32_t *value);
 uint32_t r86_window_text_length(R86Window *w);
 int r86_window_edit(R86Window *w, const uint32_t *a, uint32_t *value);
+int r86_window_default(R86Window *w, const uint32_t *a, uint32_t *value);
 void r86_window_apply_class_cursor(R86Window *w);
 int r86_window_input_dispatch(R86WindowBridge *b, const char *name, uint32_t va,
                                uint32_t *argc, uint32_t *value);
