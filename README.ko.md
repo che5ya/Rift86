@@ -118,7 +118,7 @@ Surface RT에서 `build/Rift86-SurfaceRT-Notepad2.zip`을 풀고 그 폴더의 `
 
 ## SumatraPDF 3.1.2 열람 시험
 
-아래 ARM32 도구 체인으로 `make device-sumatra-test`를 실행해 Surface RT용 ZIP을 빌드합니다. `build/Rift86-SurfaceRT-SumatraPDF.zip`을 새 폴더에 풀고 데스크톱이 표시된 상태에서 `run-test.cmd`를 실행합니다. 대조 시험 43건을 수행한 뒤 공식 i386 포터블 배포본으로 SumatraPDF를 실행합니다. 스크립트 옆에 `SumatraPDF-3.1.2.zip`이 없으면 자동으로 내려받고 고정된 해시와 대조합니다. 매번 새 작업 폴더와 별도 뷰어 설정을 사용합니다.
+아래 ARM32 도구 체인으로 `make device-sumatra-test`를 실행해 Surface RT용 ZIP을 빌드합니다. `build/Rift86-SurfaceRT-SumatraPDF.zip`을 새 폴더에 풀고 데스크톱이 표시된 상태에서 `run-test.cmd`를 실행합니다. 대조 시험 46건을 수행한 뒤 공식 i386 포터블 배포본으로 SumatraPDF를 실행합니다. 스크립트 옆에 `SumatraPDF-3.1.2.zip`이 없으면 자동으로 내려받고 고정된 해시와 대조합니다. 매번 새 작업 폴더와 별도 뷰어 설정을 사용합니다.
 
 자동 시험은 생성한 PDF를 열고 마지막 쪽으로 이동해 3쪽의 표식이 표시되는지 확인합니다. 2쪽과 3쪽으로 이동하고 200% 확대에서 색 표식이 화면에 차지하는 면적이 커지는지 확인합니다. 종료 후 새 프로세스에서 1쪽을 다시 엽니다. `result.txt`에 단계별 결과, 생략한 시험과 Rift86 진단 로그가 기록됩니다. 마지막 실기 시험에서는 게스트 시작 코드까지 실행했습니다. [시험 프로그램](tests/sumatra_driver.c) · [Windows 기준 시험](.github/workflows/windows-sumatra-reference.yml)
 
@@ -218,7 +218,17 @@ Windows RT 8.1(ARM32, 빌드 6.3.9600)을 실행하는 Surface RT에서는 `c8e3
 
 `a74f52f`의 Windows x64용 Rift86은 도구 모음과 입력란을 포함한 대조 시험 43건을 통과했습니다. SumatraPDF는 페이지 번호 입력란의 콜백을 등록한 뒤 레이블 크기 계산 중 `0x00427c64`의 `USER32!GetWindowDC`까지 진행했습니다. 네이티브 x86은 열람 시험 7단계를 모두 통과했습니다. [Windows 시험 결과](https://github.com/che5ya/Rift86/actions/runs/48349897987/job/148467224798)
 
-`1740522`의 Windows x64용 Rift86은 대조 시험 43건을 통과했습니다. SumatraPDF는 페이지 레이블의 크기를 계산하고 컨트롤을 배치한 뒤, 검색 입력란의 커서를 지정하는 `0x004aa7a4`의 `USER32!SetClassLongW`에 도달했습니다. 첫 페이지는 표시되지 않았습니다. 네이티브 x86은 열람 시험 7단계를 통과했고, ARM32 빌드는 Surface RT 실기 확인을 기다립니다. [Windows 시험 결과](https://github.com/che5ya/Rift86/actions/runs/48350394589/job/148468995037)
+`1740522`의 Windows x64용 Rift86은 대조 시험 43건을 통과했습니다. SumatraPDF는 페이지 레이블의 크기를 계산하고 컨트롤을 배치한 뒤, 검색 입력란의 커서를 지정하는 `0x004aa7a4`의 `USER32!SetClassLongW`에 도달했습니다. 첫 페이지는 표시되지 않았습니다. 네이티브 x86은 열람 시험 7단계를 통과했습니다. [Windows 시험 결과](https://github.com/che5ya/Rift86/actions/runs/48350394589/job/148468995037)
+
+1세대 Surface RT의 Windows RT 8.1(ARM32, 빌드 6.3.9600)에서 `60d985e`의 대조 시험 43건이 모두 통과했습니다. 해시 검증을 마친 SumatraPDF 3.1.2 i386은 같은 `SetClassLongW` 호출에서 멈췄습니다. 시험 프로그램은 `[open] BLOCKED`를 기록하고 이후 열람 시험 6단계를 생략한 뒤 코드 2로 종료했습니다.
+
+`410606b`의 Windows x64용 Rift86은 대조 시험 44건을 통과했습니다. SumatraPDF는 검색 입력란의 커서를 설정하고 `HideCaret`을 호출한 뒤 `0x0042ce14`의 `USER32!DefWindowProcW`에 도달했습니다. 네이티브 x86은 커서 대조 시험과 열람 시험 7단계를 통과했습니다. [Windows 시험 결과](https://github.com/che5ya/Rift86/actions/runs/48352956982/job/148478270586)
+
+`bc223f2`의 Windows x64용 Rift86은 대조 시험 44건을 통과했습니다. SumatraPDF는 기본 창 메시지 처리를 지나 `0x0065a30d`의 `BTS [ESP], EAX`에 도달했습니다. 시험 프로그램은 `[open] BLOCKED`를 기록했습니다. 네이티브 x86은 창 제목과 커서 대조 시험, 열람 시험 7단계를 통과했습니다. [Windows 시험 결과](https://github.com/che5ya/Rift86/actions/runs/48353874815/job/148481585647)
+
+`b101eb2`의 Windows x64용 Rift86은 대조 시험 45건을 통과했습니다. SumatraPDF는 레지스터가 지정하는 비트 연산을 실행한 뒤 첫 페이지 표시 전 `0x0067265c`의 x87 `FSQRT`에 도달했습니다. 네이티브 x86은 비트 명령 대조 시험과 열람 시험 7단계를 통과했습니다. [Windows 시험 결과](https://github.com/che5ya/Rift86/actions/runs/48354829341/job/148485021236)
+
+`5b40d3b`의 Windows x64용 Rift86은 대조 시험 46건을 통과했습니다. SumatraPDF는 `FSQRT`를 실행한 뒤 여러 창을 한 번에 배치하는 `0x00418d76`의 `USER32!BeginDeferWindowPos`에 도달했습니다. 첫 페이지는 표시되지 않았습니다. 네이티브 x86은 제곱근 대조 시험과 열람 시험 7단계를 통과했고, ARM32 빌드는 Surface RT 실기 확인을 기다립니다. [Windows 시험 결과](https://github.com/che5ya/Rift86/actions/runs/48355812610/job/148488601526)
 
 ## 7-Zip 25.01 기동 시험 이력
 
