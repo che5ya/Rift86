@@ -8,7 +8,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-typedef enum { GDIP_BITMAP, GDIP_GRAPHICS, GDIP_BRUSH } GdipKind;
 typedef enum { NO_DEVICE, GDIP_IMAGE, GDIP_DC, GDIP_WINDOW } GdipSource;
 typedef enum {
     BITMAP_NEW, GRAPHICS_IMAGE, GRAPHICS_DC, GRAPHICS_WINDOW, BRUSH_NEW,
@@ -67,12 +66,35 @@ static R86GdipObject *object(R86GdiPlus *b, uint32_t id, GdipKind kind)
     return o;
 }
 
+void *r86_gdiplus_native(R86GdiPlus *b, uint32_t id, GdipKind kind)
+{
+    R86GdipObject *o = object(b, id, kind);
+    return o ? o->native : NULL;
+}
+
 static int release(R86GdiPlus *b, R86GdipObject *o)
 {
-    static const char *const names[] = {"GdipDisposeImage", "GdipDeleteGraphics", "GdipDeleteBrush"};
+    static const char *const names[] = {"GdipDisposeImage", "GdipDeleteGraphics", "GdipDeleteBrush",
+        "GdipDeletePath", "GdipDeletePathIter", "GdipDeletePen"};
     typedef int (WINAPI *Delete)(void *);
     Delete destroy = GDIP_PROC(b, Delete, names[o->kind]);
     return destroy ? destroy(o->native) : GDIP_NOT_IMPLEMENTED;
+}
+
+int r86_gdiplus_publish(R86GdipCall *c, GdipKind kind, void *native, uint8_t *out)
+{
+    R86GdipObject *o = calloc(1, sizeof *o);
+    uint32_t id = o ? r86_gdiplus_new_id(c->bridge) : 0;
+    if (!id) {
+        R86GdipObject created = {.native = native, .kind = kind};
+        release(c->bridge, &created);
+        free(o);
+        return r86_gdiplus_return(c, GDIP_OUT_OF_MEMORY);
+    }
+    *o = (R86GdipObject){.next = c->bridge->objects, .native = native, .kind = kind, .id = id};
+    c->bridge->objects = o;
+    r86_put_u32(out, id);
+    return r86_gdiplus_return(c, GDIP_OK);
 }
 
 void r86_gdiplus_dispose_objects(R86GdiPlus *b)
@@ -155,11 +177,11 @@ static int create_object(R86GdipCall *c, const DrawingApi *api)
     return r86_gdiplus_return(c, status);
 }
 
-static int delete_object(R86GdipCall *c, const DrawingApi *api)
+int r86_gdiplus_delete(R86GdipCall *c, GdipKind kind)
 {
     R86GdiPlus *b = c->bridge;
     R86GdipObject **slot = object_slot(b, c->a[0]), *o = *slot;
-    if (!o || o->kind != api->kind) return GDIP_INVALID_PARAMETER;
+    if (!o || o->kind != kind) return GDIP_INVALID_PARAMETER;
     for (R86GdipObject *g = b->objects; g; g = g->next)
         if (g->source == GDIP_IMAGE && g->owner == o->id) return GDIP_OBJECT_BUSY;
     int status = release(b, o);
@@ -192,13 +214,6 @@ static int query(R86GdipCall *c, const DrawingApi *api, void *o)
     return r86_gdiplus_return(c, status);
 }
 
-static float real(uint32_t bit_pattern)
-{
-    float value;
-    memcpy(&value, &bit_pattern, sizeof value);
-    return value;
-}
-
 static int fill(R86GdipCall *c, const DrawingApi *api, void *graphics)
 {
     const uint32_t *a = c->a;
@@ -212,7 +227,8 @@ static int fill(R86GdipCall *c, const DrawingApi *api, void *graphics)
     }
     typedef int (WINAPI *Fill)(void *, void *, float, float, float, float);
     Fill paint = GDIP_PROC(c->bridge, Fill, api->name);
-    return paint ? paint(graphics, brush->native, real(a[2]), real(a[3]), real(a[4]), real(a[5]))
+    return paint ? paint(graphics, brush->native, r86_gdiplus_real(a[2]), r86_gdiplus_real(a[3]),
+                         r86_gdiplus_real(a[4]), r86_gdiplus_real(a[5]))
                  : GDIP_NOT_IMPLEMENTED;
 }
 
@@ -227,7 +243,8 @@ static int configure(R86GdipCall *c, const DrawingApi *api, void *o)
     if (api->op == TRANSLATE) {
         typedef int (WINAPI *Translate)(void *, float, float, int);
         Translate translate = GDIP_PROC(c->bridge, Translate, api->name);
-        return translate ? translate(o, real(a[1]), real(a[2]), (int)a[3]) : GDIP_NOT_IMPLEMENTED;
+        return translate ? translate(o, r86_gdiplus_real(a[1]), r86_gdiplus_real(a[2]), (int)a[3])
+                         : GDIP_NOT_IMPLEMENTED;
     }
     if (api->op == RESET) {
         typedef int (WINAPI *Reset)(void *);
@@ -247,7 +264,7 @@ static int configure(R86GdipCall *c, const DrawingApi *api, void *o)
 static int draw(R86GdipCall *c, const DrawingApi *api)
 {
     if (api->op <= BRUSH_NEW) return create_object(c, api);
-    if (api->op == GDIP_DELETE) return r86_gdiplus_return(c, delete_object(c, api));
+    if (api->op == GDIP_DELETE) return r86_gdiplus_return(c, r86_gdiplus_delete(c, api->kind));
     R86GdipObject *o = object(c->bridge, c->a[0], api->kind);
     if (!o) return r86_gdiplus_return(c, GDIP_INVALID_PARAMETER);
     if (api->op == PIXEL || api->op == GDIP_SIZE) return query(c, api, o->native);

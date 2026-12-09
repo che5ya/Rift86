@@ -19,7 +19,7 @@ process_sources := src/process.c src/process_args.c src/process_user.c src/crt_b
                    src/platform_file.c src/platform_file_meta.c src/platform_host.c src/platform_path.c src/platform_disk.c src/platform_mutate.c src/platform_temp.c \
                    src/process_lookup.c src/process_codepage.c src/process_system.c src/process_time.c src/process_console.c src/process_kernel.c \
                    src/process_find.c src/process_find_host.c src/process_token.c src/process_event.c src/event_host.c src/process_gui.c src/process_resource.c src/process_startup.c \
-                   src/process_gdiplus.c src/window_gdiplus.c \
+                   src/process_gdiplus.c src/window_gdiplus.c src/window_gdiplus_paths.c src/window_gdiplus_path_data.c \
                    src/process_shell.c src/process_shell_string.c src/process_shell_disk.c src/process_local.c \
                    src/process_format.c src/process_lstring.c src/process_locale.c src/process_nls.c src/process_ini.c src/process_ini_file.c \
                    src/process_monitor.c src/process_icons.c src/process_folder.c src/process_text_unicode.c \

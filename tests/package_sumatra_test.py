@@ -10,7 +10,7 @@ from test_pe_cfg import cfg_fixture
 from test_pe_cmpxchg import cmpxchg_fixture
 from test_pe_events import named_event_fixture, wait_event_fixture
 from test_pe_file_meta import file_metadata_fixture
-from test_pe_gdiplus import gdiplus_drawing_fixture, gdiplus_startup_fixture
+from test_pe_gdiplus import gdiplus_drawing_fixture, gdiplus_path_fixture, gdiplus_startup_fixture
 from test_pe_gdi_pattern import pattern_fixture
 from test_pe_heap import heap_fixture
 from test_pe_menu import menu_fixture
@@ -129,6 +129,7 @@ def main():
     files["window-assets-control.exe"] = window_assets_fixture()
     files["scrollbar-control.exe"] = scrollbar_fixture()
     files["menu-control.exe"] = menu_fixture()
+    files["gdiplus-path-control.exe"] = gdiplus_path_fixture()
     for source, name in (("sumatra_test.cmd", "run-test.cmd"), ("sumatra_release.ps1", "get-guest.ps1")):
         files[name] = (TESTS / source).read_text(encoding="ascii").replace("\n", "\r\n").encode("ascii")
     files["SHA256.txt"] = "".join(

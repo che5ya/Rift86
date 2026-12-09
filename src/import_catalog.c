@@ -160,6 +160,7 @@ static const R86ProcessImport symbols[] = {
     {"gdi32.dll", "GetPixel"},
     {"user32.dll", "DeleteMenu"},
     {"user32.dll", "DrawMenuBar"},
+    {"gdiplus.dll", "GdipSetPenWidth"},
 };
 _Static_assert(sizeof symbols / sizeof symbols[0] <= R86_PROCESS_IMPORT_SLOTS,
                "process import trace capacity");

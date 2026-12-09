@@ -200,6 +200,14 @@ static void notification_unhook(R86GdiPlus *b, uint32_t id)
     }
 }
 
+static int guest_memory(R86GdipCall *c, bool alloc)
+{
+    R86Process *p = c->bridge->platform->process;
+    if (alloc) return r86_gdiplus_return(c, r86_process_alloc_local(p, c->a[0]));
+    if (c->a[0] && !r86_process_free_local(p, c->a[0])) return r86_gdiplus_fault(c, c->a[0]);
+    return r86_gdiplus_return(c, 0);
+}
+
 int r86_gdiplus_dispatch(R86GdiPlus *b, const R86ProcessImport *s, uint32_t va,
                          uint32_t *argc, uint32_t *value)
 {
@@ -207,9 +215,20 @@ int r86_gdiplus_dispatch(R86GdiPlus *b, const R86ProcessImport *s, uint32_t va,
     R86GdipCall c = {.bridge = b, .value = value};
     if (!strcmp(s->name, "GdiplusStartup"))
         return r86_gdiplus_args(&c, va, argc, 3) < 0 ? -1 : startup(&c);
+    bool alloc = !strcmp(s->name, "GdipAlloc");
+    if (alloc || !strcmp(s->name, "GdipFree"))
+        return r86_gdiplus_args(&c, va, argc, 1) < 0 ? -1 : guest_memory(&c, alloc);
     int stop = !strcmp(s->name, "GdiplusShutdown"), hook = !strcmp(s->name, R86_GDIPLUS_HOOK);
     int unhook = !strcmp(s->name, R86_GDIPLUS_UNHOOK);
-    if (!stop && !hook && !unhook) return r86_gdiplus_drawing(&c, s->name, va, argc);
+    if (!stop && !hook && !unhook) {
+        int result = r86_gdiplus_drawing(&c, s->name, va, argc);
+        if (result) return result;
+#ifdef _WIN32
+        return r86_gdiplus_paths(&c, s->name, va, argc);
+#else
+        return 0;
+#endif
+    }
     if (r86_gdiplus_args(&c, va, argc, 1) < 0) return -1;
     if (hook) return notification_hook(&c);
     if (stop) shutdown(b, c.a[0]);
