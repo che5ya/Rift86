@@ -142,6 +142,22 @@ static int insert_band(R86Window *w, const uint32_t *a, uint32_t *value)
     return 1;
 }
 
+static int rebar(R86Window *w, const uint32_t *a, uint32_t *value)
+{
+    switch (a[1]) {
+    case 0x404: return rebar_info(w, a[3], value); /* RB_SETBARINFO */
+    case 0x40a: return insert_band(w, a, value); /* RB_INSERTBANDW */
+    case 0x40c: case 0x41b: /* RB_GETBANDCOUNT / RB_GETBARHEIGHT */
+#ifdef _WIN32
+        *value = (uint32_t)SendMessageW(w->host.window, a[1], 0, 0);
+#else
+        *value = a[1] == 0x40c ? w->rebar_bands : (uint32_t)w->height;
+#endif
+        return 1;
+    default: return 0;
+    }
+}
+
 int r86_window_control_message(R86Window *w, const uint32_t *a, uint32_t *value)
 {
     int handled = 0;
@@ -157,10 +173,7 @@ int r86_window_control_message(R86Window *w, const uint32_t *a, uint32_t *value)
     switch (w->host.control) {
     case R86_CONTROL_TOOLBAR: handled = r86_window_toolbar(w, a, value); break;
     case R86_CONTROL_STATUS: handled = status(w, a, value); break;
-    case R86_CONTROL_REBAR:
-        if (a[1] == 0x404) handled = rebar_info(w, a[3], value);
-        if (a[1] == 0x40a) handled = insert_band(w, a, value);
-        break;
+    case R86_CONTROL_REBAR: handled = rebar(w, a, value); break;
     default: break;
     }
     if (!handled && w->bridge->trace)

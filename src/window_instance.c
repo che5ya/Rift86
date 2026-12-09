@@ -82,6 +82,7 @@ static int create(R86WindowBridge *b, const uint32_t *a, R86ControlKind kind, ui
     if (a[9] && !(a[3] & WS_CHILD_GUEST)) return 1; /* Native guest menus require their own handle mapping. */
     R86Window *w = unused(b);
     if (!w) return 1;
+    r86_window_toolbar_close(w);
     *w = (R86Window){.bridge=b, .wc=wc, .wndproc=wc ? wc->wndproc : 0, .hwnd=b->next_hwnd++,
                      .parent=a[8], .id=a[9], .style=a[3], .ex_style=a[0]};
 #ifndef _WIN32
@@ -112,7 +113,11 @@ static int create(R86WindowBridge *b, const uint32_t *a, R86ControlKind kind, ui
  * underlying host owns its own message data and native destruction. */
 static int destroy(R86Window *w)
 {
-    if (!w->bridge->process || w->host.control) return r86_window_host_destroy(&w->host);
+    if (!w->bridge->process || w->host.control) {
+        int removed = r86_window_host_destroy(&w->host);
+        if (removed) r86_window_toolbar_close(w);
+        return removed;
+    }
     if (w->destroying) return 0;
     w->destroying = 1;
     w->host.accept_input = 0;

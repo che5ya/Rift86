@@ -4,7 +4,7 @@
 #include "window_host.h"
 
 enum { R86_CLASS_NAME_UNITS = 256, R86_WINDOW_CLASSES = 16, R86_WINDOWS = 64,
-       R86_WINDOW_EXTRA = 64 };
+       R86_WINDOW_EXTRA = 64, R86_TOOLBAR_BUTTONS = 64 };
 
 typedef struct {
     uint16_t name[R86_CLASS_NAME_UNITS + 1];
@@ -24,7 +24,9 @@ typedef struct {
     uint32_t scroll[2][5];
 #endif
 #ifndef _WIN32
-    uint32_t toolbar[64][5];
+    uint32_t toolbar[R86_TOOLBAR_BUTTONS][5];
+    uint16_t *toolbar_labels[R86_TOOLBAR_BUTTONS];
+    uint16_t toolbar_widths[R86_TOOLBAR_BUTTONS];
     unsigned buttons, strings, status_parts, rebar_bands;
     int status_simple;
     uint16_t control_title[1024];
@@ -49,6 +51,7 @@ int r86_window_instance(R86WindowBridge *b, const char *name, const uint32_t *a,
 R86Window *r86_window_lookup(R86WindowBridge *b, uint32_t id);
 R86ControlKind r86_window_control_kind(const uint16_t *name);
 int r86_window_toolbar(R86Window *w, const uint32_t *a, uint32_t *value);
+void r86_window_toolbar_close(R86Window *w);
 int r86_window_dialog_item(R86Window *parent, const char *name, const uint32_t *a, uint32_t *value);
 int r86_window_control_message(R86Window *w, const uint32_t *a, uint32_t *value);
 void r86_window_queue_close(R86WindowBridge *b);
