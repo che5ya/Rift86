@@ -118,7 +118,7 @@ Extract `build/Rift86-SurfaceRT-Notepad2.zip` on Surface RT and run `run-test.cm
 
 ## SumatraPDF 3.1.2 viewing trial
 
-Build the Surface RT ZIP with `make device-sumatra-test` using the ARM32 toolchain below. Extract `build/Rift86-SurfaceRT-SumatraPDF.zip` into a fresh directory and run `run-test.cmd` with a visible desktop. The script runs thirty-nine controls before starting the original portable i386 SumatraPDF from the publisher. It downloads and verifies the pinned ZIP if `SumatraPDF-3.1.2.zip` is absent beside the script. Each run uses a fresh working directory and its own viewer settings.
+Build the Surface RT ZIP with `make device-sumatra-test` using the ARM32 toolchain below. Extract `build/Rift86-SurfaceRT-SumatraPDF.zip` into a fresh directory and run `run-test.cmd` with a visible desktop. The script runs forty-two controls before starting the original portable i386 SumatraPDF from the publisher. It downloads and verifies the pinned ZIP if `SumatraPDF-3.1.2.zip` is absent beside the script. Each run uses a fresh working directory and its own viewer settings.
 
 The trial opens a generated PDF, checks that the last page is the third by its rendered marker, navigates to pages 2 and 3, checks that 200% zoom increases the rendered area of a colored marker, closes the viewer, and verifies page 1 again in a fresh process. See `result.txt` for each stage, the captured Rift86 trace and any skipped checks. The last recorded device trial reached guest startup. [Test driver](tests/sumatra_driver.c) · [Windows reference workflow](.github/workflows/windows-sumatra-reference.yml)
 
@@ -203,6 +203,14 @@ At `38fc4b7`, Windows x64 Rift86 passed all thirty-seven controls. The viewer cr
 At `a1d5a12`, Windows x64 Rift86 passed all thirty-eight controls. The viewer registered `SUMATRA_PDF_FRAME`, loaded its cursor and bitmap resources, and reached `USER32!ShowScrollBar` at `0x004148b8` before rendering the first page. The native x86 reference passed the window assets control and all seven viewing stages. [Windows trial](https://github.com/che5ya/Rift86/actions/runs/48332528122/job/148404610017)
 
 At `fc80462`, Windows x64 Rift86 passed all thirty-nine controls. SumatraPDF continued past `ShowScrollBar` to `USER32!CreateMenu` at `0x004bdcc1`. The first page did not render. The native x86 reference passed the scrollbar control and all seven viewing stages. [Windows trial](https://github.com/che5ya/Rift86/actions/runs/48333238630/job/148407156869)
+
+On the first-generation Surface RT running Windows RT 8.1 (ARM32, build 6.3.9600), `7d3d294` passed all thirty-nine controls. The verified SumatraPDF 3.1.2 i386 executable reached the same `CreateMenu` call. The driver recorded `[open] BLOCKED`, skipped the six remaining viewer stages and exited with code 2.
+
+At `71b4a36`, Windows x64 Rift86 passed all forty controls and SumatraPDF attached its main menu to the window. The viewer reached `gdiplus.dll!GdipCreatePath` at `0x004ac0da` before it drew the first page. The native x86 reference passed the menu control and all seven viewing stages. [Windows trial](https://github.com/che5ya/Rift86/actions/runs/48342954894/job/148442194676)
+
+At `a8adc51`, Windows x64 Rift86 passed all forty-one controls, and SumatraPDF built its tab outline and retrieved its path data. The viewer stopped before the first page at `USER32!SystemParametersInfoW` at `0x004add91` while reading the default UI font. The native x86 reference passed the GDI+ path control and all seven viewing stages. [Windows trial](https://github.com/che5ya/Rift86/actions/runs/48344507960/job/148447756178)
+
+At `a5c5aa9`, Windows x64 Rift86 passed all forty-two controls. SumatraPDF created the default UI font and populated the toolbar image list. It stopped at a `SendMessageW` call at `0x004abc95` during toolbar setup. The native x86 reference passed the window metrics control and all seven viewing stages. The ARM32 build includes the same controls and awaits a Surface RT run. [Windows trial](https://github.com/che5ya/Rift86/actions/runs/48345403418/job/148450980661)
 
 ## 7-Zip 25.01 startup test history
 
