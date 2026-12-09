@@ -61,17 +61,20 @@ static Number normalized_ratio(uint64_t numerator, Wide denominator)
     return (Number){exp, false, sig};
 }
 
-static Wide divide_small(Wide value, unsigned divisor)
+static Wide divide_small(Wide value, uint16_t divisor)
 {
-    uint32_t words[] = {(uint32_t)(value.hi >> 32), (uint32_t)value.hi,
-                        (uint32_t)(value.lo >> 32), (uint32_t)value.lo};
-    uint64_t remainder = 0;
-    for (unsigned i = 0; i < 4; ++i) {
-        uint64_t chunk = (remainder << 32) | words[i];
-        words[i] = (uint32_t)(chunk / divisor);
-        remainder = chunk % divisor;
+    const uint64_t words[] = {value.hi, value.lo};
+    uint64_t quotient[2] = {0};
+    uint32_t remainder = 0;
+    /* A 16-bit remainder and digit fit in 32 bits, including on i386. */
+    for (unsigned i = 0; i < 2; ++i) {
+        for (int bit = 48; bit >= 0; bit -= 16) {
+            uint32_t chunk = (remainder << 16) | (uint16_t)(words[i] >> bit);
+            quotient[i] |= (uint64_t)(chunk / divisor) << bit;
+            remainder = chunk % divisor;
+        }
     }
-    return (Wide){((uint64_t)words[0] << 32) | words[1], ((uint64_t)words[2] << 32) | words[3]};
+    return (Wide){quotient[0], quotient[1]};
 }
 
 static Number log_mantissa(uint64_t sig, bool reduce)
@@ -85,7 +88,8 @@ static Number log_mantissa(uint64_t sig, bool reduce)
      * The sum after 1 fits in an unsigned fraction with 128 bits. */
     Wide fraction = shift_right(ratio.sig, (unsigned)(EXT_BIAS - ratio.exp - 1));
     Wide squared = multiply_high(fraction, fraction), correction = {0};
-    unsigned divisor = 3;
+    /* Each power drops by more than five bits. The series needs at most 25 terms. */
+    uint16_t divisor = 3;
     for (Wide term = squared; nonzero(term); term = multiply_high(term, squared), divisor += 2) {
         correction = wide_add(correction, divide_small(term, divisor));
     }
