@@ -115,12 +115,12 @@ static int release(R86GdiBridge *gdi, const uint32_t *a, R86GdiOp op)
 
 static uint32_t device(R86GdiBridge *gdi, R86GdiOp op, const uint32_t *a)
 {
-    if (op == GET_DC) {
+    if (op == GET_DC || op == GET_WINDOW_DC) {
         R86Window *w = r86_window_lookup(gdi->window, a[0]);
         if (a[0] && !w) return 0;
 #ifdef _WIN32
         HWND owner = w ? w->host.window : NULL;
-        HDC dc = GetDC(owner);
+        HDC dc = op == GET_WINDOW_DC ? GetWindowDC(owner) : GetDC(owner);
         R86GdiObject *object = dc ? r86_gdi_track(gdi, WINDOW_DC, (uintptr_t)dc, a[0]) : NULL;
         if (dc && !object) ReleaseDC(owner, dc);
         return object ? object->id : 0;
@@ -335,7 +335,7 @@ int r86_gdi_dispatch(R86GdiBridge *gdi, const R86ProcessImport *symbol, uint32_t
                      uint32_t *argc, uint32_t *value)
 {
     static const struct { const char *name; unsigned words; } apis[] = {
-        [GET_DC] = {"GetDC", 1}, [RELEASE_DC] = {"ReleaseDC", 2},
+        [GET_DC] = {"GetDC", 1}, [GET_WINDOW_DC] = {"GetWindowDC", 1}, [RELEASE_DC] = {"ReleaseDC", 2},
         [CREATE_DC] = {"CreateCompatibleDC", 1}, [DELETE_DC] = {"DeleteDC", 1},
         [CREATE_BITMAP] = {"CreateCompatibleBitmap", 3}, [CREATE_FONT_A] = {"CreateFontIndirectA", 1},
         [CREATE_FONT_W] = {"CreateFontIndirectW", 1}, [DEVICE_CAPS] = {"GetDeviceCaps", 2},
@@ -361,7 +361,8 @@ int r86_gdi_dispatch(R86GdiBridge *gdi, const R86ProcessImport *symbol, uint32_t
     for (unsigned i = 0; i < words; ++i) a[i] = pe_u32(frame + 4 * i);
     *argc = words;
     switch (op) {
-    case GET_DC: case CREATE_DC: case CREATE_BITMAP: case DEVICE_CAPS: *value = device(gdi, op, a); break;
+    case GET_DC: case GET_WINDOW_DC: case CREATE_DC: case CREATE_BITMAP: case DEVICE_CAPS:
+        *value = device(gdi, op, a); break;
     case RELEASE_DC: case DELETE_DC: case DELETE_OBJECT: *value = release(gdi, a, op); break;
     case STOCK: *value = stock(gdi, a[0]); break;
     case SELECT: *value = select_object(gdi, a); break;

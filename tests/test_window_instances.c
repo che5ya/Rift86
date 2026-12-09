@@ -243,6 +243,17 @@ static void test_font(void)
     r86_put_u32(ram + 0x400, 18);
     uint32_t font = draw(dll, "CreateFontIndirectW", &font_info, 1);
     assert(font && font != dc);
+    uint32_t window_dc = draw("USER32.dll", "GetWindowDC", &child, 1);
+    assert(window_dc);
+    uint32_t window_font = draw(dll, "SelectObject", (uint32_t[]){window_dc,font}, 2);
+    assert(window_font);
+    text_at(0x320, "Page:");
+    assert(draw(dll, "GetTextExtentPoint32W", (uint32_t[]){window_dc,BASE+0x320,5,metric}, 4));
+    assert(pe_u32(ram + 0x480) > 0 && pe_u32(ram + 0x484) > 0);
+    assert(draw(dll, "SelectObject", (uint32_t[]){window_dc,window_font}, 2) == font);
+    assert(!draw("USER32.dll", "ReleaseDC", (uint32_t[]){parent,window_dc}, 2));
+    assert(draw("USER32.dll", "ReleaseDC", (uint32_t[]){child,window_dc}, 2));
+    assert(!draw("USER32.dll", "ReleaseDC", (uint32_t[]){child,window_dc}, 2));
     uint32_t previous = draw(dll, "SelectObject", (uint32_t[]){dc,font}, 2);
     assert(previous);
     assert(draw(dll, "GetTextMetricsW", (uint32_t[]){dc,metric}, 2));
