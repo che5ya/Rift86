@@ -4,7 +4,6 @@
 #include "window_internal.h"
 #include <stdbool.h>
 
-int r86_toolbar_copy_text(R86Window *w, uint32_t va, uint16_t **out, uint32_t *value);
 int r86_toolbar_button_info(R86Window *w, const uint32_t *a, bool set, uint32_t *value);
 int r86_toolbar_button_text(R86Window *w, const uint32_t *a, uint32_t *value);
 

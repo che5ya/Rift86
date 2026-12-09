@@ -57,7 +57,7 @@ static int add_buttons(R86Window *w, const uint32_t *a, uint32_t *value)
         const uint8_t *record = raw + i * BUTTON_BYTES;
         uint32_t label = pe_u32(record + 16);
         if (label > UINT16_MAX && label != UINT32_MAX) {
-            status = a[1] == ADD_WIDE ? r86_toolbar_copy_text(w, label, &labels[i], value) : 0;
+            status = a[1] == ADD_WIDE ? r86_window_dup_text(w->bridge, label, &labels[i], value) : 0;
             if (status != 1) break;
         }
 #ifdef _WIN32

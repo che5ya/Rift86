@@ -24,6 +24,7 @@ void r86_window_bridge_close(R86WindowBridge *b)
         R86Window *w = &b->objects->windows[i];
         r86_window_host_close(&w->host);
         r86_window_toolbar_close(w);
+        r86_window_tab_close(w);
     }
     for (unsigned i = 0; i < R86_WINDOW_CLASSES; ++i)
         if (b->objects->classes[i].atom) r86_window_host_unregister(&b->objects->classes[i].host);
@@ -60,6 +61,20 @@ int r86_window_text(R86WindowBridge *b, uint32_t va, uint16_t *out, size_t cap, 
         va += 2;
     }
     return 0;
+}
+
+int r86_window_dup_text(R86WindowBridge *b, uint32_t va, uint16_t **out, uint32_t *value)
+{
+    uint16_t text[1024];
+    int status = r86_window_text(b, va, text, sizeof text / sizeof *text, value);
+    if (status != 1) return status;
+    size_t n = 0;
+    while (text[n]) ++n;
+    size_t bytes = (n + 1) * sizeof *text;
+    *out = malloc(bytes);
+    if (!*out) return 0;
+    memcpy(*out, text, bytes);
+    return 1;
 }
 
 static uint16_t fold(uint16_t c)

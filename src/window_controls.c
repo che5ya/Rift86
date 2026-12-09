@@ -15,7 +15,8 @@ R86ControlKind r86_window_control_kind(const uint16_t *name)
     static const char *const classes[] = {
         [R86_CONTROL_STATUS] = "msctls_statusbar32", [R86_CONTROL_TOOLBAR] = "toolbarwindow32",
         [R86_CONTROL_REBAR] = "rebarwindow32", [R86_CONTROL_LISTVIEW] = "syslistview32",
-        [R86_CONTROL_STATIC] = "static", [R86_CONTROL_EDIT] = "edit"
+        [R86_CONTROL_STATIC] = "static", [R86_CONTROL_EDIT] = "edit",
+        [R86_CONTROL_TAB] = "systabcontrol32"
     };
     for (unsigned kind = 1; kind < sizeof classes / sizeof classes[0]; ++kind) {
         size_t i = 0;
@@ -191,6 +192,7 @@ int r86_window_control_message(R86Window *w, const uint32_t *a, uint32_t *value)
     case R86_CONTROL_STATUS: handled = status(w, a, value); break;
     case R86_CONTROL_REBAR: handled = rebar(w, a, value); break;
     case R86_CONTROL_EDIT: handled = r86_window_edit(w, a, value); break;
+    case R86_CONTROL_TAB: handled = r86_window_tab(w, a, value); break;
     default: break;
     }
     if (!handled && w->bridge->trace)

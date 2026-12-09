@@ -283,6 +283,34 @@ static void test_class_cursor(void)
     assert(invoke("DestroyWindow", &two, 1) && invoke("DestroyWindow", &one, 1));
 }
 
+static void test_tabs(void)
+{
+    uint32_t tab = create_control("SysTabControl32", 94);
+    assert(tab);
+    text_at(0x320, "Document");
+    const unsigned fields = 0x680, buffer = 0x6a0;
+    memset(ram + fields, 0, 28);
+    r86_put_u32(ram + fields, 9); /* TCIF_TEXT | TCIF_PARAM */
+    r86_put_u32(ram + fields + 12, BASE+0x320);
+    r86_put_u32(ram + fields + 24, 0x12345678);
+    assert(send_control(tab, 0x133e, 0, BASE+fields) == 0);
+    assert(send_control(tab, 0x133e, 1, BASE+fields) == 1);
+    assert(send_control(tab, 0x1304, 0, 0) == 2);
+    send_control(tab, 0x130c, 1, 0);
+    assert(send_control(tab, 0x130b, 0, 0) == 1);
+    text_at(0x320, "Renamed");
+    assert(send_control(tab, 0x133d, 1, BASE+fields));
+    r86_put_u32(ram + fields + 12, BASE+buffer);
+    r86_put_u32(ram + fields + 16, 16);
+    r86_put_u32(ram + fields + 24, 0);
+    assert(send_control(tab, 0x133c, 1, BASE+fields));
+    assert(pe_u16(ram + buffer) == 'R' && pe_u32(ram + fields + 24) == 0x12345678);
+    assert(!send_control(tab, 0x1308, 3, 0));
+    assert(send_control(tab, 0x1308, 0, 0) && send_control(tab, 0x1304, 0, 0) == 1);
+    assert(send_control(tab, 0x1309, 0, 0) && send_control(tab, 0x1304, 0, 0) == 0);
+    assert(invoke("DestroyWindow", &tab, 1));
+}
+
 static void test_font(void)
 {
     const char *dll = "gdi32.dll";
@@ -378,6 +406,7 @@ int main(void)
     test_edit_control();
     test_class_cursor();
     test_default_messages();
+    test_tabs();
     test_bitmap();
     r86_gdi_close(&gdi);
     assert(invoke("GetDlgCtrlID", &child, 1) == 123);

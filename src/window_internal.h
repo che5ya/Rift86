@@ -36,6 +36,7 @@ typedef struct {
     uint32_t control_font, selection_start, selection_end;
     int control_font_set;
     uint32_t extended_style;
+    struct R86TabState *tab;
 #endif
     uint32_t control_images[3];
     uint32_t menu;
@@ -46,12 +47,13 @@ typedef struct {
 typedef struct R86WindowObjects {
     R86WindowClass classes[R86_WINDOW_CLASSES];
     R86WindowHostClass control_class;
-    R86ClassCursor control_cursors[R86_CONTROL_EDIT + 1];
+    R86ClassCursor control_cursors[R86_CONTROL_TAB + 1];
     R86Window windows[R86_WINDOWS];
 } R86WindowObjects;
 
 const uint8_t *r86_window_span(const R86PeImage *image, uint32_t va, size_t bytes);
 int r86_window_text(R86WindowBridge *b, uint32_t va, uint16_t *out, size_t cap, uint32_t *value);
+int r86_window_dup_text(R86WindowBridge *b, uint32_t va, uint16_t **out, uint32_t *value);
 int r86_window_class(R86WindowBridge *b, uint32_t id, R86WindowClass **wc, uint32_t *value);
 int r86_window_instance(R86WindowBridge *b, const char *name, const uint32_t *a, uint32_t *value);
 R86Window *r86_window_lookup(R86WindowBridge *b, uint32_t id);
@@ -63,6 +65,8 @@ int r86_window_read_text(R86Window *w, uint32_t va, uint32_t units, uint32_t *va
 int r86_window_write_text(R86Window *w, uint32_t va, uint32_t *value);
 uint32_t r86_window_text_length(R86Window *w);
 int r86_window_edit(R86Window *w, const uint32_t *a, uint32_t *value);
+int r86_window_tab(R86Window *w, const uint32_t *a, uint32_t *value);
+void r86_window_tab_close(R86Window *w);
 int r86_window_default(R86Window *w, const uint32_t *a, uint32_t *value);
 void r86_window_apply_class_cursor(R86Window *w);
 int r86_window_input_dispatch(R86WindowBridge *b, const char *name, uint32_t va,

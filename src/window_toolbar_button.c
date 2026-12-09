@@ -36,18 +36,6 @@ static size_t text_size(const uint16_t *str)
     return n;
 }
 
-int r86_toolbar_copy_text(R86Window *w, uint32_t va, uint16_t **out, uint32_t *value)
-{
-    uint16_t text[TEXT_UNITS];
-    int status = r86_window_text(w->bridge, va, text, TEXT_UNITS, value);
-    if (status != 1) return status;
-    size_t bytes = (text_size(text) + 1) * sizeof *text;
-    *out = malloc(bytes);
-    if (!*out) return 0;
-    memcpy(*out, text, bytes);
-    return 1;
-}
-
 static void write_text(uint8_t *out, const uint16_t *text, size_t n)
 {
     for (size_t i = 0; i < n; ++i) {
@@ -198,7 +186,7 @@ int r86_toolbar_button_info(R86Window *w, const uint32_t *a, bool set, uint32_t 
         return 1;
     if (!set) return store_info(w, a[2], &b, raw, value);
     if ((b.mask & TEXT) && b.va) {
-        int copied = r86_toolbar_copy_text(w, b.va, &b.label, value);
+        int copied = r86_window_dup_text(w->bridge, b.va, &b.label, value);
         if (copied != 1) return copied < 0 ? -1 : 1;
     }
     *value = set_button(w, a[2], &b);

@@ -89,6 +89,7 @@ static int create(R86WindowBridge *b, const uint32_t *a, R86ControlKind kind, ui
     R86Window *w = unused(b);
     if (!w) return 1;
     r86_window_toolbar_close(w);
+    r86_window_tab_close(w);
     *w = (R86Window){.bridge=b, .wc=wc, .wndproc=wc ? wc->wndproc : 0, .hwnd=b->next_hwnd++,
                      .parent=a[8], .id=a[9], .style=a[3], .ex_style=a[0]};
 #ifndef _WIN32
@@ -122,7 +123,7 @@ static int destroy(R86Window *w)
 {
     if (!w->bridge->process || w->host.control) {
         int removed = r86_window_host_destroy(&w->host);
-        if (removed) r86_window_toolbar_close(w);
+        if (removed) { r86_window_toolbar_close(w); r86_window_tab_close(w); }
         return removed;
     }
     if (w->destroying) return 0;
