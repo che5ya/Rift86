@@ -118,7 +118,7 @@ Extract `build/Rift86-SurfaceRT-Notepad2.zip` on Surface RT and run `run-test.cm
 
 ## SumatraPDF 3.1.2 viewing trial
 
-Build the Surface RT ZIP with `make device-sumatra-test` using the ARM32 toolchain below. Extract `build/Rift86-SurfaceRT-SumatraPDF.zip` into a fresh directory and run `run-test.cmd` with a visible desktop. The script runs forty-two controls before starting the original portable i386 SumatraPDF from the publisher. It downloads and verifies the pinned ZIP if `SumatraPDF-3.1.2.zip` is absent beside the script. Each run uses a fresh working directory and its own viewer settings.
+Build the Surface RT ZIP with `make device-sumatra-test` using the ARM32 toolchain below. Extract `build/Rift86-SurfaceRT-SumatraPDF.zip` into a fresh directory and run `run-test.cmd` with a visible desktop. The script runs forty-three controls before starting the original portable i386 SumatraPDF from the publisher. It downloads and verifies the pinned ZIP if `SumatraPDF-3.1.2.zip` is absent beside the script. Each run uses a fresh working directory and its own viewer settings.
 
 The trial opens a generated PDF, checks that the last page is the third by its rendered marker, navigates to pages 2 and 3, checks that 200% zoom increases the rendered area of a colored marker, closes the viewer, and verifies page 1 again in a fresh process. See `result.txt` for each stage, the captured Rift86 trace and any skipped checks. The last recorded device trial reached guest startup. [Test driver](tests/sumatra_driver.c) · [Windows reference workflow](.github/workflows/windows-sumatra-reference.yml)
 
@@ -210,7 +210,15 @@ At `71b4a36`, Windows x64 Rift86 passed all forty controls and SumatraPDF attach
 
 At `a8adc51`, Windows x64 Rift86 passed all forty-one controls, and SumatraPDF built its tab outline and retrieved its path data. The viewer stopped before the first page at `USER32!SystemParametersInfoW` at `0x004add91` while reading the default UI font. The native x86 reference passed the GDI+ path control and all seven viewing stages. [Windows trial](https://github.com/che5ya/Rift86/actions/runs/48344507960/job/148447756178)
 
-At `a5c5aa9`, Windows x64 Rift86 passed all forty-two controls. SumatraPDF created the default UI font and populated the toolbar image list. It stopped at a `SendMessageW` call at `0x004abc95` during toolbar setup. The native x86 reference passed the window metrics control and all seven viewing stages. The ARM32 build includes the same controls and awaits a Surface RT run. [Windows trial](https://github.com/che5ya/Rift86/actions/runs/48345403418/job/148450980661)
+At `a5c5aa9`, Windows x64 Rift86 passed all forty-two controls. SumatraPDF created the default UI font and populated the toolbar image list. It stopped at a `SendMessageW` call at `0x004abc95` during toolbar setup. The native x86 reference passed the window metrics control and all seven viewing stages. [Windows trial](https://github.com/che5ya/Rift86/actions/runs/48345403418/job/148450980661)
+
+On the first-generation Surface RT running Windows RT 8.1 (ARM32, build 6.3.9600), `290bdc0` passed all forty-two controls. The verified SumatraPDF 3.1.2 i386 executable stopped at the same guest instruction. The control trace identified `TB_ADDBUTTONSW` (`0x0444`) on the native toolbar. The driver recorded `[open] BLOCKED`, skipped the six remaining stages and exited with code 2.
+
+At `9e2efed`, Windows x64 Rift86 passed all forty-three controls. SumatraPDF added the toolbar buttons, inserted the toolbar into its rebar and assigned fonts to the page navigation controls. It stopped before the first page at `USER32!SetWindowLongW` at `0x004ab92b` while replacing the edit control's window procedure. The native x86 reference passed the toolbar control and all seven viewing stages. [Windows trial](https://github.com/che5ya/Rift86/actions/runs/48349393744/job/148465400030)
+
+At `a74f52f`, Windows x64 Rift86 passed all forty-three controls, including the toolbar and edit control workflow. SumatraPDF installed its page-number callback and reached `USER32!GetWindowDC` at `0x00427c64` while measuring the page label. The native x86 reference passed all seven viewer stages. [Windows trial](https://github.com/che5ya/Rift86/actions/runs/48349897987/job/148467224798)
+
+At `1740522`, Windows x64 Rift86 passed all forty-three controls. SumatraPDF measured the page label and positioned the controls. Before rendering page one, it reached `USER32!SetClassLongW` at `0x004aa7a4` while setting the find box cursor. The native x86 reference passed all seven stages, and the ARM32 build awaits a Surface RT run. [Windows trial](https://github.com/che5ya/Rift86/actions/runs/48350394589/job/148468995037)
 
 ## 7-Zip 25.01 startup test history
 
