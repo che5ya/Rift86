@@ -30,6 +30,8 @@ typedef struct {
     unsigned buttons, strings, status_parts, rebar_bands;
     int status_simple;
     uint16_t control_title[1024];
+    uint32_t control_font, selection_start, selection_end;
+    int control_font_set;
     uint32_t extended_style;
 #endif
     uint32_t control_images[3];
@@ -53,6 +55,10 @@ R86ControlKind r86_window_control_kind(const uint16_t *name);
 int r86_window_toolbar(R86Window *w, const uint32_t *a, uint32_t *value);
 void r86_window_toolbar_close(R86Window *w);
 int r86_window_dialog_item(R86Window *parent, const char *name, const uint32_t *a, uint32_t *value);
+int r86_window_read_text(R86Window *w, uint32_t va, uint32_t units, uint32_t *value);
+int r86_window_write_text(R86Window *w, uint32_t va, uint32_t *value);
+uint32_t r86_window_text_length(R86Window *w);
+int r86_window_edit(R86Window *w, const uint32_t *a, uint32_t *value);
 int r86_window_control_message(R86Window *w, const uint32_t *a, uint32_t *value);
 void r86_window_queue_close(R86WindowBridge *b);
 int r86_window_queue_dispatch(R86WindowBridge *b, const char *name, uint32_t args_va,

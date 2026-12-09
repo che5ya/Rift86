@@ -188,6 +188,31 @@ static void test_dialog_item(void)
     assert(invoke("DestroyWindow", &item, 1));
 }
 
+static void test_edit_control(void)
+{
+    const uint32_t edit = create_control("Edit", 88);
+    assert(edit);
+    uint32_t font = draw("GDI32.dll", "GetStockObject", (uint32_t[]){17}, 1);
+    uint32_t brush = draw("GDI32.dll", "GetStockObject", (uint32_t[]){4}, 1);
+    assert(font && brush);
+    send_control(edit, 0x30, font, 0);
+    assert(send_control(edit, 0x31, 0, 0) == font);
+    send_control(edit, 0x30, brush, 0);
+    assert(send_control(edit, 0x31, 0, 0) == font);
+    text_at(0x320, "Page 123");
+    assert(send_control(edit, 0x0c, 0, BASE+0x320));
+    assert(send_control(edit, 0x0e, 0, 0) == 8);
+    assert(send_control(edit, 0x0d, 5, BASE+0x500) == 4);
+    assert(pe_u16(ram + 0x500) == 'P' && pe_u16(ram + 0x508) == 0);
+
+    send_control(edit, 0xb1, 5, 8);
+    assert(send_control(edit, 0xb0, BASE+0x520, BASE+0x524) == 0x00080005);
+    assert(pe_u32(ram + 0x520) == 5 && pe_u32(ram + 0x524) == 8);
+    send_control(edit, 0xb2, 0, BASE+0x550);
+    assert(pe_u32(ram + 0x558) > pe_u32(ram + 0x550));
+    assert(invoke("DestroyWindow", &edit, 1));
+}
+
 static void test_font(void)
 {
     const char *dll = "gdi32.dll";
@@ -268,6 +293,7 @@ int main(void)
     test_status_bar();
     test_toolbar();
     test_dialog_item();
+    test_edit_control();
     test_bitmap();
     r86_gdi_close(&gdi);
     assert(invoke("GetDlgCtrlID", &child, 1) == 123);

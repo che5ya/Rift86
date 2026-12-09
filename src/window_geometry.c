@@ -7,14 +7,15 @@
 #include <windows.h>
 #endif
 
-enum { CLIENT_RECT, WINDOW_RECT, INVALIDATE, MOVE, POSITION, SHOW, VISIBLE, UPDATE, TITLE,
+enum { CLIENT_RECT, WINDOW_RECT, INVALIDATE, MOVE, POSITION, SHOW, VISIBLE, UPDATE, TITLE, READ_TITLE, TITLE_LENGTH,
        GET_SCROLL, SET_SCROLL, SHOW_SCROLL, SCROLL_POS, PLACEMENT, ZOOMED, ICONIC, SCROLL_WINDOW };
 static const struct { const char *name; unsigned words; } geometry[] = {
     [CLIENT_RECT] = {"GetClientRect", 2}, [WINDOW_RECT] = {"GetWindowRect", 2},
     [INVALIDATE] = {"InvalidateRect", 3}, [MOVE] = {"MoveWindow", 6},
     [POSITION] = {"SetWindowPos", 7}, [SHOW] = {"ShowWindow", 2},
     [VISIBLE] = {"IsWindowVisible", 1}, [UPDATE] = {"UpdateWindow", 1},
-    [TITLE] = {"SetWindowTextW", 2}, [GET_SCROLL] = {"GetScrollInfo", 3},
+    [TITLE] = {"SetWindowTextW", 2}, [READ_TITLE] = {"GetWindowTextW", 3},
+    [TITLE_LENGTH] = {"GetWindowTextLengthW", 1}, [GET_SCROLL] = {"GetScrollInfo", 3},
     [SET_SCROLL] = {"SetScrollInfo", 4}, [PLACEMENT] = {"GetWindowPlacement", 2},
     [SHOW_SCROLL] = {"ShowScrollBar", 3}, [SCROLL_POS] = {"GetScrollPos", 2},
     [ZOOMED] = {"IsZoomed", 1}, [ICONIC] = {"IsIconic", 1},
@@ -86,21 +87,6 @@ static uint32_t position(R86Window *w, const uint32_t *a)
     if (!(flags & NO_SIZE)) { w->width = (int32_t)a[4]; w->height = (int32_t)a[5]; }
     return 1;
 #endif
-}
-
-static int title(R86Window *w, uint32_t address, uint32_t *value)
-{
-    uint16_t text[1024] = {0};
-    if (address) {
-        int read = r86_window_text(w->bridge, address, text, sizeof text / sizeof text[0], value);
-        if (read != 1) return read < 0 ? -1 : 1;
-    }
-#ifdef _WIN32
-    *value = SetWindowTextW(w->host.window, (const WCHAR *)text) != 0;
-#else
-    *value = 1;
-#endif
-    return 1;
 }
 
 static uint32_t command(R86Window *w, unsigned op, const uint32_t *a)
@@ -266,7 +252,9 @@ int r86_window_geometry(R86WindowBridge *b, const char *name, uint32_t args_va,
     for (unsigned i = 0; i < words; ++i) a[i] = pe_u32(args + i * 4);
     if (op == CLIENT_RECT || op == WINDOW_RECT) return rectangle(w, op == CLIENT_RECT, a[1], value);
     if (op == INVALIDATE) return invalidate(w, a, value);
-    if (op == TITLE) return title(w, a[1], value);
+    if (op == TITLE) return r86_window_write_text(w, a[1], value);
+    if (op == READ_TITLE) return r86_window_read_text(w, a[1], a[2], value);
+    if (op == TITLE_LENGTH) { *value = r86_window_text_length(w); return 1; }
     if (op == PLACEMENT) return placement(w, a[1], value);
     if (op == SCROLL_WINDOW) return scroll_window(w, a, value);
     if (op == GET_SCROLL || op == SET_SCROLL) return scroll(w, op, a, value);

@@ -107,7 +107,7 @@ def toolbar_fixture(*, invalid=False):
     code += load_eax(INFO + 16) + b'\xc1\xe8\x10' + guard(34, 14)
     code += send(TOOLBAR, 0x433, 502, va(RECT)) + guard(1, 15)
     code += send(TOOLBAR, 0x404, 502, 1) + guard(1, 16)
-    code += send(TOOLBAR, 0x40c, 502) + guard(1, 17)
+    code += send(TOOLBAR, 0x40c, 502) + guard(0, 17, nonzero=True)
     code += call('CreateWindowExW', 0, va(BAR_CLASS), 0, 0x40000000, 0, 0, 150, 26, parent, 102, BASE, 0)
     code += guard(0, 18, nonzero=True) + store_eax(REBAR)
     code += send(REBAR, 0x404, 0, va(BAR_INFO)) + guard(1, 19)

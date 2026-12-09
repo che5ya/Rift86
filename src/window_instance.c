@@ -91,7 +91,7 @@ static int create(R86WindowBridge *b, const uint32_t *a, R86ControlKind kind, ui
     w->width = (int32_t)a[6];
     w->height = (int32_t)a[7];
     w->visible = (a[3] & UINT32_C(0x10000000)) != 0;
-    if (kind) memcpy(w->control_title, title, sizeof title);
+    memcpy(w->control_title, title, sizeof title);
 #endif
     R86WindowPlacement place = {.ex_style=a[0], .style=a[3], .x=a[4], .y=a[5],
         .width=a[6], .height=a[7], .title=a[2] ? title : NULL,

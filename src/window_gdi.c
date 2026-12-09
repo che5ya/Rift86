@@ -273,6 +273,22 @@ uint32_t r86_gdi_control_font(R86GdiBridge *gdi, uintptr_t native)
 #endif
 }
 
+int r86_gdi_font_handle(const R86GdiBridge *gdi, uint32_t id, uintptr_t *native)
+{
+    *native = 0;
+    if (!id) return 1;
+    const R86GdiObject *font = gdi ? r86_gdi_find(gdi, id) : NULL;
+    if (!font || (font->kind != FONT && font->kind != BORROWED)) return 0;
+#ifdef _WIN32
+    if (font->kind == BORROWED && GetObjectType((HGDIOBJ)font->native) != OBJ_FONT) return 0;
+#else
+    if (font->kind == BORROWED &&
+        ((font->stock < 10 || font->stock > 17) || font->stock == 15)) return 0;
+#endif
+    *native = font->native;
+    return 1;
+}
+
 void r86_gdi_release_window_dcs(R86GdiBridge *gdi)
 {
 #ifdef _WIN32

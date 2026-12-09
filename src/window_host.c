@@ -173,7 +173,7 @@ static void *create_window(R86WindowHost *host, R86WindowHostClass *cls, const R
     static const WCHAR *const classes[] = {
         [R86_CONTROL_STATUS] = STATUSCLASSNAMEW, [R86_CONTROL_TOOLBAR] = TOOLBARCLASSNAMEW,
         [R86_CONTROL_REBAR] = REBARCLASSNAMEW, [R86_CONTROL_LISTVIEW] = WC_LISTVIEWW,
-        [R86_CONTROL_STATIC] = L"Static"
+        [R86_CONTROL_STATIC] = L"Static", [R86_CONTROL_EDIT] = L"Edit"
     };
     if ((unsigned)p->control >= sizeof classes / sizeof classes[0]) return NULL;
     if (p->control && !load_subclass()) {

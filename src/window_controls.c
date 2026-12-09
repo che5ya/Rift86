@@ -15,7 +15,7 @@ R86ControlKind r86_window_control_kind(const uint16_t *name)
     static const char *const classes[] = {
         [R86_CONTROL_STATUS] = "msctls_statusbar32", [R86_CONTROL_TOOLBAR] = "toolbarwindow32",
         [R86_CONTROL_REBAR] = "rebarwindow32", [R86_CONTROL_LISTVIEW] = "syslistview32",
-        [R86_CONTROL_STATIC] = "static"
+        [R86_CONTROL_STATIC] = "static", [R86_CONTROL_EDIT] = "edit"
     };
     for (unsigned kind = 1; kind < sizeof classes / sizeof classes[0]; ++kind) {
         size_t i = 0;
@@ -162,10 +162,26 @@ int r86_window_control_message(R86Window *w, const uint32_t *a, uint32_t *value)
 {
     int handled = 0;
     *value = 0;
+    if (a[1] == 0x0c) return r86_window_write_text(w, a[3], value); /* WM_SETTEXT */
+    if (a[1] == 0x0d) return r86_window_read_text(w, a[3], a[2], value); /* WM_GETTEXT */
+    if (a[1] == 0x0e) { *value = r86_window_text_length(w); return 1; }
+    if (a[1] == 0x30) { /* WM_SETFONT */
+        uintptr_t font;
+        if (!r86_gdi_font_handle(w->bridge->gdi, a[2], &font)) return 1;
+#ifdef _WIN32
+        SendMessageW(w->host.window, WM_SETFONT, (WPARAM)font, a[3] != 0);
+#else
+        w->control_font = a[2];
+        w->control_font_set = 1;
+#endif
+        return 1;
+    }
     if (a[1] == 0x31 && !a[2] && !a[3]) { /* WM_GETFONT */
         uintptr_t font = 0;
 #ifdef _WIN32
         font = (uintptr_t)SendMessageW(w->host.window, WM_GETFONT, 0, 0);
+#else
+        if (w->control_font_set) { *value = w->control_font; return 1; }
 #endif
         *value = r86_gdi_control_font(w->bridge->gdi, font);
         return 1;
@@ -174,6 +190,7 @@ int r86_window_control_message(R86Window *w, const uint32_t *a, uint32_t *value)
     case R86_CONTROL_TOOLBAR: handled = r86_window_toolbar(w, a, value); break;
     case R86_CONTROL_STATUS: handled = status(w, a, value); break;
     case R86_CONTROL_REBAR: handled = rebar(w, a, value); break;
+    case R86_CONTROL_EDIT: handled = r86_window_edit(w, a, value); break;
     default: break;
     }
     if (!handled && w->bridge->trace)
