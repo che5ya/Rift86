@@ -89,6 +89,7 @@ test: build/test_engine build/test_win86_adapter build/test_callbacks build/rift
 	$(PYTHON) -B tests/test_pe_window_metrics.py build/rift86-run
 	$(PYTHON) -B tests/test_pe_toolbar.py build/rift86-run
 	$(PYTHON) -B tests/test_pe_class_cursor.py build/rift86-run
+	$(PYTHON) -B tests/test_pe_bitops.py build/rift86-run
 	$(PYTHON) -B tests/test_pe_file_meta.py build/rift86-run
 	$(PYTHON) -B tests/test_pe_system_time.py build/rift86-run
 	$(PYTHON) -B tests/test_pe_resources.py build/rift86-run

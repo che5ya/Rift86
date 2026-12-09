@@ -127,6 +127,30 @@ static bool exchange(const Machine *m, R86Context *cpu, const Instruction *ins,
     return true;
 }
 
+/* Intel SDM Vol. 2, BT/BTS/BTR/BTC. A register-indexed memory bit string
+ * uses a signed offset. Register destinations and immediates use modulo width. */
+static bool bit_string(const Machine *m, R86Context *cpu, const Instruction *ins,
+                       Operation op, uint32_t *fault)
+{
+    Operand dst = ins->dst;
+    uint32_t offset, before;
+    if (!r86_read(m, cpu, ins->src, &offset, fault)) return false;
+    unsigned bits = 8u * dst.width, index = offset & (bits - 1);
+    if (dst.kind == MEMORY && ins->src.kind == REGISTER) {
+        int32_t signed_offset = (int32_t)r86_sign_extend(offset, dst.width);
+        int32_t word = (signed_offset - (int32_t)index) / (int32_t)bits;
+        dst.value += (uint32_t)(word * dst.width);
+    }
+    if (!r86_read(m, cpu, dst, &before, fault)) return false;
+    uint32_t mask = UINT32_C(1) << index;
+    if (op != BT) {
+        uint32_t after = op == BTS ? before | mask : op == BTR ? before & ~mask : before ^ mask;
+        if (!r86_write(m, cpu, dst, after, fault)) return false;
+    }
+    cpu->eflags = (cpu->eflags & ~UINT32_C(1)) | ((before & mask) != 0);
+    return true;
+}
+
 bool r86_data_step(const Machine *m, R86Context *cpu, const Instruction *ins,
                    Operation op, uint32_t *fault)
 {
@@ -134,6 +158,7 @@ bool r86_data_step(const Machine *m, R86Context *cpu, const Instruction *ins,
     if (op == NOP) return true;
     if (op == CMPXCHG) return compare_exchange(m, cpu, ins, fault);
     if (op == XCHG || op == XADD) return exchange(m, cpu, ins, op, fault);
+    if (op >= BT && op <= BTC) return bit_string(m, cpu, ins, op, fault);
     if (op == CPUID) {
         /* Virtual scalar IA-32 CPU: leaf 1, no optional SIMD extensions. */
         uint32_t leaf = cpu->reg[R86_EAX];
@@ -168,14 +193,10 @@ bool r86_data_step(const Machine *m, R86Context *cpu, const Instruction *ins,
             } else if (op == SHLD || op == SHRD) {
                 uint32_t count = ins->third ? ins->extra : cpu->reg[R86_ECX];
                 value = r86_double_shift(op, x, y, count, &flags);
-            } else if (op >= BT && op <= BTC) {
-                uint32_t bit = UINT32_C(1) << (y & 31);
-                flags = (flags & ~UINT32_C(1)) | ((x & bit) != 0);
-                value = op == BTS ? x | bit : op == BTR ? x & ~bit : x ^ bit;
             } else value = r86_alu(op, ins->third ? y : x, ins->third ? ins->extra : y, ins->dst.width, &flags);
         }
     }
-    if (op != CMP && op != TEST && op != BT && !r86_write(m, cpu, ins->dst, value, fault)) return false;
+    if (op != CMP && op != TEST && !r86_write(m, cpu, ins->dst, value, fault)) return false;
     cpu->eflags = flags;
     return true;
 }

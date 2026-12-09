@@ -6,6 +6,7 @@ import subprocess
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from package_notepad2_test import assert_machine, assert_rt_imports
+from test_pe_bitops import bitops_fixture
 from test_pe_cfg import cfg_fixture
 from test_pe_class_cursor import class_cursor_fixture
 from test_pe_cmpxchg import cmpxchg_fixture
@@ -136,6 +137,7 @@ def main():
     files["window-metrics-control.exe"] = window_metrics_fixture()
     files["toolbar-control.exe"] = toolbar_fixture()
     files["class-cursor-control.exe"] = class_cursor_fixture()
+    files["bitops-control.exe"] = bitops_fixture()
     for source, name in (("sumatra_test.cmd", "run-test.cmd"), ("sumatra_release.ps1", "get-guest.ps1")):
         files[name] = (TESTS / source).read_text(encoding="ascii").replace("\n", "\r\n").encode("ascii")
     files["SHA256.txt"] = "".join(

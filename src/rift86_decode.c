@@ -106,8 +106,12 @@ static Operation extended(Decoder *d)
         ins->dst = ins->src = reg(b & 7, 4);
         return BSWAP;
     }
-    if (b == 0xba && d->width == 4) {
-        ins->dst = modrm(d, 4);
+    if ((b & 0xe7) == 0xa3) {
+        static const Operation bits[] = {BT, BTS, BTR, BTC};
+        return pair(d, bits[(b - 0xa3) / 8], d->width, false);
+    }
+    if (b == 0xba) {
+        ins->dst = modrm(d, d->width);
         if (d->sub < 4) return INVALID;
         ins->src = imm(take(d, 1));
         static const Operation bits[] = {BT, BTS, BTR, BTC};
@@ -388,7 +392,8 @@ Operation r86_decode(GuestMemory code, Instruction *ins)
     Operation op = d.failed ? INVALID : simple(&d, b);
     if (d.failed) return INVALID;
     /* The runner holds its guest execution gate across the whole instruction. */
-    bool lockable = op == CMPXCHG || op == INC || op == DEC || op == XADD;
+    bool lockable = op == CMPXCHG || op == INC || op == DEC || op == XADD ||
+                    op == BTS || op == BTR || op == BTC;
     if (lock && (!lockable || ins->dst.kind != MEMORY || ins->repeat)) op = INVALID;
     /* F2 is BND on near control transfers when MPX is enabled. Here MPX
      * is disabled, so the encoded target and stack effects are unchanged. */
