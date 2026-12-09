@@ -57,7 +57,7 @@ static int release_native(const R86GdiObject *object)
 #endif
 }
 
-static uint32_t new_handle(R86GdiBridge *gdi, R86GdiKind kind, uintptr_t native, uintptr_t owner)
+uint32_t r86_gdi_new_handle(R86GdiBridge *gdi, R86GdiKind kind, uintptr_t native, uintptr_t owner)
 {
     if (!native) return 0;
     R86GdiObject *object = r86_gdi_track(gdi, kind, native, owner);
@@ -82,10 +82,10 @@ static int release(R86GdiBridge *gdi, const uint32_t *a, R86GdiOp op)
         break;
     default:
         if (object->kind == BORROWED) return 1; /* Stock objects remain valid. */
-        if (object->kind != FONT && object->kind != GDI_BITMAP) return 0;
+        if (object->kind != FONT && object->kind != GDI_BITMAP && object->kind != GDI_BRUSH) return 0;
 #ifndef _WIN32
         for (R86GdiObject *dc = gdi->objects; dc; dc = dc->next)
-            if (dc->selected_font == id || dc->selected_bitmap == id) return 0;
+            if (dc->selected_font == id || dc->selected_bitmap == id || dc->selected_brush == id) return 0;
 #endif
         break;
     }
@@ -125,25 +125,25 @@ static uint32_t device(R86GdiBridge *gdi, R86GdiOp op, const uint32_t *a)
         if (dc && !object) ReleaseDC(owner, dc);
         return object ? object->id : 0;
 #else
-        return new_handle(gdi, WINDOW_DC, 1, a[0]);
+        return r86_gdi_new_handle(gdi, WINDOW_DC, 1, a[0]);
 #endif
     }
     R86GdiObject *dc = r86_gdi_dc(gdi, a[0]);
     if (a[0] && !dc) return 0;
     if (op == CREATE_DC) {
 #ifdef _WIN32
-        return new_handle(gdi, MEMORY_DC, (uintptr_t)CreateCompatibleDC(dc ? (HDC)dc->native : NULL), 0);
+        return r86_gdi_new_handle(gdi, MEMORY_DC, (uintptr_t)CreateCompatibleDC(dc ? (HDC)dc->native : NULL), 0);
 #else
-        return new_handle(gdi, MEMORY_DC, 1, 0);
+        return r86_gdi_new_handle(gdi, MEMORY_DC, 1, 0);
 #endif
     }
     if (!dc) return 0;
     if (op == CREATE_BITMAP) {
 #ifdef _WIN32
-        return new_handle(gdi, GDI_BITMAP, (uintptr_t)CreateCompatibleBitmap((HDC)dc->native,
+        return r86_gdi_new_handle(gdi, GDI_BITMAP, (uintptr_t)CreateCompatibleBitmap((HDC)dc->native,
                           (int32_t)a[1], (int32_t)a[2]), 0);
 #else
-        return (int32_t)a[1] >= 0 && (int32_t)a[2] >= 0 ? new_handle(gdi, GDI_BITMAP, 1, 0) : 0;
+        return (int32_t)a[1] >= 0 && (int32_t)a[2] >= 0 ? r86_gdi_new_handle(gdi, GDI_BITMAP, 1, 0) : 0;
 #endif
     }
 #ifdef _WIN32
@@ -167,7 +167,7 @@ static uint32_t stock(R86GdiBridge *gdi, uint32_t index)
     if (!object) return 0;
     for (const R86GdiObject *item = gdi->objects; item; item = item->next)
         if (item->kind == BORROWED && item->native == object) return item->id;
-    return new_handle(gdi, BORROWED, object, 0);
+    return r86_gdi_new_handle(gdi, BORROWED, object, 0);
 #else
     if (index > 19 || index == 9) return 0;
     for (const R86GdiObject *item = gdi->objects; item; item = item->next)
@@ -212,6 +212,11 @@ static uint32_t select_object(R86GdiBridge *gdi, const uint32_t *a)
     if (object->kind == GDI_BITMAP) {
         uint32_t old = dc->selected_bitmap;
         dc->selected_bitmap = object->id;
+        return old;
+    }
+    if (object->kind == GDI_BRUSH || (object->kind == BORROWED && (object->stock <= 5 || object->stock == 18))) {
+        uint32_t old = dc->selected_brush ? dc->selected_brush : stock(gdi, 0); /* WHITE_BRUSH */
+        dc->selected_brush = object->id;
         return old;
     }
     uint32_t old = dc->selected_font ? dc->selected_font : stock(gdi, 13); /* SYSTEM_FONT */
@@ -289,7 +294,7 @@ void r86_gdi_close(R86GdiBridge *gdi)
         if (item->kind == MEMORY_DC) release_native(item);
     while (gdi->objects) {
         R86GdiObject *item = gdi->objects;
-        if (item->kind == FONT || item->kind == GDI_BITMAP || item->kind == IMAGE_LIST)
+        if (item->kind == FONT || item->kind == GDI_BITMAP || item->kind == GDI_BRUSH || item->kind == IMAGE_LIST)
             release_native(item);
         r86_gdi_forget(gdi, item);
     }
@@ -331,7 +336,7 @@ int r86_gdi_dispatch(R86GdiBridge *gdi, const R86ProcessImport *symbol, uint32_t
     unsigned op = 0;
     while (op < sizeof apis / sizeof apis[0] && strcmp(symbol->name, apis[op].name)) ++op;
     if (op == sizeof apis / sizeof apis[0] ||
-        !r86_same_dll(symbol->dll, library(op))) return 0;
+        !r86_same_dll(symbol->dll, library(op))) return r86_gdi_paint(gdi, symbol, va, argc, value);
     unsigned words = apis[op].words;
     const uint8_t *frame = r86_process_span(gdi->window->process, va, 4 * words, 0);
     if (*argc < words || !frame) { *value = va; return -1; }

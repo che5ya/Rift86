@@ -157,6 +157,7 @@ static const R86ProcessImport symbols[] = {
     {"gdiplus.dll", "@NotificationUnhook"},
     {"gdiplus.dll", "GdipBitmapGetPixel"},
     {"gdiplus.dll", "GdipGraphicsClear"},
+    {"gdi32.dll", "GetPixel"},
 };
 _Static_assert(sizeof symbols / sizeof symbols[0] <= R86_PROCESS_IMPORT_SLOTS,
                "process import trace capacity");

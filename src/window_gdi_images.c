@@ -56,7 +56,7 @@ static uint32_t save_bitmap(R86GdiBridge *gdi, uintptr_t native, void *native_pi
 
 /* Guest edits are authoritative for the DIBs exposed by these resource APIs.
  * Copy the checked buffer before passing a bitmap to a native consumer. */
-static const uint8_t *bitmap_pixels(R86GdiBridge *gdi, const R86GdiObject *bitmap)
+const uint8_t *r86_gdi_bitmap_pixels(R86GdiBridge *gdi, const R86GdiObject *bitmap)
 {
     size_t bytes = (size_t)bitmap->height * bitmap->stride;
     const uint8_t *guest = r86_process_span(gdi->window->process, bitmap->pixels_va, bytes, 0);
@@ -101,7 +101,7 @@ static uint32_t copy_bitmap(R86GdiBridge *gdi, const uint32_t *a)
     R86GdiObject *original = r86_gdi_find(gdi, a[0]);
     if (!original || original->kind != GDI_BITMAP || !original->width ||
         a[1] || a[2] || a[3] || a[4] != 0x2000) return 0;
-    const uint8_t *source = bitmap_pixels(gdi, original);
+    const uint8_t *source = r86_gdi_bitmap_pixels(gdi, original);
     if (!source) return 0;
     const BitmapInfo info = {original->width, original->height, original->stride, original->bits, 0};
     void *pixels = NULL;
@@ -176,7 +176,7 @@ static uint32_t add_masked(R86GdiBridge *gdi, R86GdiObject *list, const uint32_t
 {
     R86GdiObject *bitmap = r86_gdi_find(gdi, a[1]);
     if (!bitmap || bitmap->kind != GDI_BITMAP) return UINT32_MAX;
-    if (bitmap->pixels_va && !bitmap_pixels(gdi, bitmap)) return UINT32_MAX;
+    if (bitmap->pixels_va && !r86_gdi_bitmap_pixels(gdi, bitmap)) return UINT32_MAX;
 #ifdef _WIN32
     return (uint32_t)ImageList_AddMasked((HIMAGELIST)list->native, (HBITMAP)bitmap->native, a[2]);
 #else
