@@ -27,8 +27,9 @@ struct R86WindowHost {
     R86WindowHost *parent, *first_child, *next_sibling;
     R86WindowHost *next_attached; /* Host-owned TLS list on Windows. */
     uintptr_t default_proc; /* Private native control procedure. */
+    uintptr_t class_cursor;
     R86ControlKind control;
-    int child, accept_input;
+    int child, accept_input, override_cursor;
     int (*input_ready)(void); /* Active guest import frame on the owning thread. */
 };
 

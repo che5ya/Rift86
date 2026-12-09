@@ -17,6 +17,9 @@ typedef struct {
     int (*idle)(void *, uint32_t);
     void *idle_context;
     uint32_t next_atom, next_hwnd, next_menu;
+#ifndef _WIN32
+    uint32_t focused_window;
+#endif
     int trace;
     R86Result callback_error;
 } R86WindowBridge;

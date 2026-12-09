@@ -1,4 +1,5 @@
 #include "window_gdi.h"
+#include "window_internal.h"
 #include "win86_adapter.h"
 #include "pe_bytes.h"
 #include <assert.h>
@@ -14,6 +15,8 @@ static uint8_t ram[0x10000];
 static R86PeImage image = {.base=BASE, .size=sizeof ram, .bytes=ram, .code_rva=CODE,
     .code_size=0x30, .image_size=0x1000, .process_size=sizeof ram};
 static R86Process process = {.image=&image, .crt=BASE};
+static R86PlatformBridge platform = {.image=&image, .process=&process};
+static R86IconBridge icons = {.platform=&platform};
 static R86WindowBridge bridge;
 static R86GdiBridge gdi = {.window = &bridge};
 static uint32_t to_create[12], calls, parent, child, destruction[4], destroyed;
@@ -58,15 +61,6 @@ R86Win86Outcome r86_win86_callback(uint32_t address, const uint32_t args[4])
         out.cpu.eax = address == GUEST_PROC+4 ? 29 : 13;
     }
     return out;
-}
-
-/* The independent icon bridge tests cover native ownership/kind checks. */
-int r86_icons_host(const R86IconBridge *icons, uint32_t id, int cursor, uintptr_t *native)
-{
-    (void)icons;
-    (void)cursor;
-    *native = 0;
-    return id == 0;
 }
 
 static uint32_t draw(const char *dll, const char *name, const uint32_t *args, unsigned words);
@@ -230,6 +224,51 @@ static void test_edit_control(void)
     assert(invoke("DestroyWindow", &edit, 1));
 }
 
+static uint32_t stock_asset(const char *name, uint32_t resource)
+{
+    r86_put_u32(ram, 0);
+    r86_put_u32(ram + 4, resource);
+    uint32_t words = 2, value = 0;
+    assert(r86_icons_dispatch(&icons, name, BASE, &words, &value) == 1 && words == 2);
+    return value;
+}
+
+static void test_class_cursor(void)
+{
+    const uint32_t cursor_field = (uint32_t)-12;
+    const uint32_t one = create_control("Edit", 91), two = create_control("Edit", 92);
+    assert(one && two);
+    uint32_t arrow = stock_asset("LoadCursorW", 32512), icon = stock_asset("LoadIconW", 32512);
+    assert(arrow && icon);
+    uint32_t previous = invoke("GetClassLongW", (uint32_t[]){one,cursor_field}, 2);
+    assert(invoke("SetClassLongW", (uint32_t[]){one,cursor_field,arrow}, 3) == previous);
+    assert(invoke("GetClassLongW", (uint32_t[]){two,cursor_field}, 2) == arrow);
+    assert(!invoke("SetClassLongW", (uint32_t[]){two,cursor_field,icon}, 3));
+    assert(invoke("GetClassLongW", (uint32_t[]){one,cursor_field}, 2) == arrow);
+    const uint32_t created_later = create_control("Edit", 93);
+    assert(created_later && invoke("GetClassLongW", (uint32_t[]){created_later,cursor_field}, 2) == arrow);
+#ifdef _WIN32
+    R86Window *edit = r86_window_lookup(&bridge, created_later);
+    HWND hwnd = edit->host.window;
+    HCURSOR before = GetCursor();
+    uintptr_t native = 0;
+    assert(r86_icons_host(&icons, arrow, 1, &native) && native);
+    assert(SendMessageW(hwnd, WM_SETCURSOR, (WPARAM)hwnd, HTCLIENT));
+    assert(GetCursor() == (HCURSOR)native);
+    SetCursor(before);
+#else
+    assert(!invoke("GetFocus", NULL, 0));
+    assert(!invoke("SetFocus", &two, 1));
+    assert(invoke("GetFocus", NULL, 0) == two);
+    assert(!invoke("SetFocus", (uint32_t[]){UINT32_MAX}, 1));
+    assert(invoke("GetFocus", NULL, 0) == two);
+    assert(invoke("SetFocus", (uint32_t[]){0}, 1) == two);
+#endif
+    assert(invoke("SetClassLongW", (uint32_t[]){one,cursor_field,previous}, 3) == arrow);
+    assert(invoke("DestroyWindow", &created_later, 1));
+    assert(invoke("DestroyWindow", &two, 1) && invoke("DestroyWindow", &one, 1));
+}
+
 static void test_font(void)
 {
     const char *dll = "gdi32.dll";
@@ -312,6 +351,7 @@ int main(void)
     r86_window_bridge_init(&bridge, &image);
     bridge.process = &process;
     bridge.gdi = &gdi;
+    bridge.icons = &icons;
 #ifdef _WIN32
     INITCOMMONCONTROLSEX groups = {sizeof groups, ICC_WIN95_CLASSES | ICC_COOL_CLASSES | ICC_BAR_CLASSES};
     assert(InitCommonControlsEx(&groups));
@@ -322,6 +362,7 @@ int main(void)
     test_toolbar();
     test_dialog_item();
     test_edit_control();
+    test_class_cursor();
     test_bitmap();
     r86_gdi_close(&gdi);
     assert(invoke("GetDlgCtrlID", &child, 1) == 123);
@@ -357,6 +398,7 @@ int main(void)
     assert(invoke("UnregisterClassW", (uint32_t[]){BASE+OTHER,BASE}, 2));
     assert(invoke("UnregisterClassW", (uint32_t[]){BASE+NAME,BASE}, 2));
     r86_window_bridge_close(&bridge);
+    r86_icons_close(&icons);
     r86_process_close(&process);
     puts("PASS: guest windows, common controls, font and DC ownership, and embedded DIB pixel copies");
     return 0;

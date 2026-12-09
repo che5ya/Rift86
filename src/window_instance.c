@@ -105,6 +105,7 @@ static int create(R86WindowBridge *b, const uint32_t *a, R86ControlKind kind, ui
     R86WindowHostClass *host_class = wc ? &wc->host : &b->objects->control_class;
     if (kind) r86_window_host_control_class(host_class);
     if (!r86_window_host_create(&w->host, host_class, &place, callback, w)) return 1;
+    r86_window_apply_class_cursor(w);
     if (kind) { w->host.input_ready = r86_win86_callback_ready; *value = w->hwnd; return 1; }
     if (create_messages(w, a)) {
         w->host.input_ready = r86_win86_callback_ready;

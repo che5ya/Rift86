@@ -22,7 +22,8 @@ struct R86IconResource {
 
 int r86_icons_supported(const char *name)
 {
-    return !strcmp(name, "LoadIconW") || !strcmp(name, "LoadCursorW") || !strcmp(name, "SetCursor");
+    return !strcmp(name, "LoadIconW") || !strcmp(name, "LoadCursorW") || !strcmp(name, "SetCursor") ||
+           !strcmp(name, "GetCursor");
 }
 
 int r86_icons_host(const R86IconBridge *b, uint32_t id, int cursor, uintptr_t *native)
@@ -185,11 +186,11 @@ static int load(R86IconBridge *b, const uint8_t *args, int cursor, uint32_t *val
     return 1;
 }
 
-#ifdef _WIN32
-static int previous_cursor(R86IconBridge *b, uintptr_t native, uint32_t *id)
+int r86_icons_borrow_cursor(R86IconBridge *b, uintptr_t native, uint32_t *id)
 {
     *id = 0;
     if (!native) return 1;
+    if (!b) return 0;
     uintptr_t current;
     if (r86_icons_host(b, b->current, 1, &current) && current == native) {
         *id = b->current;
@@ -204,7 +205,6 @@ static int previous_cursor(R86IconBridge *b, uintptr_t native, uint32_t *id)
     r->cursor = 1; r->native = native; r->next = b->resources; b->resources = r;
     return 1;
 }
-#endif
 
 static int set(R86IconBridge *b, uint32_t id, uint32_t *value)
 {
@@ -212,7 +212,7 @@ static int set(R86IconBridge *b, uint32_t id, uint32_t *value)
     if (!r86_icons_host(b, id, 1, &native)) return fail(b, BAD_HANDLE, value);
 #ifdef _WIN32
     uintptr_t old = (uintptr_t)SetCursor((HCURSOR)native);
-    if (!previous_cursor(b, old, value)) {
+    if (!r86_icons_borrow_cursor(b, old, value)) {
         SetCursor((HCURSOR)old);
         return fail(b, NO_MEMORY, value);
     }
@@ -229,6 +229,15 @@ int r86_icons_dispatch(R86IconBridge *b, const char *name, uint32_t args_va,
                        uint32_t *argc, uint32_t *value)
 {
     if (!r86_icons_supported(name)) return 0;
+    if (!strcmp(name, "GetCursor")) {
+        *argc = 0;
+#ifdef _WIN32
+        if (!r86_icons_borrow_cursor(b, (uintptr_t)GetCursor(), value)) return fail(b, NO_MEMORY, value);
+#else
+        *value = b->current;
+#endif
+        return 1;
+    }
     unsigned words = !strcmp(name, "SetCursor") ? 1u : 2u;
     const uint8_t *args = r86_process_span(b->platform->process, args_va, 4*words, 0);
     if (*argc < words || !args) { *value = args_va; return -1; }

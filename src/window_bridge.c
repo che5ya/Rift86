@@ -199,6 +199,8 @@ int r86_window_named_dispatch(R86WindowBridge *b, const char *name, uint32_t arg
     }
     int geometry = r86_window_geometry(b, name, args_va, argc, value);
     if (geometry) return geometry;
+    int input = r86_window_input_dispatch(b, name, args_va, argc, value);
+    if (input) return input;
     int menu = r86_window_menu_dispatch(b, name, args_va, argc, value);
     return menu ? menu : r86_window_queue_dispatch(b, name, args_va, argc, value);
 }

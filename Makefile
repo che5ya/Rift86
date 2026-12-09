@@ -25,7 +25,7 @@ process_sources := src/process.c src/process_args.c src/process_user.c src/crt_b
                    src/process_monitor.c src/process_icons.c src/process_folder.c src/process_text_unicode.c \
                    src/process_thread.c src/process_thread_api.c src/thread_host.c src/thread_memory.c src/process_registry.c src/process_snapshot.c
 runner_sources := src/runner_cli.c src/run_pe.c src/runner_imports.c $(process_sources) $(pe_sources) src/file_bridge.c src/file_host.c \
-                  src/window_bridge.c src/window_menu.c src/window_menu_items.c src/window_menu_info.c src/window_host.c src/window_instance.c src/window_controls.c src/window_toolbar.c src/window_toolbar_button.c src/window_edit.c src/window_dialog_item.c src/window_geometry.c src/window_queue.c src/window_gdi.c src/window_gdi_paint.c src/window_gdi_font.c src/window_font_enum.c src/window_gdi_images.c src/variant_bridge.c src/bstr_bridge.c
+                  src/window_bridge.c src/window_menu.c src/window_menu_items.c src/window_menu_info.c src/window_host.c src/window_instance.c src/window_input.c src/window_controls.c src/window_toolbar.c src/window_toolbar_button.c src/window_edit.c src/window_dialog_item.c src/window_geometry.c src/window_queue.c src/window_gdi.c src/window_gdi_paint.c src/window_gdi_font.c src/window_font_enum.c src/window_gdi_images.c src/variant_bridge.c src/bstr_bridge.c
 process_headers := src/process.h src/process_user.h src/crt_bridge.h src/crt_internal.h src/msvcp60_string.h src/platform_bridge.h \
                    src/platform_internal.h src/platform_disk_internal.h src/process_system.h src/process_token.h src/process_kernel.h src/process_console.h src/process_gui.h src/process_resource.h src/process_startup.h src/process_shell.h src/process_shell_string.h src/process_shell_disk.h src/process_local.h src/process_format.h src/process_lstring.h src/process_locale.h src/process_ini.h src/process_ini_file.h src/process_icons.h src/process_monitor.h src/process_folder.h src/process_text_unicode.h src/process_find.h src/process_find_host.h \
                    src/platform_handles.h src/platform_host.h src/platform_path.h src/process_lookup.h src/process_event.h src/event_host.h src/platform_apis.inc src/runner_cli.h src/runner_imports.h
@@ -88,6 +88,7 @@ test: build/test_engine build/test_win86_adapter build/test_callbacks build/rift
 	$(PYTHON) -B tests/test_pe_menu.py build/rift86-run
 	$(PYTHON) -B tests/test_pe_window_metrics.py build/rift86-run
 	$(PYTHON) -B tests/test_pe_toolbar.py build/rift86-run
+	$(PYTHON) -B tests/test_pe_class_cursor.py build/rift86-run
 	$(PYTHON) -B tests/test_pe_file_meta.py build/rift86-run
 	$(PYTHON) -B tests/test_pe_system_time.py build/rift86-run
 	$(PYTHON) -B tests/test_pe_resources.py build/rift86-run
@@ -114,7 +115,7 @@ build/test_pe_mapping: tests/test_pe_mapping.c $(pe_sources) $(pe_headers) | bui
 build/test_window_input: tests/test_window_input.c src/window_host.c src/window_host.h src/window_input_policy.h | build
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -Isrc $(filter %.c,$^) $(LDFLAGS) -o $@
 
-build/test_window_instances: tests/test_window_instances.c src/window_instance.c src/window_controls.c src/window_toolbar.c src/window_toolbar_button.c src/window_edit.c src/window_dialog_item.c src/window_geometry.c src/window_queue.c src/window_host.c src/window_bridge.c src/window_menu.c src/window_menu_items.c src/window_menu_info.c src/window_gdi.c src/window_gdi_paint.c src/window_gdi_font.c src/window_font_enum.c src/window_gdi_images.c src/process.c src/pe_resources.c src/import_catalog.c $(runner_headers) | build
+build/test_window_instances: tests/test_window_instances.c src/window_instance.c src/window_input.c src/window_controls.c src/window_toolbar.c src/window_toolbar_button.c src/window_edit.c src/window_dialog_item.c src/window_geometry.c src/window_queue.c src/window_host.c src/window_bridge.c src/window_menu.c src/window_menu_items.c src/window_menu_info.c src/window_gdi.c src/window_gdi_paint.c src/window_gdi_font.c src/window_font_enum.c src/window_gdi_images.c src/process.c src/process_icons.c src/pe_resources.c src/import_catalog.c $(runner_headers) | build
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -Isrc $(filter %.c,$^) $(LDFLAGS) -o $@
 
 build/test_bstr_free: tests/test_bstr_free.c src/bstr_bridge.c src/bstr_bridge.h src/pe32.h src/pe_bytes.h | build

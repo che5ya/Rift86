@@ -111,6 +111,14 @@ static void detach_native(R86WindowHost **link)
     detach(host);
 }
 
+static bool apply_client_cursor(const R86WindowHost *host, HWND window, UINT msg, WPARAM wp, LPARAM lp)
+{
+    if (msg != WM_SETCURSOR || !host->override_cursor || (HWND)wp != window || LOWORD(lp) != HTCLIENT)
+        return false;
+    SetCursor((HCURSOR)host->class_cursor);
+    return true;
+}
+
 static LRESULT CALLBACK control_proc(HWND window, UINT message, WPARAM wp, LPARAM lp,
                                      UINT_PTR id, DWORD_PTR data)
 {
@@ -120,6 +128,8 @@ static LRESULT CALLBACK control_proc(HWND window, UINT message, WPARAM wp, LPARA
     if (host != (R86WindowHost *)id) return subclass.next(window, message, wp, lp);
     if (message == WM_NCDESTROY) {
         detach_native(link);
+    } else if (apply_client_cursor(host, window, message, wp, lp)) {
+        return TRUE;
     } else if (host->accept_input && host->input_ready && host->input_ready() &&
                r86_window_host_control_key(message, (uintptr_t)wp, (uintptr_t)lp)) {
         return (LRESULT)(int32_t)host->callback(host->context, message, (uint32_t)wp, (uint32_t)lp);
@@ -142,6 +152,7 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wp, LPARAM
         if (message == WM_NCDESTROY) {
             detach_native(link);
         } else {
+            if (apply_client_cursor(host, window, message, wp, lp)) return TRUE;
             uint32_t value;
             if (r86_window_host_input(host, message, (uintptr_t)wp, (uintptr_t)lp, &value))
                 return (LRESULT)(int32_t)value;

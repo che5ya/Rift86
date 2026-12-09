@@ -6,11 +6,14 @@
 enum { R86_CLASS_NAME_UNITS = 256, R86_WINDOW_CLASSES = 16, R86_WINDOWS = 64,
        R86_WINDOW_EXTRA = 64, R86_TOOLBAR_BUTTONS = 64 };
 
+typedef struct { uint32_t id; int active; } R86ClassCursor;
+
 typedef struct {
     uint16_t name[R86_CLASS_NAME_UNITS + 1];
     uint16_t menu_name[R86_CLASS_NAME_UNITS + 1];
     R86WindowHostClass host;
     uint32_t atom, wndproc, style, instance, extra, menu_id, icon, cursor, background, small_icon;
+    R86ClassCursor cursor_override;
 } R86WindowClass;
 
 typedef struct {
@@ -43,6 +46,7 @@ typedef struct {
 typedef struct R86WindowObjects {
     R86WindowClass classes[R86_WINDOW_CLASSES];
     R86WindowHostClass control_class;
+    R86ClassCursor control_cursors[R86_CONTROL_EDIT + 1];
     R86Window windows[R86_WINDOWS];
 } R86WindowObjects;
 
@@ -59,6 +63,9 @@ int r86_window_read_text(R86Window *w, uint32_t va, uint32_t units, uint32_t *va
 int r86_window_write_text(R86Window *w, uint32_t va, uint32_t *value);
 uint32_t r86_window_text_length(R86Window *w);
 int r86_window_edit(R86Window *w, const uint32_t *a, uint32_t *value);
+void r86_window_apply_class_cursor(R86Window *w);
+int r86_window_input_dispatch(R86WindowBridge *b, const char *name, uint32_t va,
+                               uint32_t *argc, uint32_t *value);
 int r86_window_control_message(R86Window *w, const uint32_t *a, uint32_t *value);
 void r86_window_queue_close(R86WindowBridge *b);
 int r86_window_queue_dispatch(R86WindowBridge *b, const char *name, uint32_t args_va,

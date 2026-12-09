@@ -269,6 +269,7 @@ call :control menu-control 68
 call :control gdiplus-path-control 69
 call :control window-metrics-control 49
 call :control toolbar-control 70
+call :control class-cursor-control 71
 
 :obtain
 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%kit%\get-guest.ps1" >>"%report%" 2>&1
