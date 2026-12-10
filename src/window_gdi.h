@@ -1,10 +1,12 @@
 #ifndef RIFT86_WINDOW_GDI_H
 #define RIFT86_WINDOW_GDI_H
 #include "window_bridge.h"
+#include "process_mapping.h"
 
 typedef struct R86GdiObject R86GdiObject;
 typedef struct R86GdiBridge {
     R86WindowBridge *window;
+    R86MappingBridge *mapping;
     R86GdiObject *objects;
     uint32_t next_id;
 } R86GdiBridge;

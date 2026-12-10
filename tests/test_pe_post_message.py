@@ -16,7 +16,7 @@ LIBRARIES = (
                     'PeekMessageW', 'DispatchMessageW', 'DestroyWindow', 'DefWindowProcW')),
     ('KERNEL32.dll', ('CreateThread', 'WaitForSingleObject', 'CloseHandle', 'GetCurrentThreadId')),
 )
-IAT = 0x80
+IAT = 0x90
 def import_slots(libraries):
     return {name: IAT + dll * 0x24 + i * 4
             for dll, (_, names) in enumerate(libraries) for i, name in enumerate(names)}
@@ -100,7 +100,7 @@ def window_message_image(main, worker, proc, libraries):
     data = bytearray(0x400)
     offset = 0x100
     for i, (dll, names) in enumerate(libraries):
-        lookup, iat, library = 0x40 + i*0x24, IAT + i*0x24, 0xc0 + i*0x10
+        lookup, iat, library = 0x40 + i*0x24, IAT + i*0x24, 0xe0 + i*0x10
         assert len(names) < 9
         raw = dll.encode('ascii') + b'\0'
         data[library:library + len(raw)] = raw

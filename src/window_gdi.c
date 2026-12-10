@@ -193,7 +193,10 @@ static uint32_t select_object(R86GdiBridge *gdi, const uint32_t *a)
         if (!pending) return 0;
     }
     HGDIOBJ result = SelectObject((HDC)dc->native, (HGDIOBJ)object->native);
-    if (result && result != HGDI_ERROR) return old ? old->id : pending->id;
+    if (result && result != HGDI_ERROR) {
+        if (kind == OBJ_BITMAP) dc->selected_bitmap = object->kind == GDI_BITMAP ? object->id : 0;
+        return old ? old->id : pending->id;
+    }
     if (pending) {
         gdi->objects = pending->next;
         free(pending);
@@ -321,7 +324,8 @@ void r86_gdi_forget(R86GdiBridge *gdi, R86GdiObject *object)
     R86GdiObject **slot = &gdi->objects;
     while (*slot != object) slot = &(*slot)->next;
     *slot = object->next;
-    if (object->pixels_va) r86_process_free_local(gdi->window->process, object->pixels_va);
+    if (object->section) r86_mapping_unpin(gdi->mapping, object->section);
+    else if (object->pixels_va) r86_process_free_local(gdi->window->process, object->pixels_va);
     free(object->paint);
     free(object);
 }
@@ -345,7 +349,7 @@ static const char *library(unsigned op)
 {
     if (op <= RELEASE_DC || op == LOAD_BITMAP || op == LOAD_BITMAP_RESOURCE ||
         op == COPY_BITMAP || op == DRAW_TEXT) return "USER32.dll";
-    return op >= CREATE_LIST ? "COMCTL32.dll" : "GDI32.dll";
+    return op >= CREATE_LIST && op <= DESTROY_LIST ? "COMCTL32.dll" : "GDI32.dll";
 }
 
 int r86_gdi_dispatch(R86GdiBridge *gdi, const R86ProcessImport *symbol, uint32_t va,
@@ -370,7 +374,7 @@ int r86_gdi_dispatch(R86GdiBridge *gdi, const R86ProcessImport *symbol, uint32_t
         [LOAD_BITMAP_RESOURCE] = {"LoadBitmapW", 2},
         [OBJECT_INFO] = {"GetObjectW", 3}, [CREATE_LIST] = {"ImageList_Create", 5},
         [ADD_LIST_MASKED] = {"ImageList_AddMasked", 3}, [DESTROY_LIST] = {"ImageList_Destroy", 1},
-        [DRAW_TEXT] = {"DrawTextW", 5}
+        [DRAW_TEXT] = {"DrawTextW", 5}, [CREATE_DIB] = {"CreateDIBSection", 6}
     };
     unsigned op = 0;
     while (op < sizeof apis / sizeof apis[0] && strcmp(symbol->name, apis[op].name)) ++op;

@@ -192,7 +192,9 @@ static int formatted_text(R86GdiBridge *gdi, R86GdiObject *dc, const uint32_t *a
 #ifdef _WIN32
     RECT native = {(int32_t)pe_u32(rect), (int32_t)pe_u32(rect + 4),
                    (int32_t)pe_u32(rect + 8), (int32_t)pe_u32(rect + 12)};
+    R86GdiObject *bitmap = flags & DT_CALCRECT ? NULL : r86_gdi_prepare_bitmap(gdi, dc);
     *value = (uint32_t)DrawTextW((HDC)dc->native, (const WCHAR *)text, count, &native, flags);
+    if (*value) r86_gdi_read_back(gdi, bitmap);
     const uint32_t fields[] = {(uint32_t)native.left, (uint32_t)native.top,
                                (uint32_t)native.right, (uint32_t)native.bottom};
     for (unsigned i = 0; i < 4; ++i) r86_put_u32(rect + 4*i, fields[i]);

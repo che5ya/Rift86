@@ -7,13 +7,13 @@
 #include <string.h>
 
 typedef enum { BITMAP_NEW, PATTERN_BRUSH, SOLID_BRUSH, BRUSH_ORIGIN, PATTERN_BLT, FILL_RECT, PIXEL,
-               BITMAP_BLT, PEN_NEW, MOVE_TO, LINE_TO, RECTANGLE } PaintOp;
+               BITMAP_BLT, STRETCH_BLT, PEN_NEW, MOVE_TO, LINE_TO, RECTANGLE } PaintOp;
 
 static const struct { const char *name; unsigned words; PaintOp op; } paint_apis[] = {
     {"CreateBitmap", 5, BITMAP_NEW}, {"CreatePatternBrush", 1, PATTERN_BRUSH},
     {"CreateSolidBrush", 1, SOLID_BRUSH}, {"SetBrushOrgEx", 4, BRUSH_ORIGIN},
     {"PatBlt", 6, PATTERN_BLT}, {"FillRect", 3, FILL_RECT}, {"GetPixel", 3, PIXEL},
-    {"BitBlt", 9, BITMAP_BLT}, {"CreatePen", 3, PEN_NEW},
+    {"BitBlt", 9, BITMAP_BLT}, {"StretchBlt", 11, STRETCH_BLT}, {"CreatePen", 3, PEN_NEW},
     {"MoveToEx", 4, MOVE_TO}, {"LineTo", 3, LINE_TO}, {"Rectangle", 5, RECTANGLE}
 };
 
@@ -161,22 +161,31 @@ static int fill_rect(R86GdiBridge *b, R86GdiObject *dc, const uint32_t *a, uint3
 #ifdef _WIN32
     RECT rect = {(int32_t)pe_u32(p), (int32_t)pe_u32(p + 4), (int32_t)pe_u32(p + 8), (int32_t)pe_u32(p + 12)};
     HBRUSH brush = native_brush(b, a[2]);
+    R86GdiObject *bitmap = r86_gdi_prepare_bitmap(b, dc);
     *value = brush && FillRect((HDC)dc->native, &rect, brush);
+    if (*value) r86_gdi_read_back(b, bitmap);
 #else
     (void)dc;
 #endif
     return 1;
 }
 
-static uint32_t bitmap_blt(R86GdiBridge *b, R86GdiObject *dest, const uint32_t *a)
+static uint32_t bitmap_blt(R86GdiBridge *b, R86GdiObject *dest, const uint32_t *a, PaintOp op)
 {
     const R86GdiObject *source = r86_gdi_dc(b, a[5]);
     if (!source) return 0;
 #ifdef _WIN32
-    return BitBlt((HDC)dest->native, (int32_t)a[1], (int32_t)a[2], (int32_t)a[3], (int32_t)a[4],
-                  (HDC)source->native, (int32_t)a[6], (int32_t)a[7], a[8]) != 0;
+    r86_gdi_prepare_bitmap(b, source);
+    R86GdiObject *bitmap = r86_gdi_prepare_bitmap(b, dest);
+    BOOL ok = op == STRETCH_BLT
+        ? StretchBlt((HDC)dest->native, (int32_t)a[1], (int32_t)a[2], (int32_t)a[3], (int32_t)a[4],
+                     (HDC)source->native, (int32_t)a[6], (int32_t)a[7], (int32_t)a[8], (int32_t)a[9], a[10])
+        : BitBlt((HDC)dest->native, (int32_t)a[1], (int32_t)a[2], (int32_t)a[3], (int32_t)a[4],
+                 (HDC)source->native, (int32_t)a[6], (int32_t)a[7], a[8]);
+    if (ok) r86_gdi_read_back(b, bitmap);
+    return ok != 0;
 #else
-    (void)dest;
+    (void)dest; (void)op;
     return 1;
 #endif
 }
@@ -209,13 +218,17 @@ static int move_to(R86GdiBridge *b, R86GdiObject *dc, const uint32_t *a, uint32_
     return 1;
 }
 
-static uint32_t shape(PaintOp op, R86GdiObject *dc, const uint32_t *a)
+static uint32_t shape(R86GdiBridge *b, PaintOp op, R86GdiObject *dc, const uint32_t *a)
 {
 #ifdef _WIN32
     HDC native = (HDC)dc->native;
-    if (op == LINE_TO) return LineTo(native, (int32_t)a[1], (int32_t)a[2]) != 0;
-    return Rectangle(native, (int32_t)a[1], (int32_t)a[2], (int32_t)a[3], (int32_t)a[4]) != 0;
+    R86GdiObject *bitmap = r86_gdi_prepare_bitmap(b, dc);
+    BOOL ok = op == LINE_TO ? LineTo(native, (int32_t)a[1], (int32_t)a[2])
+                            : Rectangle(native, (int32_t)a[1], (int32_t)a[2], (int32_t)a[3], (int32_t)a[4]);
+    if (ok) r86_gdi_read_back(b, bitmap);
+    return ok != 0;
 #else
+    (void)b;
     if (op == LINE_TO) { dc->pen_x = a[1]; dc->pen_y = a[2]; }
     return 1;
 #endif
@@ -232,12 +245,16 @@ static int paint(R86GdiBridge *b, PaintOp op, const uint32_t *a, uint32_t *value
     if (!dc) return 1;
     if (op == BRUSH_ORIGIN) return set_origin(b, dc, a, value);
     if (op == FILL_RECT) return fill_rect(b, dc, a, value);
-    if (op == BITMAP_BLT) { *value = bitmap_blt(b, dc, a); return 1; }
+    if (op == BITMAP_BLT || op == STRETCH_BLT) { *value = bitmap_blt(b, dc, a, op); return 1; }
     if (op == MOVE_TO) return move_to(b, dc, a, value);
-    if (op == LINE_TO || op == RECTANGLE) { *value = shape(op, dc, a); return 1; }
+    if (op == LINE_TO || op == RECTANGLE) { *value = shape(b, op, dc, a); return 1; }
 #ifdef _WIN32
+    R86GdiObject *bitmap = r86_gdi_prepare_bitmap(b, dc);
     if (op == PIXEL) *value = GetPixel((HDC)dc->native, (int32_t)a[1], (int32_t)a[2]);
-    else *value = PatBlt((HDC)dc->native, (int32_t)a[1], (int32_t)a[2], (int32_t)a[3], (int32_t)a[4], a[5]) != 0;
+    else {
+        *value = PatBlt((HDC)dc->native, (int32_t)a[1], (int32_t)a[2], (int32_t)a[3], (int32_t)a[4], a[5]) != 0;
+        if (*value) r86_gdi_read_back(b, bitmap);
+    }
 #endif
     return 1;
 }
@@ -252,7 +269,7 @@ int r86_gdi_paint(R86GdiBridge *b, const R86ProcessImport *symbol, uint32_t va,
         unsigned words = paint_apis[i].words;
         const uint8_t *frame = r86_process_span(b->window->process, va, 4 * words, 0);
         if (*argc < words || !frame) { *value = va; return -1; }
-        uint32_t args[9];
+        uint32_t args[11];
         for (unsigned j = 0; j < words; ++j) args[j] = pe_u32(frame + 4 * j);
         *argc = words;
         return paint(b, op, args, value);

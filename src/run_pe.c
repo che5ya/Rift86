@@ -198,6 +198,7 @@ static int run_entry(const R86PeImage *image, int argc, char **argv, int trace)
     r86_window_bridge_init(&imports.window, image);
     imports.window.trace = trace;
     imports.gdi.window = &imports.window;
+    imports.gdi.mapping = &imports.mapping;
     imports.window.gdi = &imports.gdi;
     imports.gdiplus = (R86GdiPlus){.platform = &imports.platform, .gdi = &imports.gdi};
     if (argc && (!r86_process_init(&imports.process, image, argc, argv) ||
