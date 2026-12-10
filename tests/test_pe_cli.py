@@ -111,15 +111,28 @@ def relocation_fixture():
 
 
 class PeCliTests(unittest.TestCase):
-    def run_file(self, data, *, program=None, process=False, trace=False):
+    def run_file(self, data, *, program=None, process=False, trace=False, steps=None):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory, "entry fixture.exe")
             path.write_bytes(data)
             options = ["--process"] if process else []
             if trace:
                 options.append("--trace")
+            if steps is not None:
+                options.extend(("--max-steps", str(steps)))
             return subprocess.run([program or runner, *options, str(path)], capture_output=True, text=True,
                                   timeout=5, check=False)
+
+    def test_process_instruction_limit_override(self):
+        image = fixture(b"\x90" * 10 + return_value(42))
+        interrupted = self.run_file(image, process=True, steps=5)
+        self.assertEqual(interrupted.returncode, 1)
+        self.assertIn("instruction limit reached", interrupted.stderr)
+        self.assertEqual(self.run_file(image, process=True, steps=50).returncode, 42)
+        for invalid in (0, -1, "99x", "4294967296"):
+            run = self.run_file(image, process=True, steps=invalid)
+            self.assertEqual(run.returncode, 1)
+            self.assertIn("Usage:", run.stderr)
 
     def test_mapped_image_layout(self):
         run = self.run_file(fixture(), program=mapping_helper)

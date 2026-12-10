@@ -25,7 +25,7 @@ static int launch(Viewer *viewer, const wchar_t *runner, const wchar_t *guest,
                            L"-view \"single page\" -zoom 100";
     wchar_t line[32768];
     int len = runner
-        ? swprintf(line, ARRAYSIZE(line), L"\"%ls\" --trace --process \"%ls\" %ls \"%ls\"",
+        ? swprintf(line, ARRAYSIZE(line), L"\"%ls\" --trace --process --max-steps 160000000 \"%ls\" %ls \"%ls\"",
                    runner, guest, args, pdf)
         : swprintf(line, ARRAYSIZE(line), L"\"%ls\" %ls \"%ls\"", guest, args, pdf);
     STARTUPINFOW startup = {0};
@@ -44,6 +44,7 @@ static int launch(Viewer *viewer, const wchar_t *runner, const wchar_t *guest,
     *viewer = (Viewer){child.hProcess, child.dwProcessId, NULL, NULL};
     printf("Launched %s PID %lu\n", runner ? "Rift86" : "native x86",
            (unsigned long)viewer->pid);
+    if (runner) puts("Guest instruction limit per thread: 160000000");
     return 1;
 }
 

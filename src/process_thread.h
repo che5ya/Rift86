@@ -28,7 +28,7 @@ struct R86ThreadBridge {
     void (*checkpoint)(void *);
     void *context;
     R86Result failure;
-    uint32_t serial;
+    uint32_t serial, step_limit;
     unsigned count, running;
     bool stopping, trace;
 };

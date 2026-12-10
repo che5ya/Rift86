@@ -87,7 +87,7 @@ static bool bind_worker(R86GuestThread *thread)
         !r86_thread_memory_bind(&thread->memory)) return false;
     r86_win86_set_imports(bridge->dispatch, bridge->context);
     r86_win86_set_checkpoint(bridge->checkpoint);
-    r86_win86_set_step_limit(20000000);
+    r86_win86_set_step_limit(bridge->step_limit);
     return !image->cfg_slot || r86_win86_set_guard(image->cfg_slot, bridge->guard);
 }
 

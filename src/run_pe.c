@@ -10,7 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { MAX_FILE_BYTES = 64 * 1024 * 1024 };
+enum { MAX_FILE_BYTES = 64 * 1024 * 1024, DEFAULT_PROCESS_STEPS = 20000000 };
 
 /* Keep host file access outside the PE parser and the guest interpreter. */
 static int load_file(const char *path, R86PeImage *image, int process)
@@ -166,7 +166,7 @@ static int guard_import(void *context, uint32_t target)
            r86_import_target_has(&imports->process.cfg_dynamic_imports, target);
 }
 
-static int run_entry(const R86PeImage *image, int argc, char **argv, int trace)
+static int run_entry(const R86PeImage *image, int argc, char **argv, int trace, uint32_t step_limit)
 {
     R86CodeRange code = {.rva = image->code_rva, .size = image->code_size};
     size_t stack_rva = image->image_size + image->heap_size + image->process_size;
@@ -191,7 +191,8 @@ static int run_entry(const R86PeImage *image, int argc, char **argv, int trace)
     imports.events.platform = &imports.platform;
     imports.events.threads = &imports.threads;
     imports.threads = (R86ThreadBridge){.platform=&imports.platform, .dispatch=r86_runner_dispatch,
-        .guard=guard_import, .checkpoint=r86_runner_checkpoint, .context=&imports, .trace=trace};
+        .guard=guard_import, .checkpoint=r86_runner_checkpoint, .context=&imports, .trace=trace,
+        .step_limit=step_limit};
     r86_file_bridge_init(&imports.files, image->bytes, image->size, image->base);
     imports.files.code_rva = image->code_rva;
     imports.files.code_size = image->code_size;
@@ -223,7 +224,7 @@ static int run_entry(const R86PeImage *image, int argc, char **argv, int trace)
         imports.window.idle = r86_threads_pause;
         imports.window.idle_context = &imports.threads;
         r86_process_system_start(&imports.platform);
-        r86_win86_set_step_limit(20000000);
+        r86_win86_set_step_limit(step_limit);
         r86_win86_set_checkpoint(r86_runner_checkpoint);
     }
     r86_win86_set_imports(r86_runner_dispatch, &imports);
@@ -259,18 +260,33 @@ done:
     return rc;
 }
 
+static uint32_t parse_step_limit(const char *text)
+{
+    if (*text < '0' || *text > '9') return 0;
+    char *end = NULL;
+    uintmax_t value = strtoumax(text, &end, 10);
+    return !*end && value <= UINT32_MAX ? (uint32_t)value : 0;
+}
+
+static int usage(void)
+{
+    fputs("Usage: rift86-run [--trace] [--process [--max-steps N]] FILE.exe [GUEST-ARGS...]\n", stderr);
+    return 1;
+}
+
 int r86_run_cli(int argc, char **argv)
 {
     int trace = 0, process = 0, i = 1;
+    uint32_t step_limit = 0;
     for (; i < argc; ++i) {
         if (!strcmp(argv[i], "--trace")) trace = 1;
         else if (!strcmp(argv[i], "--process")) process = 1;
+        else if (!strcmp(argv[i], "--max-steps")) {
+            if (++i >= argc || !(step_limit = parse_step_limit(argv[i]))) return usage();
+        }
         else break;
     }
-    if (i >= argc || (!process && argc - i != 1)) {
-        fputs("Usage: rift86-run [--trace] [--process] FILE.exe [GUEST-ARGS...]\n", stderr);
-        return 1;
-    }
+    if (i >= argc || (!process && (argc - i != 1 || step_limit))) return usage();
     if (trace) fputs("stage=load status=begin\n", stderr);
     R86PeImage image;
     if (!load_file(argv[i], &image, process)) {
@@ -278,7 +294,8 @@ int r86_run_cli(int argc, char **argv)
         return 1;
     }
     if (trace) fprintf(stderr, "stage=load status=pass imports=%u\n", image.import_count);
-    int status = run_entry(&image, process ? argc - i : 0, argv + i, trace);
+    int status = run_entry(&image, process ? argc - i : 0, argv + i, trace,
+                           step_limit ? step_limit : DEFAULT_PROCESS_STEPS);
     free(image.bytes);
     return status;
 }
