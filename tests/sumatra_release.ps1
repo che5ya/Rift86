@@ -103,7 +103,9 @@ try {
     $guestSha = '91808c30b4759fe95b5333ef19ed1657268eb4579850492133fa71c04a1deeb4'
     $localExe = Join-Path $PWD.Path '..\SumatraPDF.exe'
     $exe = Join-Path $PWD.Path 'SumatraPDF.exe'
-    if (Test-Path -LiteralPath $localExe -PathType Leaf) {
+    if (Test-Path -LiteralPath $exe -PathType Leaf) {
+        Write-Output 'Guest source: previously prepared SumatraPDF.exe'
+    } elseif (Test-Path -LiteralPath $localExe -PathType Leaf) {
         $phase = 'verifying pre-extracted guest'
         Write-Output 'Guest source: local SumatraPDF.exe'
         if ((Get-Sha256 $localExe) -ne $guestSha) { throw 'Local SumatraPDF.exe SHA-256 mismatch.' }

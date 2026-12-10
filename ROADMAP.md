@@ -36,4 +36,4 @@ For each report, record the app version and hash, Rift86 commit, test input, exp
 
 The Windows RT desktop launcher opens installed x86 executable files with the Windows file picker and displays recent runs. Each record stores its working folder, arguments, runtime build and separate log. The user can repeat a run, adjust options or open the log. The launcher uses WinForms on .NET Framework 4.8 and offers English and Korean. [Build and run the launcher](README.md#windows-rt-desktop-launcher)
 
-Validate the launcher package on Surface RT, then use one package to try 7-Zip, Notepad2 and SumatraPDF through it before milestone 5 performance measurements and release preparation. Evaluate app-specific compatibility settings as the runtime gains the necessary support.
+The launcher package passed on Surface RT at `7043baa`. The next trial uses one package to try 7-Zip, Notepad2 and SumatraPDF through the launcher before milestone 5 performance measurements and release preparation. Evaluate app-specific compatibility settings as the runtime gains the necessary support. [Surface RT result and usability trial](README.md#windows-rt-desktop-launcher)

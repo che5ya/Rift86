@@ -18,6 +18,14 @@ ARM32 런처 패키지의 압축을 풀고 `Rift86.exe`를 엽니다. **실행 �
 
 MSBuild와 .NET Framework 4.8 개발자 팩이 설치된 Windows에서 `msbuild launcher/Rift86.Launcher.csproj`와 `msbuild launcher/Rift86.Launcher.csproj /p:LauncherTests=true`를 실행합니다. `make runner-arm`으로 ARM32 런타임을 빌드한 뒤, 두 빌드가 모두 있는 환경에서 `python3 -B tests/package_launcher.py --output build/Rift86-SurfaceRT-Launcher.zip --revision <런타임-커밋>`을 실행합니다. 시험 ZIP에는 파일을 쓰는 자체 게스트와 거부 입력이 들어 있습니다. Surface RT에서 `run-test.cmd`로 창, 실행 기록, 재실행, 실패 로그를 확인합니다. 결과는 스크립트 옆의 `result.txt`에 기록됩니다.
 
+Windows RT 8.1(ARM32, 빌드 6.3.9600)의 Surface RT에서 런처 `7043baa`와 런타임 `284057b` 조합이 통과했습니다. 환경설정, 실행 기록 복원, 재실행, 잘못된 실행 파일 처리, 실시간 출력, 프로그램 종료, 영어·한국어 화면 네 개를 모두 확인했습니다. 시험 프로그램은 코드 0으로 종료했습니다.
+
+### 세 앱 사용성 시험
+
+사용성 시험 ZIP을 풀고 `start-usability-test.cmd`를 실행합니다. 패키지에는 검증한 7-Zip 25.01과 Notepad2 4.2.25가 들어 있고, SumatraPDF 3.1.2는 공식 ZIP을 검증해 준비합니다. `READ-ME.ko.txt` 순서대로 런처를 통해 압축·해제, 텍스트 편집·재열기, PDF 쪽 이동·확대를 직접 확인합니다. 마지막에 `collect-results.cmd`를 실행하면 복원·저장한 파일의 바이트를 확인하고 PDF 화면 관찰 결과를 기록합니다. [시험 안내](tests/launcher_usability.ko.txt)
+
+기존 ARM32 런처 ZIP으로 이 시험 패키지를 만들려면 `python3 -B tests/package_launcher_usability.py --help`를 실행합니다. 패키지 생성기는 런처 ZIP의 파일과 지정된 7-Zip 실행 파일·고지·소스 아카이브, Notepad2 실행 파일·고지를 검증합니다. [패키지 생성기](tests/package_launcher_usability.py)
+
 ## 기반 코드와 실행 엔진 교체
 
 Rift86은 **mamaich의 Win86emu**와 **satouhinata1이 제출한 미병합 PR #2**의 코드를 기반으로 개발합니다. PE 로딩, Win32 호출과 콜백은 Win86emu의 기존 코드에서 출발합니다. PR은 명령 처리기, 호스트 테스트, 빌드 절차를 개선했습니다. 두 리비전에서 파일을 가져올 때는 출처, 사용 조건, 의존성을 기록합니다. [Win86emu 기준 커밋 71c723f](https://github.com/MakiseKurisu/Win86emu/tree/71c723fcab44d5aae3b6b3c86c87154ad3c4abb5) · [PR #2](https://github.com/MakiseKurisu/Win86emu/pull/2) · [출처 기록](PROVENANCE.md)

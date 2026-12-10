@@ -18,6 +18,14 @@ The launcher uses WinForms on .NET Framework 4.8. English is the initial languag
 
 On Windows with MSBuild and the .NET Framework 4.8 Developer Pack, run `msbuild launcher/Rift86.Launcher.csproj` and then `msbuild launcher/Rift86.Launcher.csproj /p:LauncherTests=true`. Build the ARM32 runtime with `make runner-arm`. From an environment containing both builds, use `python3 -B tests/package_launcher.py --output build/Rift86-SurfaceRT-Launcher.zip --revision <runtime-commit>`. The test ZIP contains an original file-writing guest and a rejected input. On Surface RT, run `run-test.cmd` to check the windows, run history, rerun and failure log. The report is `result.txt` beside the script.
 
+The `7043baa` launcher kit using runtime `284057b` passed on Surface RT running Windows RT 8.1 (ARM32, build 6.3.9600). Preferences, history persistence, launching again, a rejected executable, live output, program stop, and all four windows in English and Korean passed. The test exited with code 0.
+
+### Three-application usability trial
+
+Extract the usability kit and run `start-usability-test.cmd`. The kit includes the pinned standalone 7-Zip 25.01 and Notepad2 4.2.25 guests and prepares SumatraPDF 3.1.2 from the verified publisher ZIP. Follow `READ-ME.en.txt` to create and extract an archive, edit and reopen the text sample, and navigate and zoom the PDF through the launcher. Run `collect-results.cmd` after the trial to check the restored and saved bytes and record the PDF viewing result. [Test guide](tests/launcher_usability.en.txt)
+
+To assemble this kit from an existing ARM32 launcher ZIP, run `python3 -B tests/package_launcher_usability.py --help`. The packager verifies the launcher ZIP members and the pinned 7-Zip binary, notice and source archive and Notepad2 binary and notices. [Kit builder](tests/package_launcher_usability.py)
+
 ## Starting code and engine replacement
 
 Rift86 starts from **mamaich’s Win86emu** and **satouhinata1’s unmerged PR #2**. Win86emu provides the starting code for PE loading, Win32 calls and callbacks. The PR adds instruction handlers, host tests and build changes. When incorporating a file from either revision, we record its origin, terms and dependencies. [Win86emu at 71c723f](https://github.com/MakiseKurisu/Win86emu/tree/71c723fcab44d5aae3b6b3c86c87154ad3c4abb5) · [PR #2](https://github.com/MakiseKurisu/Win86emu/pull/2) · [Provenance inventory](PROVENANCE.md)

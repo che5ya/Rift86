@@ -1,0 +1,39 @@
+Rift86 Surface RT hands-on trial
+
+Setup
+
+1. Close any open Rift86 launcher and extract the entire ZIP into a new folder.
+2. Run start-usability-test.cmd. It verifies the original SumatraPDF 3.1.2 release and opens Rift86. You can reuse a SumatraPDF-3.1.2.zip from an earlier trial by placing it beside the start script. The two other apps are ready to try even if the PDF viewer download fails.
+3. Under Preferences, General, keep Show run settings before launching a new file enabled. Use the directory containing the selected executable as the working folder for every test.
+
+7-Zip 25.01
+
+- Open 7zip\7za.exe in Rift86. Run with these arguments (the Korean filename is included in the kit):
+
+  a -t7z -y -bd -mmt=1 -mx=1 trial.7z "한글.txt" nested
+
+- Select that run in Recent runs and choose Run with changes. Replace the arguments with:
+
+  x -y -bd -oextracted trial.7z
+
+- Open log folder to see separate log files for the two runs.
+
+Notepad2 4.2.25
+
+- Open Notepad2\Notepad2.exe in Rift86 with sample.txt as its argument.
+- Change the second line from 둘째 줄 to 수정한 줄. Save with Ctrl+S and close Notepad2.
+- Select the run in Recent runs and choose Run again to check the saved line.
+
+SumatraPDF 3.1.2
+
+- Enable Preferences, Advanced, Debug mode. Open SumatraPDF\SumatraPDF.exe and enter 160000000 for the instruction limit. The earlier Surface RT viewing trial used this limit.
+- Run with these arguments:
+
+  -restrict -appdata settings -lang en -page 1 -view "single page" -zoom 100 "Rift86-pages.pdf"
+
+- Verify red, green and blue marks on pages 1, 2 and 3. On page 2, zoom to 200% and check that the green mark grows. Close the window and use Run again to reopen the PDF.
+
+Collect results
+
+- Run collect-results.cmd. Enter Y if the PDF steps passed, N if a PDF step failed, or S if you did not try the PDF steps. The script checks the restored files and saved text by hash and writes the trial applications' run statuses to result.txt.
+- Share result.txt along with any problems using the launcher. If the PDF viewer could not be prepared, share setup-result.txt too.
