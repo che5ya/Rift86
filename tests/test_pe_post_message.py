@@ -13,11 +13,11 @@ from test_window_cli import RET16, guard, stack_arg
 PASS = 77
 LIBRARIES = (
     ('USER32.dll', ('RegisterClassW', 'CreateWindowExW', 'PostMessageW', 'GetMessageW',
-                    'PeekMessageW', 'DispatchMessageW', 'DestroyWindow')),
+                    'PeekMessageW', 'DispatchMessageW', 'DestroyWindow', 'DefWindowProcW')),
     ('KERNEL32.dll', ('CreateThread', 'WaitForSingleObject', 'CloseHandle', 'GetCurrentThreadId')),
 )
 IAT = 0x80
-IMPORTS = {name: IAT + dll * 0x20 + i * 4
+IMPORTS = {name: IAT + dll * 0x24 + i * 4
            for dll, (_, names) in enumerate(LIBRARIES) for i, name in enumerate(names)}
 WINDOW, OTHER, HANDLE, MSG, PROC_THREAD, MAIN_THREAD, OBSERVED, STACK = (
     0x1d0, 0x1d4, 0x1d8, 0x1e0, 0x200, 0x204, 0x208, 0x20c)
@@ -74,7 +74,7 @@ def message_code():
     return code
 
 
-def post_message_fixture():
+def post_message_fixture(*, invalid_tail=False):
     pe = fixture()
     main = message_code()
     worker = call('PostMessageW', saved(WINDOW), TASK, 11, va(PAYLOAD)) + guard(0, 33, RET4, nonzero=True)
@@ -82,7 +82,9 @@ def post_message_fixture():
     task = stack_arg(3) + b'\x8b\x00\x03\x44\x24\x0c' + store_eax(OBSERVED)
     task += call('GetCurrentThreadId') + store_eax(PROC_THREAD) + b'\xb8' + dword(123) + RET16
     proc = stack_arg(1) + b'\x3d' + dword(TASK) + b'\x75' + bytes([len(task)]) + task
-    proc += b'\x3d' + dword(0x81) + b'\x0f\x94\xc0\x0f\xb6\xc0' + RET16
+    # The negative route jumps to a zero-argument API from a four-argument WNDPROC.
+    default = 'GetCurrentThreadId' if invalid_tail else 'DefWindowProcW'
+    proc += b'\xff\x25' + dword(va(IMPORTS[default]))
     code = pe[TEXT_RAW:TEXT_RAW + ENTRY_OFFSET] + main
     assert len(code) <= WORKER_RVA - TEXT_RVA
     code = code.ljust(WORKER_RVA - TEXT_RVA, b'\xcc') + worker
@@ -90,7 +92,7 @@ def post_message_fixture():
     data = bytearray(0x400)
     offset = 0x100
     for i, (dll, names) in enumerate(LIBRARIES):
-        lookup, iat, library = 0x40 + i*0x20, IAT + i*0x20, 0xc0 + i*0x10
+        lookup, iat, library = 0x40 + i*0x24, IAT + i*0x24, 0xc0 + i*0x10
         raw = dll.encode('ascii') + b'\0'
         data[library:library + len(raw)] = raw
         struct.pack_into('<IIIII', data, i*20, DATA_RVA + lookup, 0, 0, DATA_RVA + library, DATA_RVA + iat)
@@ -106,7 +108,7 @@ def post_message_fixture():
     struct.pack_into('<10I', data, WC, 0, BASE + PROC_RVA, 0, 0, BASE, 0, 0, 0, 0, va(CLASS))
     struct.pack_into('<I', data, PAYLOAD, 42)
     struct.pack_into('<II', pe, OPTIONAL + 104, DATA_RVA, 60)
-    struct.pack_into('<II', pe, OPTIONAL + 192, DATA_RVA + IAT, 0x34)
+    struct.pack_into('<II', pe, OPTIONAL + 192, DATA_RVA + IAT, 0x38)
     struct.pack_into('<II', pe, OPTIONAL + 4, 0x600, len(data))
     struct.pack_into('<I', pe, SECTIONS + 8, len(code))
     struct.pack_into('<I', pe, SECTIONS + 16, 0x600)
@@ -116,13 +118,21 @@ def post_message_fixture():
 
 
 class PostMessageTests(unittest.TestCase):
-    def test_worker_posts_to_ui_and_peek_honors_filters(self):
+    def invoke(self, **kwargs):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory, 'post-message-control.exe')
-            path.write_bytes(post_message_fixture())
-            result = subprocess.run([runner, '--trace', '--process', str(path)],
-                                    capture_output=True, text=True, timeout=10)
+            path.write_bytes(post_message_fixture(**kwargs))
+            return subprocess.run([runner, '--trace', '--process', str(path)],
+                                  capture_output=True, text=True, timeout=10)
+
+    def test_worker_posts_to_ui_and_peek_honors_filters(self):
+        result = self.invoke()
         self.assertEqual(result.returncode, PASS, result.stderr)
+
+    def test_import_tail_jump_with_wrong_stack_is_rejected(self):
+        result = self.invoke(invalid_tail=True)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn('unbalanced stack', result.stderr)
 
 
 if __name__ == '__main__':

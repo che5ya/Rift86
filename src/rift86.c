@@ -113,6 +113,15 @@ static R86Status transfer(const Machine *m, R86Context *cpu, const Instruction *
     return R86_RETURNED;
 }
 
+static R86Status ret_status(const Machine *m, const Instruction *ins)
+{
+    if (!m->binding.callee_cleanup) return R86_RETURNED;
+    size_t opcode = ins->bytes[0] == 0xf2 || ins->bytes[0] == 0xf3 ? 1 : 0;
+    uint32_t expected = m->caller_esp - m->frame_start - 4;
+    return ins->bytes[opcode] == 0xc2 && ins->src.value == expected
+        ? R86_RETURNED : R86_STACK_IMBALANCE;
+}
+
 static R86Result execute(R86Context *cpu, const Machine *m, uint32_t sentinel, uint32_t limit)
 {
     while (limit-- && (!m->binding.remaining_steps || *m->binding.remaining_steps != 0)) {
@@ -132,7 +141,7 @@ static R86Result execute(R86Context *cpu, const Machine *m, uint32_t sentinel, u
             if (!r86_read(m, cpu, r86_mem(cpu->reg[R86_ESP], 4), &cpu->eip, &fault))
                 return report(&ins, R86_MEMORY_FAULT, fault);
             cpu->reg[R86_ESP] += 4 + ins.src.value;
-            if (cpu->eip == sentinel) return report(&ins, R86_RETURNED, 0);
+            if (cpu->eip == sentinel) return report(&ins, ret_status(m, &ins), 0);
         } else if (op >= WIDE_MUL && op <= WIDE_IDIV) {
             uint32_t operand;
             if (!r86_read(m, cpu, ins.src, &operand, &fault))
@@ -153,7 +162,13 @@ static R86Result execute(R86Context *cpu, const Machine *m, uint32_t sentinel, u
         } else if (op >= CALL_DIRECT && op <= JMP_INDIRECT) {
             R86Status s = transfer(m, cpu, &ins, op, &fault);
             if (s != R86_RETURNED) return report(&ins, s, fault);
-            if (op == JMP_INDIRECT && cpu->eip == sentinel) return report(&ins, R86_RETURNED, 0);
+            if (op == JMP_INDIRECT && cpu->eip == sentinel) {
+                /* A jump that returns outside guest code completed a tail import.
+                 * Its bridge popped the argument words. Check ESP in the caller. */
+                s = m->binding.callee_cleanup && contains(m->code, sentinel, 1)
+                    ? R86_STACK_IMBALANCE : R86_RETURNED;
+                return report(&ins, s, 0);
+            }
         } else {
             bool ok = op >= PUSH && op <= LEAVE ? stack_step(m, cpu, &ins, op, &fault)
                                                 : r86_data_step(m, cpu, &ins, op, &fault);
@@ -258,11 +273,7 @@ R86Result r86_call_mapped_from(R86Cpu *cpu, R86Memory memory, const R86Call *cal
     project(cpu, &context);
     if (result.status == R86_RETURNED) {
         uint32_t expected_esp = binding.callee_cleanup ? caller_esp : frame_start + 4;
-        size_t opcode = result.bytes[0] == 0xf2 || result.bytes[0] == 0xf3 ? 1 : 0;
-        bool correct_ret = !binding.callee_cleanup ||
-            (result.byte_count >= opcode + 3 && result.bytes[opcode] == 0xc2 &&
-             result.bytes[opcode + 1] == request.arg_count * 4 && result.bytes[opcode + 2] == 0);
-        if (cpu->esp != expected_esp || !correct_ret)
+        if (cpu->esp != expected_esp)
             result.status = R86_STACK_IMBALANCE;
         else
             cpu->esp = caller_esp;
