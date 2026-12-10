@@ -29,7 +29,7 @@ struct R86WindowHost {
     uintptr_t default_proc; /* Private native control procedure. */
     uintptr_t class_cursor;
     R86ControlKind control;
-    int child, accept_input, override_cursor;
+    int child, accept_input, override_cursor, dispatching;
     int (*input_ready)(void); /* Active guest import frame on the owning thread. */
 };
 

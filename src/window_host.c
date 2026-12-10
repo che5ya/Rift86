@@ -324,11 +324,32 @@ static bool editor_owner(R86WindowHost *host)
     return !host->parent && host->cls->input_class == INPUT_NOTEPAD2;
 }
 
+static int viewer_input(R86WindowHost *host, uint32_t message, uintptr_t wp, uintptr_t lp,
+                        uint32_t *result)
+{
+    R86WindowHost *parent = host->parent;
+    if (host->cls->input_class == INPUT_SUMATRA_CANVAS) {
+        if (!host->child || !r86_window_host_live(parent) || !parent->accept_input ||
+            parent->cls->input_class != INPUT_SUMATRA_FRAME || !viewer_canvas_message(message, wp, lp))
+            return 0;
+    } else if (parent || !viewer_frame_message(message, wp, lp)) return 0;
+    if (!host->input_ready || !host->input_ready()) return 0;
+    *result = 0;
+    if (!host->dispatching) {
+        host->dispatching = 1;
+        *result = host->callback(host->context, message, (uint32_t)wp, (uint32_t)lp);
+        host->dispatching = 0;
+    }
+    return 1;
+}
+
 int r86_window_host_input(R86WindowHost *host, uint32_t message, uintptr_t wp, uintptr_t lp,
                           uint32_t *result)
 {
     static _Thread_local bool delivering;
     if (!result || !r86_window_host_live(host) || !host->accept_input) return 0;
+    if (host->cls->input_class == INPUT_SUMATRA_CANVAS || host->cls->input_class == INPUT_SUMATRA_FRAME)
+        return viewer_input(host, message, wp, lp, result);
     if (host->cls->input_class == INPUT_SCINTILLA) {
         if (!editor_message(message, wp, lp) || !editor_owner(host)) return 0;
     } else if (host->cls->input_class == INPUT_NOTEPAD2 && !host->parent) {

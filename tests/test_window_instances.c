@@ -210,6 +210,62 @@ static void test_owned_timers(void)
     assert(!invoke("KillTimer", (uint32_t[]){parent, 54}, 2));
 }
 
+static void test_window_paint_dc(void)
+{
+    const uint32_t paint = BASE + 0x620;
+    memset(ram + paint - BASE, 0x5a, 68);
+    const uint32_t bad[] = {child, BASE + sizeof ram - 63};
+    for (unsigned i = 0; i < 2; ++i) r86_put_u32(ram + 4*i, bad[i]);
+    uint32_t words = 2, value = 0;
+    R86ProcessImport begin = {"USER32.dll", "BeginPaint"};
+    assert(r86_gdi_dispatch(&gdi, &begin, BASE, &words, &value) == -1 && value == bad[1]);
+    assert(invoke("InvalidateRect", (uint32_t[]){child, 0, 0}, 3));
+    uint32_t dc = draw("USER32.dll", "BeginPaint", (uint32_t[]){child, paint}, 2);
+    assert(dc && pe_u32(ram + paint - BASE) == dc);
+    assert(pe_u32(ram + paint - BASE + 64) == 0x5a5a5a5a);
+    assert(!draw("USER32.dll", "ReleaseDC", (uint32_t[]){child, dc}, 2));
+    assert(!draw("USER32.dll", "EndPaint", (uint32_t[]){parent, paint}, 2));
+    assert(draw("USER32.dll", "EndPaint", (uint32_t[]){child, paint}, 2));
+    assert(!draw("USER32.dll", "EndPaint", (uint32_t[]){child, paint}, 2));
+    assert(!draw("GDI32.dll", "GetDeviceCaps", (uint32_t[]){dc, 88}, 2));
+}
+
+static void test_bitmap_transfer(void)
+{
+    const char *g = "GDI32.dll";
+    uint32_t screen = draw("USER32.dll", "GetDC", &child, 1);
+    uint32_t dc[2], bitmap[2], old[2];
+    for (unsigned i = 0; i < 2; ++i) {
+        dc[i] = draw(g, "CreateCompatibleDC", &screen, 1);
+        bitmap[i] = draw(g, "CreateCompatibleBitmap", (uint32_t[]){screen, 4, 4}, 3);
+        old[i] = draw(g, "SelectObject", (uint32_t[]){dc[i], bitmap[i]}, 2);
+    }
+    uint32_t brush = draw(g, "CreateSolidBrush", (uint32_t[]){0x332211}, 1);
+    const uint32_t rect = BASE + 0x700;
+    for (unsigned i = 0; i < 4; ++i) r86_put_u32(ram + rect - BASE + 4*i, i >= 2 ? 4 : 0);
+    uint32_t blit[] = {dc[1], 0, 0, 4, 4, dc[0], 0, 0, 0xcc0020};
+    blit[5] = brush;
+    assert(!draw(g, "BitBlt", blit, 9));
+    blit[5] = dc[0];
+    assert(draw(g, "BitBlt", blit, 9));
+#ifdef _WIN32
+    assert(draw("USER32.dll", "FillRect", (uint32_t[]){dc[0], rect, brush}, 3));
+    assert(draw(g, "BitBlt", blit, 9));
+    assert(draw(g, "GetPixel", (uint32_t[]){dc[1], 1, 1}, 3) == 0x332211);
+#endif
+    assert(draw(g, "DeleteObject", &brush, 1));
+    for (unsigned i = 0; i < 2; ++i) {
+#ifdef _WIN32
+        assert(draw(g, "SelectObject", (uint32_t[]){dc[i], old[i]}, 2));
+#else
+        (void)old;
+#endif
+        assert(draw(g, "DeleteDC", &dc[i], 1));
+        assert(draw(g, "DeleteObject", &bitmap[i], 1));
+    }
+    assert(draw("USER32.dll", "ReleaseDC", (uint32_t[]){child, screen}, 2));
+}
+
 static void test_edit_control(void)
 {
     const uint32_t edit = create_control("Edit", 88);
@@ -418,6 +474,8 @@ int main(void)
     test_class_cursor();
     test_default_messages();
     test_owned_timers();
+    test_window_paint_dc();
+    test_bitmap_transfer();
     test_tabs();
     test_bitmap();
     r86_gdi_close(&gdi);

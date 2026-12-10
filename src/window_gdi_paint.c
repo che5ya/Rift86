@@ -6,12 +6,14 @@
 #include <stdlib.h>
 #include <string.h>
 
-typedef enum { BITMAP_NEW, PATTERN_BRUSH, SOLID_BRUSH, BRUSH_ORIGIN, PATTERN_BLT, FILL_RECT, PIXEL } PaintOp;
+typedef enum { BITMAP_NEW, PATTERN_BRUSH, SOLID_BRUSH, BRUSH_ORIGIN, PATTERN_BLT, FILL_RECT, PIXEL,
+               BITMAP_BLT } PaintOp;
 
 static const struct { const char *name; unsigned words; PaintOp op; } paint_apis[] = {
     {"CreateBitmap", 5, BITMAP_NEW}, {"CreatePatternBrush", 1, PATTERN_BRUSH},
     {"CreateSolidBrush", 1, SOLID_BRUSH}, {"SetBrushOrgEx", 4, BRUSH_ORIGIN},
-    {"PatBlt", 6, PATTERN_BLT}, {"FillRect", 3, FILL_RECT}, {"GetPixel", 3, PIXEL}
+    {"PatBlt", 6, PATTERN_BLT}, {"FillRect", 3, FILL_RECT}, {"GetPixel", 3, PIXEL},
+    {"BitBlt", 9, BITMAP_BLT}
 };
 
 typedef struct { uint32_t width, height, stride, depth, bytes; } BitmapLayout;
@@ -165,6 +167,19 @@ static int fill_rect(R86GdiBridge *b, R86GdiObject *dc, const uint32_t *a, uint3
     return 1;
 }
 
+static uint32_t bitmap_blt(R86GdiBridge *b, R86GdiObject *dest, const uint32_t *a)
+{
+    const R86GdiObject *source = r86_gdi_dc(b, a[5]);
+    if (!source) return 0;
+#ifdef _WIN32
+    return BitBlt((HDC)dest->native, (int32_t)a[1], (int32_t)a[2], (int32_t)a[3], (int32_t)a[4],
+                  (HDC)source->native, (int32_t)a[6], (int32_t)a[7], a[8]) != 0;
+#else
+    (void)dest;
+    return 1;
+#endif
+}
+
 static int paint(R86GdiBridge *b, PaintOp op, const uint32_t *a, uint32_t *value)
 {
     *value = op == PIXEL ? UINT32_MAX : 0;
@@ -175,6 +190,7 @@ static int paint(R86GdiBridge *b, PaintOp op, const uint32_t *a, uint32_t *value
     if (!dc) return 1;
     if (op == BRUSH_ORIGIN) return set_origin(b, dc, a, value);
     if (op == FILL_RECT) return fill_rect(b, dc, a, value);
+    if (op == BITMAP_BLT) { *value = bitmap_blt(b, dc, a); return 1; }
 #ifdef _WIN32
     if (op == PIXEL) *value = GetPixel((HDC)dc->native, (int32_t)a[1], (int32_t)a[2]);
     else *value = PatBlt((HDC)dc->native, (int32_t)a[1], (int32_t)a[2], (int32_t)a[3], (int32_t)a[4], a[5]) != 0;
@@ -192,7 +208,7 @@ int r86_gdi_paint(R86GdiBridge *b, const R86ProcessImport *symbol, uint32_t va,
         unsigned words = paint_apis[i].words;
         const uint8_t *frame = r86_process_span(b->window->process, va, 4 * words, 0);
         if (*argc < words || !frame) { *value = va; return -1; }
-        uint32_t args[6];
+        uint32_t args[9];
         for (unsigned j = 0; j < words; ++j) args[j] = pe_u32(frame + 4 * j);
         *argc = words;
         return paint(b, op, args, value);

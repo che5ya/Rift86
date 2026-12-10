@@ -4,7 +4,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-enum { INPUT_NONE, INPUT_SCINTILLA, INPUT_NOTEPAD2 };
+enum { INPUT_NONE, INPUT_SCINTILLA, INPUT_NOTEPAD2, INPUT_SUMATRA_FRAME, INPUT_SUMATRA_CANVAS };
 
 static bool same_name(const uint16_t *wide, const char *name)
 {
@@ -17,6 +17,8 @@ static unsigned input_class(const uint16_t *name)
     if (same_name(name, "Scintilla")) return INPUT_SCINTILLA;
     if (same_name(name, "Notepad2") || same_name(name, "Notepad2U") ||
         same_name(name, "Notepad2B") || same_name(name, "Notepad2UB")) return INPUT_NOTEPAD2;
+    if (same_name(name, "SUMATRA_PDF_FRAME")) return INPUT_SUMATRA_FRAME;
+    if (same_name(name, "SUMATRA_PDF_CANVAS")) return INPUT_SUMATRA_CANVAS;
     return INPUT_NONE;
 }
 
@@ -50,6 +52,18 @@ static bool main_message(uint32_t message, uintptr_t wp, uintptr_t lp)
     bool save = message == 0x0111 && wp == 40004; /* WM_COMMAND: IDM_FILESAVE */
     bool close = message == 0x0010 && wp == 0; /* WM_CLOSE */
     return !lp && (save || close);
+}
+
+static bool viewer_canvas_message(uint32_t message, uintptr_t wp, uintptr_t lp)
+{
+    if (message == 0x0f) return !wp && !lp; /* WM_PAINT */
+    return message == 5 && wp <= 4 && (lp <= UINT32_MAX ||
+                                      lp == (uintptr_t)(intptr_t)(int32_t)lp); /* WM_SIZE */
+}
+
+static bool viewer_frame_message(uint32_t message, uintptr_t wp, uintptr_t lp)
+{
+    return !lp && ((message == 0x10 && !wp) || (message == 0x111 && wp <= 0x1ffff));
 }
 
 #endif

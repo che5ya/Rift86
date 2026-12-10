@@ -13,6 +13,7 @@ struct R86GdiObject {
     R86GdiObject *next;
     uintptr_t native, owner;
     void *native_pixels;
+    struct R86PaintSession *paint;
     uint32_t id;
     R86GdiKind kind;
     uint32_t width, height, stride, bits, count, pixels_va;
@@ -34,6 +35,10 @@ R86GdiObject *r86_gdi_dc(const R86GdiBridge *gdi, uint32_t id);
 R86GdiObject *r86_gdi_track(R86GdiBridge *gdi, R86GdiKind kind, uintptr_t native, uintptr_t owner);
 uint32_t r86_gdi_new_handle(R86GdiBridge *gdi, R86GdiKind kind, uintptr_t native, uintptr_t owner);
 void r86_gdi_forget(R86GdiBridge *gdi, R86GdiObject *object);
+void r86_gdi_forget_dc(R86GdiBridge *gdi, R86GdiObject *object);
+int r86_gdi_end_paint(R86Window *window, R86GdiObject *dc);
+int r86_gdi_window_paint(R86GdiBridge *gdi, const char *name, uint32_t va,
+                          uint32_t *argc, uint32_t *value);
 const uint8_t *r86_gdi_bitmap_pixels(R86GdiBridge *gdi, const R86GdiObject *bitmap);
 int r86_gdi_paint(R86GdiBridge *gdi, const R86ProcessImport *symbol, uint32_t va,
                    uint32_t *argc, uint32_t *value);

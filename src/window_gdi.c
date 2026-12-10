@@ -75,7 +75,7 @@ static int release(R86GdiBridge *gdi, const uint32_t *a, R86GdiOp op)
     R86GdiObject *object = *slot;
     switch (op) {
     case RELEASE_DC:
-        if (object->kind != WINDOW_DC || object->owner != a[0]) return 0;
+        if (object->kind != WINDOW_DC || object->owner != a[0] || object->paint) return 0;
         break;
     case DELETE_DC:
         if (object->kind != MEMORY_DC) return 0;
@@ -97,19 +97,8 @@ static int release(R86GdiBridge *gdi, const uint32_t *a, R86GdiOp op)
     } else
 #endif
     if (!release_native(object)) return 0;
-    r86_gdi_forget(gdi, object);
-    /* Default memory bitmaps belong to their DC. Retire borrowed aliases
-     * before the host can reuse the underlying handle. */
-    if (op == DELETE_DC || op == RELEASE_DC) {
-        R86GdiObject **link = &gdi->objects;
-        while (*link) {
-            R86GdiObject *item = *link;
-            if (item->kind == BORROWED && item->owner == id) {
-                *link = item->next;
-                free(item);
-            } else link = &item->next;
-        }
-    }
+    if (op == DELETE_DC || op == RELEASE_DC) r86_gdi_forget_dc(gdi, object);
+    else r86_gdi_forget(gdi, object);
     return 1;
 }
 
@@ -295,7 +284,9 @@ void r86_gdi_release_window_dcs(R86GdiBridge *gdi)
     for (R86GdiObject *item = gdi->objects; item; item = item->next) {
         if (item->kind != WINDOW_DC || !item->native) continue;
         R86Window *w = r86_window_lookup(gdi->window, (uint32_t)item->owner);
-        if (!item->owner || w) ReleaseDC(w ? w->host.window : NULL, (HDC)item->native);
+        if (item->paint) {
+            if (w) r86_gdi_end_paint(w, item);
+        } else if (!item->owner || w) ReleaseDC(w ? w->host.window : NULL, (HDC)item->native);
         item->native = 0;
     }
 #else
@@ -322,7 +313,23 @@ void r86_gdi_forget(R86GdiBridge *gdi, R86GdiObject *object)
     while (*slot != object) slot = &(*slot)->next;
     *slot = object->next;
     if (object->pixels_va) r86_process_free_local(gdi->window->process, object->pixels_va);
+    free(object->paint);
     free(object);
+}
+
+void r86_gdi_forget_dc(R86GdiBridge *gdi, R86GdiObject *object)
+{
+    uint32_t id = object->id;
+    r86_gdi_forget(gdi, object);
+    /* A default bitmap belongs to its DC. Retire aliases before handle reuse. */
+    R86GdiObject **link = &gdi->objects;
+    while (*link) {
+        R86GdiObject *item = *link;
+        if (item->kind == BORROWED && item->owner == id) {
+            *link = item->next;
+            free(item);
+        } else link = &item->next;
+    }
 }
 
 static const char *library(unsigned op)
@@ -334,6 +341,10 @@ static const char *library(unsigned op)
 int r86_gdi_dispatch(R86GdiBridge *gdi, const R86ProcessImport *symbol, uint32_t va,
                      uint32_t *argc, uint32_t *value)
 {
+    if (r86_same_dll(symbol->dll, "USER32.dll")) {
+        int status = r86_gdi_window_paint(gdi, symbol->name, va, argc, value);
+        if (status) return status;
+    }
     static const struct { const char *name; unsigned words; } apis[] = {
         [GET_DC] = {"GetDC", 1}, [GET_WINDOW_DC] = {"GetWindowDC", 1}, [RELEASE_DC] = {"ReleaseDC", 2},
         [CREATE_DC] = {"CreateCompatibleDC", 1}, [DELETE_DC] = {"DeleteDC", 1},

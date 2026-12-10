@@ -213,6 +213,30 @@ static void wrong_classes(R86WindowHostClass *editor_class)
     assert(r86_window_host_unregister(&main_class));
 }
 
+static void viewer_input(void)
+{
+    R86WindowHostClass frame_class = {0}, canvas_class = {0};
+    R86WindowHost frame = {0}, canvas = {0}, orphan = {0};
+    register_class(&frame_class, "SUMATRA_PDF_FRAME");
+    register_class(&canvas_class, "SUMATRA_PDF_CANVAS");
+    open_window(&frame, &frame_class, NULL);
+    open_window(&canvas, &canvas_class, &frame);
+    open_window(&orphan, &canvas_class, NULL);
+    frame.accept_input = canvas.accept_input = orphan.accept_input = 1;
+    delivered(&canvas, 0x0f, 0, 0); /* WM_PAINT */
+    delivered(&canvas, 5, 0, 0x006400ac); /* WM_SIZE */
+    delivered(&frame, WM_COMMAND_ID, 430, 0);
+    delivered(&frame, WM_CLOSE_ID, 0, 0);
+    rejected(&frame, WM_COMMAND_ID, 430, 1);
+    rejected(&canvas, 0x0f, 1, 0);
+    rejected(&canvas, 0x0f, 0, 1);
+    rejected(&orphan, 0x0f, 0, 0);
+    assert(r86_window_host_destroy(&orphan));
+    assert(r86_window_host_destroy(&frame));
+    assert(r86_window_host_unregister(&frame_class));
+    assert(r86_window_host_unregister(&canvas_class));
+}
+
 int main(void)
 {
     R86WindowHostClass editor_class = {0};
@@ -221,6 +245,7 @@ int main(void)
     for (size_t i = 0; i < sizeof names / sizeof names[0]; ++i)
         exercise_main(names[i], &editor_class);
     wrong_classes(&editor_class);
+    viewer_input();
     assert(r86_window_host_unregister(&editor_class));
     puts("PASS: routed scalar Notepad2 and Scintilla input on owned, ready windows");
     return 0;
