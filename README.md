@@ -118,7 +118,7 @@ Extract `build/Rift86-SurfaceRT-Notepad2.zip` on Surface RT and run `run-test.cm
 
 ## SumatraPDF 3.1.2 viewing trial
 
-Build the Surface RT ZIP with `make device-sumatra-test` using the ARM32 toolchain below. Extract `build/Rift86-SurfaceRT-SumatraPDF.zip` into a fresh directory and run `run-test.cmd` with a visible desktop. The script runs fifty-two controls before starting the original portable i386 SumatraPDF from the publisher. It downloads and verifies the pinned ZIP if `SumatraPDF-3.1.2.zip` is absent beside the script. Each run uses a fresh working directory and its own viewer settings.
+Build the Surface RT ZIP with `make device-sumatra-test` using the ARM32 toolchain below. Extract `build/Rift86-SurfaceRT-SumatraPDF.zip` into a fresh directory and run `run-test.cmd` with a visible desktop. The script runs fifty-four controls before starting the original portable i386 SumatraPDF from the publisher. It downloads and verifies the pinned ZIP if `SumatraPDF-3.1.2.zip` is absent beside the script. Each run uses a fresh working directory and its own viewer settings. The driver logs its use of `--process --max-steps 160000000`, a per-thread instruction limit for rendering this document. Process mode defaults to 20 million instructions per thread when started without the option.
 
 The trial opens a generated PDF, checks that the last page is the third by its rendered marker, navigates to pages 2 and 3, checks that 200% zoom increases the rendered area of a colored marker, closes the viewer, and verifies page 1 again in a fresh process. See `result.txt` for each stage, the captured Rift86 trace and any skipped checks. [Test driver](tests/sumatra_driver.c) · [Windows reference workflow](.github/workflows/windows-sumatra-reference.yml)
 
@@ -254,7 +254,13 @@ At `95beb1e`, Windows x64 Rift86 passed fifty-two controls, including window tim
 
 At `523efe3`, Windows x64 Rift86 passed all fifty-two controls. SumatraPDF received `WM_PAINT`, obtained a paint DC and called `FillRect`. It stopped at `GDI32!CreatePen` at `0x004b18cb` before the first page. The Windows paint DC and bitmap transfer tests also passed. [Windows viewer trial](https://github.com/che5ya/Rift86/actions/runs/48559235991/job/149196763743) · [Windows GDI tests](https://github.com/che5ya/Rift86/actions/runs/48559308182/job/149197023160)
 
-At `78b0be1`, Windows x64 Rift86 passed all fifty-two controls. SumatraPDF drew the page frame, copied the canvas buffer through `BitBlt` and called `EndPaint`. A worker then stopped at `KERNEL32!CreateFileMappingW` at `0x004811c1`. The first-page color marker was absent and the driver reported `[open] BLOCKED`. The native x86 reference passed all seven viewing stages. The updated ARM32 build awaits a device run. [Windows viewer trial](https://github.com/che5ya/Rift86/actions/runs/48559807956/job/149198769179)
+At `78b0be1`, Windows x64 Rift86 passed all fifty-two controls. SumatraPDF drew the page frame, copied the canvas buffer through `BitBlt` and called `EndPaint`. A worker then stopped at `KERNEL32!CreateFileMappingW` at `0x004811c1`. The first-page color marker was absent and the driver reported `[open] BLOCKED`. The native x86 reference passed all seven viewing stages. [Windows viewer trial](https://github.com/che5ya/Rift86/actions/runs/48559807956/job/149198769179)
+
+On the first-generation Surface RT running Windows RT 8.1 (ARM32, build 6.3.9600), the `e3fc692` kit passed all fifty-two controls. The verified SumatraPDF 3.1.2 i386 executable reached `USER32!DrawTextW` at `0x00427b65`. The driver recorded `[open] BLOCKED`, skipped six stages and exited with code 2.
+
+At `14028fb`, Windows x64 Rift86 passed all fifty-four controls. SumatraPDF rendered the first page with 1,850 red marker pixels, matching the native x86 reference. The next page request was interrupted when the render thread reached its instruction limit. [Windows viewer trial](https://github.com/che5ya/Rift86/actions/runs/48565260997/job/149218168500)
+
+At `dc86848`, Windows x64 Rift86 passed all fifty-four controls and all seven viewing stages with a 160 million instruction limit per guest thread. SumatraPDF rendered page 1, confirmed three pages, navigated to pages 2 and 3, zoomed to 200%, closed and reopened to page 1. The driver exited with code 0. The ARM32 package awaits the same trial on Surface RT. [Passing Windows viewer trial](https://github.com/che5ya/Rift86/actions/runs/48565645872/job/149219530458)
 
 ## 7-Zip 25.01 startup test history
 
