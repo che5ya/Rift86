@@ -16,6 +16,7 @@ void r86_window_bridge_init(R86WindowBridge *b, const R86PeImage *image)
 
 void r86_window_bridge_close(R86WindowBridge *b)
 {
+    r86_window_layout_close(b);
     r86_window_queue_close(b);
     if (!b->objects) { r86_window_menu_close(b); return; }
     /* Closing one HWND can pump messages for others. Disable guest input first. */
@@ -214,6 +215,8 @@ int r86_window_named_dispatch(R86WindowBridge *b, const char *name, uint32_t arg
     }
     int geometry = r86_window_geometry(b, name, args_va, argc, value);
     if (geometry) return geometry;
+    int layout = r86_window_layout_dispatch(b, name, args_va, argc, value);
+    if (layout) return layout;
     int input = r86_window_input_dispatch(b, name, args_va, argc, value);
     if (input) return input;
     int menu = r86_window_menu_dispatch(b, name, args_va, argc, value);

@@ -13,10 +13,11 @@ typedef struct {
     struct R86WindowObjects *objects;
     struct R86WindowQueue *queue;
     struct R86Menu *menus;
+    struct R86WindowBatch *layouts;
     const unsigned *active_workers;
     int (*idle)(void *, uint32_t);
     void *idle_context;
-    uint32_t next_atom, next_hwnd, next_menu;
+    uint32_t next_atom, next_hwnd, next_menu, next_layout;
 #ifndef _WIN32
     uint32_t focused_window;
 #endif

@@ -69,22 +69,32 @@ static int invalidate(R86Window *w, const uint32_t *a, uint32_t *value)
     return 1;
 }
 
-static uint32_t position(R86Window *w, const uint32_t *a)
+int r86_window_position_target(R86Window *w, uint32_t after, uint32_t flags, uintptr_t *target)
 {
-    enum { NO_SIZE = 1, NO_MOVE = 2, NO_ZORDER = 4 };
-    const uint32_t after = a[1], flags = a[6];
+    enum { NO_ZORDER = 4 };
     R86Window *sibling = NULL;
-    if (!(flags & NO_ZORDER) && after > 1 && after < UINT32_C(0xfffffffe)) {
+    if (flags & NO_ZORDER) after = 0;
+    if (after > 1 && after < UINT32_C(0xfffffffe)) {
         sibling = r86_window_lookup(w->bridge, after);
         if (!sibling || sibling->parent != w->parent) return 0;
     }
+    *target = sibling ? (uintptr_t)sibling->host.window : (uintptr_t)(intptr_t)(int32_t)after;
+    return 1;
+}
+
+uint32_t r86_window_position(R86Window *w, const uint32_t *a)
+{
+    uintptr_t target;
+    uint32_t flags = a[6];
+    if (!r86_window_position_target(w, a[1], flags, &target)) return 0;
 #ifdef _WIN32
-    HWND insert = sibling ? sibling->host.window : (HWND)(intptr_t)(int32_t)after;
-    return SetWindowPos(w->host.window, insert, (int32_t)a[2], (int32_t)a[3],
+    return SetWindowPos(w->host.window, (HWND)target, (int32_t)a[2], (int32_t)a[3],
                         (int32_t)a[4], (int32_t)a[5], flags) != 0;
 #else
+    enum { NO_SIZE = 1, NO_MOVE = 2, SHOW_WINDOW = 0x40, HIDE_WINDOW = 0x80 };
     if (!(flags & NO_MOVE)) { w->x = (int32_t)a[2]; w->y = (int32_t)a[3]; }
     if (!(flags & NO_SIZE)) { w->width = (int32_t)a[4]; w->height = (int32_t)a[5]; }
+    if (flags & (SHOW_WINDOW | HIDE_WINDOW)) w->visible = (flags & SHOW_WINDOW) != 0;
     return 1;
 #endif
 }
@@ -92,7 +102,7 @@ static uint32_t position(R86Window *w, const uint32_t *a)
 static uint32_t command(R86Window *w, unsigned op, const uint32_t *a)
 {
     switch (op) {
-    case POSITION: return position(w, a);
+    case POSITION: return r86_window_position(w, a);
 #ifdef _WIN32
     case MOVE: return MoveWindow(w->host.window, (int32_t)a[1], (int32_t)a[2],
                                  (int32_t)a[3], (int32_t)a[4], a[5] != 0) != 0;
@@ -102,7 +112,7 @@ static uint32_t command(R86Window *w, unsigned op, const uint32_t *a)
     case ZOOMED: return IsZoomed(w->host.window) != 0;
     case ICONIC: return IsIconic(w->host.window) != 0;
 #else
-    case MOVE: return position(w, (uint32_t[]){a[0], 0, a[1], a[2], a[3], a[4], 4});
+    case MOVE: return r86_window_position(w, (uint32_t[]){a[0], 0, a[1], a[2], a[3], a[4], 4});
     case SHOW: {
         int previous = w->visible;
         w->visible = a[1] != 0;

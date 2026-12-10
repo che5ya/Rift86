@@ -77,6 +77,11 @@ int r86_window_queue_dispatch(R86WindowBridge *b, const char *name, uint32_t arg
                                uint32_t *argc, uint32_t *value);
 int r86_window_geometry(R86WindowBridge *b, const char *name, uint32_t args_va,
                         uint32_t *argc, uint32_t *value);
+int r86_window_position_target(R86Window *w, uint32_t after, uint32_t flags, uintptr_t *target);
+uint32_t r86_window_position(R86Window *w, const uint32_t *a);
+int r86_window_layout_dispatch(R86WindowBridge *b, const char *name, uint32_t va,
+                               uint32_t *argc, uint32_t *value);
+void r86_window_layout_close(R86WindowBridge *b);
 void r86_window_menu_close(R86WindowBridge *b);
 void r86_window_menu_destroyed(R86WindowBridge *b, uint32_t id);
 int r86_window_menu_dispatch(R86WindowBridge *b, const char *name, uint32_t va,

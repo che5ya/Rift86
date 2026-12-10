@@ -10,6 +10,7 @@ from test_pe_bitops import bitops_fixture
 from test_pe_cfg import cfg_fixture
 from test_pe_class_cursor import class_cursor_fixture
 from test_pe_cmpxchg import cmpxchg_fixture
+from test_pe_defer import defer_fixture
 from test_pe_events import named_event_fixture, wait_event_fixture
 from test_pe_file_meta import file_metadata_fixture
 from test_pe_gdiplus import gdiplus_drawing_fixture, gdiplus_path_fixture, gdiplus_startup_fixture
@@ -140,6 +141,7 @@ def main():
     files["class-cursor-control.exe"] = class_cursor_fixture()
     files["bitops-control.exe"] = bitops_fixture()
     files["x87-sqrt-control.exe"] = sqrt_fixture()
+    files["defer-control.exe"] = defer_fixture()
     for source, name in (("sumatra_test.cmd", "run-test.cmd"), ("sumatra_release.ps1", "get-guest.ps1")):
         files[name] = (TESTS / source).read_text(encoding="ascii").replace("\n", "\r\n").encode("ascii")
     files["SHA256.txt"] = "".join(
