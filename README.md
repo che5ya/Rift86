@@ -26,6 +26,10 @@ Extract the usability kit and run `start-usability-test.cmd`. The kit includes t
 
 To assemble this kit from an existing ARM32 launcher ZIP, run `python3 -B tests/package_launcher_usability.py --help`. The packager verifies the launcher ZIP members and the pinned 7-Zip binary, notice and source archive and Notepad2 binary and notices. [Kit builder](tests/package_launcher_usability.py)
 
+On Surface RT running Windows RT 8.1 (ARM32, build 6.3.9600), the `ee37bab` usability kit passed 7-Zip creation and extraction with matching hashes. Notepad2 and SumatraPDF both exited with code 1. The first report recorded the exit codes and file outcomes. The revised collector includes the latest guest diagnostics, instruction limits and whether each run used the guide's arguments. It can also read existing trial history without launching the applications again.
+
+The Linux host reproduced Notepad2's ordinary startup failure with `sample.txt` as its only argument. It reached the unimplemented `KERNEL32!SearchPathW` while looking for a settings file. The new bridge searches the guest mount, and the Linux process reaches the editor message loop with the same argument. The revised Windows editor driver opens the document with the editor's default options. [Path tests](tests/test_platform_bridge.c) · [Windows editor driver](tests/notepad2_driver.c)
+
 ## Starting code and engine replacement
 
 Rift86 starts from **mamaich’s Win86emu** and **satouhinata1’s unmerged PR #2**. Win86emu provides the starting code for PE loading, Win32 calls and callbacks. The PR adds instruction handlers, host tests and build changes. When incorporating a file from either revision, we record its origin, terms and dependencies. [Win86emu at 71c723f](https://github.com/MakiseKurisu/Win86emu/tree/71c723fcab44d5aae3b6b3c86c87154ad3c4abb5) · [PR #2](https://github.com/MakiseKurisu/Win86emu/pull/2) · [Provenance inventory](PROVENANCE.md)

@@ -92,8 +92,8 @@ static int launch(Child *child, const wchar_t *runner, const wchar_t *guest)
     wchar_t *line = malloc(cap * sizeof *line);
     if (!line) return 0;
     int n = runner
-        ? swprintf(line, cap, L"\"%ls\" --trace --process \"%ls\" /n /f0 \"%ls\"", runner, guest, document)
-        : swprintf(line, cap, L"\"%ls\" /n /f0 \"%ls\"", guest, document);
+        ? swprintf(line, cap, L"\"%ls\" --trace --process \"%ls\" \"%ls\"", runner, guest, document)
+        : swprintf(line, cap, L"\"%ls\" \"%ls\"", guest, document);
     STARTUPINFOW start = {0};
     PROCESS_INFORMATION proc = {0};
     start.cb = sizeof start;
@@ -115,7 +115,7 @@ static int launch(Child *child, const wchar_t *runner, const wchar_t *guest)
     }
     CloseHandle(proc.hThread);
     *child = (Child){proc.hProcess, proc.dwProcessId, NULL, NULL};
-    printf("Launched %s PID %lu with /n /f0\n", runner ? "Rift86" : "Notepad2",
+    printf("Launched %s PID %lu with default editor settings\n", runner ? "Rift86" : "Notepad2",
            (unsigned long)child->pid);
     fflush(stdout);
     return 1;

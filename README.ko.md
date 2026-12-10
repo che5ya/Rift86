@@ -26,6 +26,10 @@ Windows RT 8.1(ARM32, 빌드 6.3.9600)의 Surface RT에서 런처 `7043baa`와 �
 
 기존 ARM32 런처 ZIP으로 이 시험 패키지를 만들려면 `python3 -B tests/package_launcher_usability.py --help`를 실행합니다. 패키지 생성기는 런처 ZIP의 파일과 지정된 7-Zip 실행 파일·고지·소스 아카이브, Notepad2 실행 파일·고지를 검증합니다. [패키지 생성기](tests/package_launcher_usability.py)
 
+Windows RT 8.1(ARM32, 빌드 6.3.9600)의 Surface RT에서 `ee37bab` 사용성 시험은 7-Zip 압축·해제와 복원 파일 해시를 통과했습니다. Notepad2와 SumatraPDF는 모두 코드 1로 종료했습니다. 첫 보고서에는 종료 코드와 결과 파일 상태가 기록됐습니다. 개정한 수집기는 최근 게스트 오류, 명령 한도, 안내서의 인수를 사용했는지를 기록하며 이미 실행한 시험 기록도 읽을 수 있습니다.
+
+Linux 호스트에서 Notepad2에 `sample.txt`만 넘겨 시작 실패를 재현했습니다. 설정 파일을 찾는 중 미구현 `KERNEL32!SearchPathW`에 도달했습니다. 새 브리지는 게스트 마운트 안에서 파일을 찾으며, 수정한 Linux 실행기는 같은 인수로 편집기의 메시지 루프까지 도달했습니다. Windows 편집 시험도 편집기의 기본 옵션으로 문서를 열도록 갱신했습니다. [경로 시험](tests/test_platform_bridge.c) · [Windows 편집 시험](tests/notepad2_driver.c)
+
 ## 기반 코드와 실행 엔진 교체
 
 Rift86은 **mamaich의 Win86emu**와 **satouhinata1이 제출한 미병합 PR #2**의 코드를 기반으로 개발합니다. PE 로딩, Win32 호출과 콜백은 Win86emu의 기존 코드에서 출발합니다. PR은 명령 처리기, 호스트 테스트, 빌드 절차를 개선했습니다. 두 리비전에서 파일을 가져올 때는 출처, 사용 조건, 의존성을 기록합니다. [Win86emu 기준 커밋 71c723f](https://github.com/MakiseKurisu/Win86emu/tree/71c723fcab44d5aae3b6b3c86c87154ad3c4abb5) · [PR #2](https://github.com/MakiseKurisu/Win86emu/pull/2) · [출처 기록](PROVENANCE.md)

@@ -9,6 +9,7 @@ typedef struct {
 
 uint32_t r86_platform_path(R86PlatformCall *call, uint32_t va, R86GuestPath *path);
 uint32_t r86_platform_full_path(R86PlatformCall *call);
+uint32_t r86_platform_find_path(R86PlatformCall *call);
 
 uint32_t r86_platform_search_path(R86PlatformCall *call, uint32_t va, R86GuestPath *path);
 uint32_t r86_platform_open_dir(const R86GuestPath *dir, uintptr_t *handle);

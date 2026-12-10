@@ -76,6 +76,8 @@ def trial_files():
     scripts = {
         "start-usability-test.cmd": "launcher_usability_start.cmd",
         "collect-results.cmd": "launcher_usability_collect.cmd",
+        "collect-existing-diagnostics.cmd": "launcher_usability_diagnostics.cmd",
+        "launcher_usability_history.ps1": "launcher_usability_history.ps1",
         "launcher_usability_report.ps1": "launcher_usability_report.ps1",
         "sumatra_release.ps1": "sumatra_release.ps1",
     }

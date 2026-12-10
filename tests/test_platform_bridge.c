@@ -120,6 +120,38 @@ static void rename_delete_test(void)
     assert(call("RemoveDirectoryW", 1, (uint32_t[]){BASE + PATH}));
 }
 
+static void search_path_test(void)
+{
+    enum { EXTENSION = 0x300, LIST = 0x340 };
+    const char full_path[] = "R:\\nested\\file.bin";
+    wide(PATH, "file");
+    wide(EXTENSION, ".bin");
+    wide(LIST, "absent;nested");
+    const uint32_t args[] = {BASE + LIST, BASE + PATH, BASE + EXTENSION, 64, BASE + DATA, BASE + COUNT};
+    assert(call("SearchPathW", 6, args) == sizeof full_path - 1);
+    for (unsigned i = 0; i < sizeof full_path; ++i)
+        assert(pe_u16(ram + DATA + 2 * i) == (uint8_t)full_path[i]);
+    assert(pe_u32(ram + COUNT) == BASE + DATA + 2 * strlen("R:\\nested\\"));
+
+    wide(PATH, "nested/file.bin");
+    uint32_t current[] = {0, BASE + PATH, BASE + EXTENSION, 1, BASE + DATA, BASE + COUNT};
+    memset(ram + DATA, 0xcc, 24);
+    assert(call("SearchPathW", 6, current) == sizeof full_path);
+    assert(pe_u32(ram + DATA) == 0xcccccccc);
+    current[3] = 64;
+    const uint16_t nested[] = {'n', 'e', 's', 't', 'e', 'd', 0};
+    memcpy(platform.current_dir, nested, sizeof nested);
+    wide(PATH, "file.bin");
+    assert(call("SearchPathW", 6, current) == sizeof full_path - 1);
+    platform.current_dir[0] = 0;
+    memset(ram + DATA, 0xcc, 24);
+    wide(PATH, "nested/missing.ini");
+    assert(!call("SearchPathW", 6, current) && call("GetLastError", 0, NULL) == 2);
+    wide(PATH, "C:\\Windows\\notepad.exe");
+    assert(!call("SearchPathW", 6, current));
+    assert(pe_u32(ram + DATA) == 0xcccccccc);
+}
+
 static void file_calls(void)
 {
     char dir[] = "/tmp/rift86-disk-XXXXXX";
@@ -158,6 +190,7 @@ static void file_calls(void)
     assert(open_file("alias", 0x40000000u, 2) == UINT32_MAX);
     struct stat s;
     assert(stat("nested/file.bin", &s) == 0 && s.st_size == 2);
+    search_path_test();
     assert(!unlink("alias") && !unlink("redirect"));
     rename_delete_test();
     assert(!chdir("/") && !rmdir(dir));
