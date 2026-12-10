@@ -343,7 +343,8 @@ void r86_gdi_forget_dc(R86GdiBridge *gdi, R86GdiObject *object)
 
 static const char *library(unsigned op)
 {
-    if (op <= RELEASE_DC || op == LOAD_BITMAP || op == LOAD_BITMAP_RESOURCE || op == COPY_BITMAP) return "USER32.dll";
+    if (op <= RELEASE_DC || op == LOAD_BITMAP || op == LOAD_BITMAP_RESOURCE ||
+        op == COPY_BITMAP || op == DRAW_TEXT) return "USER32.dll";
     return op >= CREATE_LIST ? "COMCTL32.dll" : "GDI32.dll";
 }
 
@@ -368,7 +369,8 @@ int r86_gdi_dispatch(R86GdiBridge *gdi, const R86ProcessImport *symbol, uint32_t
         [ENUM_FONT] = {"EnumFontsW", 4}, [LOAD_BITMAP] = {"LoadImageW", 6}, [COPY_BITMAP] = {"CopyImage", 5},
         [LOAD_BITMAP_RESOURCE] = {"LoadBitmapW", 2},
         [OBJECT_INFO] = {"GetObjectW", 3}, [CREATE_LIST] = {"ImageList_Create", 5},
-        [ADD_LIST_MASKED] = {"ImageList_AddMasked", 3}, [DESTROY_LIST] = {"ImageList_Destroy", 1}
+        [ADD_LIST_MASKED] = {"ImageList_AddMasked", 3}, [DESTROY_LIST] = {"ImageList_Destroy", 1},
+        [DRAW_TEXT] = {"DrawTextW", 5}
     };
     unsigned op = 0;
     while (op < sizeof apis / sizeof apis[0] && strcmp(symbol->name, apis[op].name)) ++op;
@@ -389,6 +391,7 @@ int r86_gdi_dispatch(R86GdiBridge *gdi, const R86ProcessImport *symbol, uint32_t
     case TEXT_ALIGN: case TEXT_COLOR: case BACKGROUND_COLOR: case BACKGROUND_MODE: case MAP_MODE:
         *value = drawing_mode(gdi, op, a); break;
     case ENUM_FONT: return r86_gdi_enum_fonts(gdi, a, value);
+    case DRAW_TEXT: return r86_gdi_font(gdi, op, a, value);
     default: return op >= LOAD_BITMAP ? r86_gdi_images(gdi, op, a, value)
                                      : r86_gdi_font(gdi, op, a, value);
     }

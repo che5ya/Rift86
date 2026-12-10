@@ -432,6 +432,29 @@ static void test_font(void)
     assert(draw(dll, "DeleteDC", &dc, 1) && !draw(dll, "DeleteDC", &dc, 1));
 }
 
+static void test_formatted_text(void)
+{
+    uint32_t dc = draw("GDI32.dll", "CreateCompatibleDC", (uint32_t[]){0}, 1);
+    const uint32_t text = BASE + 0x741, rect = BASE + 0x780;
+    text_at(text - BASE, "Test");
+    uint32_t args[] = {dc, text, UINT32_MAX, rect, 0x0c20}; /* CALCRECT | NOPREFIX | SINGLELINE */
+    memset(ram + rect - BASE, 0, 20);
+    r86_put_u32(ram + rect - BASE + 16, 0x12345678);
+    assert(draw("USER32.dll", "DrawTextW", args, 5));
+    uint32_t full_width = pe_u32(ram + rect - BASE + 8);
+    assert(full_width && pe_u32(ram + rect - BASE + 12));
+    args[2] = 2;
+    assert(draw("USER32.dll", "DrawTextW", args, 5));
+    assert(pe_u32(ram + rect - BASE + 8) < full_width);
+    assert(pe_u32(ram + rect - BASE + 16) == 0x12345678);
+    args[3] = BASE + sizeof ram - 15;
+    for (unsigned i = 0; i < 5; ++i) r86_put_u32(ram + 4*i, args[i]);
+    R86ProcessImport symbol = {"USER32.dll", "DrawTextW"};
+    uint32_t count = 5, value = 0;
+    assert(r86_gdi_dispatch(&gdi, &symbol, BASE, &count, &value) == -1 && value == args[3]);
+    assert(draw("GDI32.dll", "DeleteDC", &dc, 1));
+}
+
 static void test_bitmap(void)
 {
     const unsigned root = 0x800, dib = root + 88, object = 0x500;
@@ -487,6 +510,7 @@ int main(void)
 #endif
     install_classes();
     test_font();
+    test_formatted_text();
     test_status_bar();
     test_toolbar();
     test_dialog_item();

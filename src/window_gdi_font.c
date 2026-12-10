@@ -168,12 +168,55 @@ static int text_extent(R86GdiBridge *gdi, R86GdiObject *dc, R86GdiOp op, const u
     return 1;
 }
 
+static int formatted_text(R86GdiBridge *gdi, R86GdiObject *dc, const uint32_t *a, uint32_t *value)
+{
+    int32_t count = (int32_t)a[2];
+    uint32_t flags = a[4];
+    if (!count || count < -1 || count > 32767 || (flags & 0x10000)) return 1; /* DT_MODIFYSTRING */
+    R86Process *p = gdi->window->process;
+    uint8_t *rect = r86_process_span(p, a[3], 16, 1);
+    if (!rect) return fault(value, a[3]);
+    uint16_t *text = NULL;
+    if (count == -1) {
+        int status = r86_window_dup_text(gdi->window, a[1], &text, value);
+        if (status != 1) return status < 0 ? -1 : 1;
+        for (count = 0; text[count]; ++count) { }
+    } else {
+        const uint8_t *input = r86_process_span(p, a[1], (size_t)count * 2, 0);
+        if (!input) return fault(value, a[1]);
+        text = malloc(((size_t)count + 1) * sizeof *text);
+        if (!text) return 1;
+        for (int32_t i = 0; i < count; ++i) text[i] = pe_u16(input + 2*i);
+        text[count] = 0;
+    }
+#ifdef _WIN32
+    RECT native = {(int32_t)pe_u32(rect), (int32_t)pe_u32(rect + 4),
+                   (int32_t)pe_u32(rect + 8), (int32_t)pe_u32(rect + 12)};
+    *value = (uint32_t)DrawTextW((HDC)dc->native, (const WCHAR *)text, count, &native, flags);
+    const uint32_t fields[] = {(uint32_t)native.left, (uint32_t)native.top,
+                               (uint32_t)native.right, (uint32_t)native.bottom};
+    for (unsigned i = 0; i < 4; ++i) r86_put_u32(rect + 4*i, fields[i]);
+#else
+    if (count) {
+        uint32_t h = font_height(gdi, dc);
+        if (flags & 0x400) { /* DT_CALCRECT, headless single-line estimate. */
+            r86_put_u32(rect + 8, pe_u32(rect) + (uint32_t)count * ((h + 1) / 2));
+            r86_put_u32(rect + 12, pe_u32(rect + 4) + h);
+        }
+        *value = h;
+    }
+#endif
+    free(text);
+    return 1;
+}
+
 int r86_gdi_font(R86GdiBridge *gdi, R86GdiOp op, const uint32_t *a, uint32_t *value)
 {
     *value = 0;
     if (op == CREATE_FONT_A || op == CREATE_FONT_W) return create_font(gdi, op == CREATE_FONT_W, a[0], value);
     R86GdiObject *dc = r86_gdi_dc(gdi, a[0]);
     if (!dc) return 1;
+    if (op == DRAW_TEXT) return formatted_text(gdi, dc, a, value);
     if (op == FONT_METRICS) return metrics(gdi, dc, a[1], value);
     if (op == TEXT_EXTENT_A || op == TEXT_EXTENT_W) return text_extent(gdi, dc, op, a, value);
     return text_size(gdi, dc, op, a, value);
