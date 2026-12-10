@@ -17,7 +17,7 @@ typedef struct {
     const unsigned *active_workers;
     int (*idle)(void *, uint32_t);
     void *idle_context;
-    uint32_t next_atom, next_hwnd, next_menu, next_layout;
+    uint32_t next_atom, next_hwnd, next_menu, next_layout, next_timer;
 #ifndef _WIN32
     uint32_t focused_window;
 #endif

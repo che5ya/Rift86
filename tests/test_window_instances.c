@@ -199,6 +199,17 @@ static void test_default_messages(void)
     assert(value == bad_text[3] && words == 4);
 }
 
+static void test_owned_timers(void)
+{
+    assert(!invoke("KillTimer", (uint32_t[]){parent, 54}, 2));
+    assert(invoke("SetTimer", (uint32_t[]){parent, 54, 5000, 0}, 4));
+    assert(!invoke("KillTimer", (uint32_t[]){child, 54}, 2));
+    assert(invoke("SetTimer", (uint32_t[]){parent, 54, 10000, 0}, 4));
+    assert(!invoke("SetTimer", (uint32_t[]){parent, 55, 5000, GUEST_PROC}, 4));
+    assert(invoke("KillTimer", (uint32_t[]){parent, 54}, 2));
+    assert(!invoke("KillTimer", (uint32_t[]){parent, 54}, 2));
+}
+
 static void test_edit_control(void)
 {
     const uint32_t edit = create_control("Edit", 88);
@@ -406,6 +417,7 @@ int main(void)
     test_edit_control();
     test_class_cursor();
     test_default_messages();
+    test_owned_timers();
     test_tabs();
     test_bitmap();
     r86_gdi_close(&gdi);

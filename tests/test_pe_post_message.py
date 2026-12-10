@@ -17,8 +17,12 @@ LIBRARIES = (
     ('KERNEL32.dll', ('CreateThread', 'WaitForSingleObject', 'CloseHandle', 'GetCurrentThreadId')),
 )
 IAT = 0x80
-IMPORTS = {name: IAT + dll * 0x24 + i * 4
-           for dll, (_, names) in enumerate(LIBRARIES) for i, name in enumerate(names)}
+def import_slots(libraries):
+    return {name: IAT + dll * 0x24 + i * 4
+            for dll, (_, names) in enumerate(libraries) for i, name in enumerate(names)}
+
+
+IMPORTS = import_slots(LIBRARIES)
 WINDOW, OTHER, HANDLE, MSG, PROC_THREAD, MAIN_THREAD, OBSERVED, STACK = (
     0x1d0, 0x1d4, 0x1d8, 0x1e0, 0x200, 0x204, 0x208, 0x20c)
 CLASS, WC, PAYLOAD = 0x230, 0x270, 0x2b0
@@ -75,7 +79,6 @@ def message_code():
 
 
 def post_message_fixture(*, invalid_tail=False):
-    pe = fixture()
     main = message_code()
     worker = call('PostMessageW', saved(WINDOW), TASK, 11, va(PAYLOAD)) + guard(0, 33, RET4, nonzero=True)
     worker += b'\x31\xc0' + RET4
@@ -85,14 +88,20 @@ def post_message_fixture(*, invalid_tail=False):
     # The negative route jumps to a zero-argument API from a four-argument WNDPROC.
     default = 'GetCurrentThreadId' if invalid_tail else 'DefWindowProcW'
     proc += b'\xff\x25' + dword(va(IMPORTS[default]))
+    return window_message_image(main, worker, proc, LIBRARIES)
+
+
+def window_message_image(main, worker, proc, libraries):
+    pe = fixture()
     code = pe[TEXT_RAW:TEXT_RAW + ENTRY_OFFSET] + main
     assert len(code) <= WORKER_RVA - TEXT_RVA
     code = code.ljust(WORKER_RVA - TEXT_RVA, b'\xcc') + worker
     code = code.ljust(PROC_RVA - TEXT_RVA, b'\xcc') + proc
     data = bytearray(0x400)
     offset = 0x100
-    for i, (dll, names) in enumerate(LIBRARIES):
+    for i, (dll, names) in enumerate(libraries):
         lookup, iat, library = 0x40 + i*0x24, IAT + i*0x24, 0xc0 + i*0x10
+        assert len(names) < 9
         raw = dll.encode('ascii') + b'\0'
         data[library:library + len(raw)] = raw
         struct.pack_into('<IIIII', data, i*20, DATA_RVA + lookup, 0, 0, DATA_RVA + library, DATA_RVA + iat)
@@ -107,8 +116,8 @@ def post_message_fixture(*, invalid_tail=False):
     data[CLASS:CLASS + len(label)] = label
     struct.pack_into('<10I', data, WC, 0, BASE + PROC_RVA, 0, 0, BASE, 0, 0, 0, 0, va(CLASS))
     struct.pack_into('<I', data, PAYLOAD, 42)
-    struct.pack_into('<II', pe, OPTIONAL + 104, DATA_RVA, 60)
-    struct.pack_into('<II', pe, OPTIONAL + 192, DATA_RVA + IAT, 0x38)
+    struct.pack_into('<II', pe, OPTIONAL + 104, DATA_RVA, 20 * (len(libraries) + 1))
+    struct.pack_into('<II', pe, OPTIONAL + 192, DATA_RVA + IAT, iat - IAT + 4 * (len(names) + 1))
     struct.pack_into('<II', pe, OPTIONAL + 4, 0x600, len(data))
     struct.pack_into('<I', pe, SECTIONS + 8, len(code))
     struct.pack_into('<I', pe, SECTIONS + 16, 0x600)

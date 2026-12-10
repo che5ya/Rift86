@@ -20,6 +20,7 @@ from test_pe_menu import menu_fixture
 from test_pe_post_message import post_message_fixture
 from test_pe_tls import tls_fixture
 from test_pe_threads import thread_fixture, thread_static_tls_fixture
+from test_pe_timer import timer_fixture
 from test_pe_temp import temp_fixture
 from test_pe_registry import registry_fixture
 from test_pe_scrollbar import scrollbar_fixture
@@ -147,6 +148,7 @@ def main():
     files["window-style-control.exe"] = window_style_fixture()
     files["post-message-control.exe"] = post_message_fixture()
     files["network-path-control.exe"] = network_path_fixture()
+    files["window-timer-control.exe"] = timer_fixture()
     for source, name in (("sumatra_test.cmd", "run-test.cmd"), ("sumatra_release.ps1", "get-guest.ps1")):
         files[name] = (TESTS / source).read_text(encoding="ascii").replace("\n", "\r\n").encode("ascii")
     files["SHA256.txt"] = "".join(

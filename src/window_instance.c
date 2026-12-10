@@ -42,7 +42,7 @@ static uint32_t callback(void *context, uint32_t message, uint32_t wp, uint32_t 
     return invoke_proc(w, w->wndproc, message, wp, lp);
 }
 
-int r86_window_deliver_posted(R86WindowBridge *b, const uint32_t *fields, uint32_t *value)
+int r86_window_deliver_queued(R86WindowBridge *b, const uint32_t *fields, uint32_t *value)
 {
     R86Window *w = r86_window_lookup(b, fields[0]);
     if (w && w->wndproc) *value = callback(w, fields[1], fields[2], fields[3]);
@@ -94,6 +94,7 @@ static int create(R86WindowBridge *b, const uint32_t *a, R86ControlKind kind, ui
     if (a[9] && !(a[3] & WS_CHILD_GUEST)) return 1; /* Native guest menus require their own handle mapping. */
     R86Window *w = unused(b);
     if (!w) return 1;
+    r86_window_timers_close(w);
     r86_window_toolbar_close(w);
     r86_window_tab_close(w);
     *w = (R86Window){.bridge=b, .wc=wc, .wndproc=wc ? wc->wndproc : 0, .hwnd=b->next_hwnd++,
@@ -142,6 +143,7 @@ static int destroy(R86Window *w)
     }
     callback(w, 0x82, 0, 0); /* WM_NCDESTROY */
     if (!r86_window_host_destroy(&w->host)) return 0;
+    r86_window_timers_close(w);
     r86_window_queue_forget(w->bridge, w->hwnd);
     r86_window_menu_destroyed(w->bridge, w->menu);
     w->menu = 0;

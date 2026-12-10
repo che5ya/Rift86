@@ -21,7 +21,7 @@ typedef struct {
 struct R86WindowQueue {
     uint8_t guest[MSG_BYTES];
     const void *reader;
-    int from_guest;
+    int dispatch_guest;
     int quit;
     uint32_t exit_code;
     R86PostedQueue posted;
@@ -123,7 +123,7 @@ static void native_fields(R86WindowBridge *b, const MSG *msg, uint32_t *fields)
 
 typedef struct {
     uint32_t fields[7];
-    bool from_guest;
+    bool dispatch_guest;
 #ifdef _WIN32
     MSG native;
 #endif
@@ -136,7 +136,7 @@ static int next_message(R86WindowBridge *b, const uint32_t *a, bool peek, Messag
         R86Window *filter = r86_window_lookup(b, a[1]);
         if (a[1] && !filter) return -1;
         if (r86_window_take_post(b, &b->queue->posted, a, !peek || (a[4] & 1), message->fields)) {
-            message->from_guest = true;
+            message->dispatch_guest = true;
             return 1;
         }
         bool worker = b->active_workers && *b->active_workers;
@@ -150,6 +150,10 @@ static int next_message(R86WindowBridge *b, const uint32_t *a, bool peek, Messag
             continue;
         }
         native_fields(b, &message->native, message->fields);
+        if (message->native.message == WM_TIMER && !message->native.lParam) {
+            R86Window *owner = r86_window_lookup(b, message->fields[0]);
+            message->dispatch_guest = r86_window_timer_id(owner, message->native.wParam, &message->fields[2]);
+        }
         return 1;
 #else
         if (b->queue->quit) {
@@ -177,7 +181,7 @@ static int get_message(R86WindowBridge *b, const uint32_t *a, bool peek, uint32_
     if (read <= 0) { *value = peek ? 0 : (uint32_t)read; return 1; }
     struct R86WindowQueue *q = b->queue;
     q->reader = &message_reader;
-    q->from_guest = msg.from_guest;
+    q->dispatch_guest = msg.dispatch_guest;
 #ifdef _WIN32
     q->msg = msg.native;
 #endif
@@ -189,7 +193,7 @@ static int get_message(R86WindowBridge *b, const uint32_t *a, bool peek, uint32_
 }
 
 enum { LOAD_ACCEL, GET_MSG, TRANSLATE_MSG, DISPATCH_MSG, TRANSLATE_ACCEL, POST_QUIT,
-       PEEK_MSG, POST_MSG };
+       PEEK_MSG, POST_MSG, SET_TIMER, KILL_TIMER };
 static int handle_message(R86WindowBridge *b, unsigned op, const uint32_t *a, uint32_t *value)
 {
     uint32_t va = a[op == TRANSLATE_ACCEL ? 2 : 0];
@@ -197,12 +201,12 @@ static int handle_message(R86WindowBridge *b, unsigned op, const uint32_t *a, ui
     if (!msg) return fault(value, va);
     struct R86WindowQueue *queue = b->queue;
     if (queue->reader != &message_reader || memcmp(msg, queue->guest, sizeof queue->guest)) return 1;
-    if (queue->from_guest) {
+    if (queue->dispatch_guest) {
         if (op != DISPATCH_MSG) return 1;
         uint32_t fields[4];
         for (unsigned i = 0; i < 4; ++i) fields[i] = pe_u32(msg + i * 4);
         queue->reader = NULL;
-        return r86_window_deliver_posted(b, fields, value);
+        return r86_window_deliver_queued(b, fields, value);
     }
 #ifdef _WIN32
     if (op == TRANSLATE_ACCEL) {
@@ -233,7 +237,8 @@ int r86_window_queue_dispatch(R86WindowBridge *b, const char *name, uint32_t va,
         [LOAD_ACCEL] = {"LoadAcceleratorsW", 2}, [GET_MSG] = {"GetMessageW", 4},
         [TRANSLATE_MSG] = {"TranslateMessage", 1}, [DISPATCH_MSG] = {"DispatchMessageW", 1},
         [TRANSLATE_ACCEL] = {"TranslateAcceleratorW", 3}, [POST_QUIT] = {"PostQuitMessage", 1},
-        [PEEK_MSG] = {"PeekMessageW", 5}, [POST_MSG] = {"PostMessageW", 4}
+        [PEEK_MSG] = {"PeekMessageW", 5}, [POST_MSG] = {"PostMessageW", 4},
+        [SET_TIMER] = {"SetTimer", 4}, [KILL_TIMER] = {"KillTimer", 2}
     };
     unsigned op = 0;
     while (op < sizeof exports / sizeof exports[0] && strcmp(name, exports[op].name)) ++op;
@@ -245,6 +250,10 @@ int r86_window_queue_dispatch(R86WindowBridge *b, const char *name, uint32_t va,
     for (unsigned i = 0; i < words; ++i) a[i] = pe_u32(frame + i * 4);
     *argc = words;
     *value = 0;
+    if (op == SET_TIMER || op == KILL_TIMER) {
+        *value = r86_window_timer(b, a, op == SET_TIMER);
+        return 1;
+    }
     if (!b->queue) b->queue = calloc(1, sizeof *b->queue);
     if (!b->queue) return 0;
     switch (op) {

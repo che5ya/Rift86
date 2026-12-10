@@ -23,6 +23,7 @@ void r86_window_bridge_close(R86WindowBridge *b)
     for (unsigned i = 0; i < R86_WINDOWS; ++i) b->objects->windows[i].host.accept_input = 0;
     for (unsigned i = R86_WINDOWS; i--;) {
         R86Window *w = &b->objects->windows[i];
+        r86_window_timers_close(w);
         r86_window_host_close(&w->host);
         r86_window_toolbar_close(w);
         r86_window_tab_close(w);

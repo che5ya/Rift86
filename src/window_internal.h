@@ -40,6 +40,7 @@ typedef struct {
 #endif
     uint32_t control_images[3];
     uint32_t menu;
+    struct R86Timer *timers;
     int destroying;
     uint8_t extra[R86_WINDOW_EXTRA];
 } R86Window;
@@ -58,7 +59,7 @@ int r86_window_class(R86WindowBridge *b, uint32_t id, R86WindowClass **wc, uint3
 int r86_window_instance(R86WindowBridge *b, const char *name, const uint32_t *a, uint32_t *value);
 R86Window *r86_window_lookup(R86WindowBridge *b, uint32_t id);
 R86Window *r86_window_find(R86WindowBridge *b, uint32_t id);
-int r86_window_deliver_posted(R86WindowBridge *b, const uint32_t *fields, uint32_t *value);
+int r86_window_deliver_queued(R86WindowBridge *b, const uint32_t *fields, uint32_t *value);
 R86ControlKind r86_window_control_kind(const uint16_t *name);
 int r86_window_toolbar(R86Window *w, const uint32_t *a, uint32_t *value);
 void r86_window_toolbar_close(R86Window *w);
@@ -84,6 +85,9 @@ int r86_window_take_post(R86WindowBridge *b, R86PostedQueue *q, const uint32_t *
 void r86_window_posts_forget(R86PostedQueue *q, uint32_t hwnd);
 void r86_window_queue_close(R86WindowBridge *b);
 void r86_window_queue_forget(R86WindowBridge *b, uint32_t hwnd);
+uint32_t r86_window_timer(R86WindowBridge *b, const uint32_t *args, int start);
+int r86_window_timer_id(R86Window *w, uintptr_t native_id, uint32_t *id);
+void r86_window_timers_close(R86Window *w);
 int r86_window_queue_dispatch(R86WindowBridge *b, const char *name, uint32_t args_va,
                                uint32_t *argc, uint32_t *value);
 int r86_window_geometry(R86WindowBridge *b, const char *name, uint32_t args_va,

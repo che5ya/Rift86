@@ -29,6 +29,7 @@ on:
       - 'tests/test_pe_bitops.py'
       - 'tests/test_pe_defer.py'
       - 'tests/test_pe_post_message.py'
+      - 'tests/test_pe_timer.py'
       - 'tests/test_pe_file_meta.py'
       - 'tests/test_pe_system_time.py'
       - 'tests/test_process_lookup_cli.py'
@@ -67,7 +68,7 @@ jobs:
             $note = ($key -join "`n").Replace('%','%25').Replace("`r",'%0D').Replace("`n",'%0A')
             $label = if ($code) { 'error' } else { 'notice' }
             Write-Output "::${label} title=$route SumatraPDF (exit $code)::$note"
-            $app = @($lines | Select-String -Pattern '^\[network-path-control\]' -Context 0,600 | ForEach-Object { $_.Context.PostContext })
+            $app = @($lines | Select-String -Pattern '^\[window-timer-control\]' -Context 0,600 | ForEach-Object { $_.Context.PostContext })
             $trace = @($app | Where-Object { $_ -cmatch '^stage=thread|^stage=entry|^stage=import|^stage=window|^stage=control|^stage=queue' } | Select-Object -Last 24)
             if ($trace.Count) {
               $note = ($trace -join "`n").Replace('%','%25').Replace("`r",'%0D').Replace("`n",'%0A')
