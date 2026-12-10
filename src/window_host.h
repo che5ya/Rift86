@@ -39,6 +39,7 @@ typedef struct {
     R86WindowHost *parent;
     uint32_t child_id;
     R86ControlKind control;
+    int message_only;
 } R86WindowPlacement;
 
 /* Icons and the cursor are translated resources. A background brush may be

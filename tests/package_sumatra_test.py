@@ -17,6 +17,7 @@ from test_pe_gdiplus import gdiplus_drawing_fixture, gdiplus_path_fixture, gdipl
 from test_pe_gdi_pattern import pattern_fixture
 from test_pe_heap import heap_fixture
 from test_pe_menu import menu_fixture
+from test_pe_post_message import post_message_fixture
 from test_pe_tls import tls_fixture
 from test_pe_threads import thread_fixture, thread_static_tls_fixture
 from test_pe_temp import temp_fixture
@@ -144,6 +145,7 @@ def main():
     files["defer-control.exe"] = defer_fixture()
     files["edit-modify-control.exe"] = edit_modify_fixture()
     files["window-style-control.exe"] = window_style_fixture()
+    files["post-message-control.exe"] = post_message_fixture()
     for source, name in (("sumatra_test.cmd", "run-test.cmd"), ("sumatra_release.ps1", "get-guest.ps1")):
         files[name] = (TESTS / source).read_text(encoding="ascii").replace("\n", "\r\n").encode("ascii")
     files["SHA256.txt"] = "".join(

@@ -34,6 +34,24 @@ void r86_window_bridge_close(R86WindowBridge *b)
     r86_window_menu_close(b);
 }
 
+/* Only posting may look up a window owned by another guest thread. The
+ * execution gate protects these records, and this lookup calls no host APIs. */
+R86Window *r86_window_find(R86WindowBridge *b, uint32_t id)
+{
+    if (!b->objects || !id) return NULL;
+    for (unsigned i = 0; i < R86_WINDOWS; ++i) {
+        R86Window *w = b->objects->windows+i;
+        if (w->hwnd == id && w->host.window) return w;
+    }
+    return NULL;
+}
+
+R86Window *r86_window_lookup(R86WindowBridge *b, uint32_t id)
+{
+    R86Window *w = r86_window_find(b, id);
+    return w && r86_window_host_live(&w->host) ? w : NULL;
+}
+
 const uint8_t *r86_window_span(const R86PeImage *image, uint32_t va, size_t bytes)
 {
     if (!va || va < image->base) return NULL;

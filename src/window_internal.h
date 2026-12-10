@@ -57,6 +57,8 @@ int r86_window_dup_text(R86WindowBridge *b, uint32_t va, uint16_t **out, uint32_
 int r86_window_class(R86WindowBridge *b, uint32_t id, R86WindowClass **wc, uint32_t *value);
 int r86_window_instance(R86WindowBridge *b, const char *name, const uint32_t *a, uint32_t *value);
 R86Window *r86_window_lookup(R86WindowBridge *b, uint32_t id);
+R86Window *r86_window_find(R86WindowBridge *b, uint32_t id);
+int r86_window_deliver_posted(R86WindowBridge *b, const uint32_t *fields, uint32_t *value);
 R86ControlKind r86_window_control_kind(const uint16_t *name);
 int r86_window_toolbar(R86Window *w, const uint32_t *a, uint32_t *value);
 void r86_window_toolbar_close(R86Window *w);
@@ -72,7 +74,16 @@ void r86_window_apply_class_cursor(R86Window *w);
 int r86_window_input_dispatch(R86WindowBridge *b, const char *name, uint32_t va,
                                uint32_t *argc, uint32_t *value);
 int r86_window_control_message(R86Window *w, const uint32_t *a, uint32_t *value);
+typedef struct {
+    struct Posted *posts, **tail;
+    unsigned count;
+} R86PostedQueue;
+uint32_t r86_window_post(R86WindowBridge *b, R86PostedQueue *q, const uint32_t *a);
+int r86_window_take_post(R86WindowBridge *b, R86PostedQueue *q, const uint32_t *a,
+                         int remove, uint32_t *fields);
+void r86_window_posts_forget(R86PostedQueue *q, uint32_t hwnd);
 void r86_window_queue_close(R86WindowBridge *b);
+void r86_window_queue_forget(R86WindowBridge *b, uint32_t hwnd);
 int r86_window_queue_dispatch(R86WindowBridge *b, const char *name, uint32_t args_va,
                                uint32_t *argc, uint32_t *value);
 int r86_window_geometry(R86WindowBridge *b, const char *name, uint32_t args_va,

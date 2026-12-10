@@ -184,7 +184,7 @@ static uint16_t register_class(const uint16_t *name, uint32_t style, const R86Wi
 
 static void *create_window(R86WindowHost *host, R86WindowHostClass *cls, const R86WindowPlacement *p)
 {
-    HWND parent = p->parent ? (HWND)p->parent->window : NULL;
+    HWND parent = p->message_only ? HWND_MESSAGE : p->parent ? (HWND)p->parent->window : NULL;
     HMENU menu = (HMENU)(uintptr_t)p->child_id;
     static const WCHAR *const classes[] = {
         [R86_CONTROL_STATUS] = STATUSCLASSNAMEW, [R86_CONTROL_TOOLBAR] = TOOLBARCLASSNAMEW,

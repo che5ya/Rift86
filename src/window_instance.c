@@ -12,16 +12,7 @@ enum { WM_CREATE_GUEST = 1, WM_NCCREATE_GUEST = 0x81, CS32_BYTES = 48 };
 #define WS_CHILD_GUEST UINT32_C(0x40000000)
 #define WS_VISIBLE_GUEST UINT32_C(0x10000000)
 #define CONTROL_PROC_BASE UINT32_C(0x77000000)
-
-R86Window *r86_window_lookup(R86WindowBridge *b, uint32_t id)
-{
-    if (!b->objects || !id) return NULL;
-    for (unsigned i = 0; i < R86_WINDOWS; ++i) {
-        R86Window *w = b->objects->windows+i;
-        if (w->hwnd == id && r86_window_host_live(&w->host)) return w;
-    }
-    return NULL;
-}
+#define HWND_MESSAGE_GUEST UINT32_C(0xfffffffd)
 
 static R86Window *unused(R86WindowBridge *b)
 {
@@ -49,6 +40,15 @@ static uint32_t callback(void *context, uint32_t message, uint32_t wp, uint32_t 
 {
     R86Window *w = context;
     return invoke_proc(w, w->wndproc, message, wp, lp);
+}
+
+int r86_window_deliver_posted(R86WindowBridge *b, const uint32_t *fields, uint32_t *value)
+{
+    R86Window *w = r86_window_lookup(b, fields[0]);
+    if (w && w->wndproc) *value = callback(w, fields[1], fields[2], fields[3]);
+    if (b->callback_error.status == R86_RETURNED) return 1;
+    *value = b->callback_error.instruction_address;
+    return -1;
 }
 
 /* Native creation processes its own CREATESTRUCTW. The x86 WNDPROC sees
@@ -88,15 +88,16 @@ static int create(R86WindowBridge *b, const uint32_t *a, R86ControlKind kind, ui
         int read = r86_window_text(b, a[2], title, sizeof title/sizeof *title, value);
         if (read < 1) return read < 0 ? -1 : 1;
     }
-    R86Window *parent = r86_window_lookup(b, a[8]);
-    if ((a[8] || (a[3] & WS_CHILD_GUEST)) && !parent) return 1;
+    int message_only = a[8] == HWND_MESSAGE_GUEST;
+    R86Window *parent = message_only ? NULL : r86_window_lookup(b, a[8]);
+    if (!parent && ((a[3] & WS_CHILD_GUEST) || (a[8] && !message_only))) return 1;
     if (a[9] && !(a[3] & WS_CHILD_GUEST)) return 1; /* Native guest menus require their own handle mapping. */
     R86Window *w = unused(b);
     if (!w) return 1;
     r86_window_toolbar_close(w);
     r86_window_tab_close(w);
     *w = (R86Window){.bridge=b, .wc=wc, .wndproc=wc ? wc->wndproc : 0, .hwnd=b->next_hwnd++,
-                     .parent=a[8], .id=a[9], .style=a[3], .ex_style=a[0]};
+                     .parent=parent ? parent->hwnd : 0, .id=a[9], .style=a[3], .ex_style=a[0]};
 #ifndef _WIN32
     w->x = (int32_t)a[4];
     w->y = (int32_t)a[5];
@@ -107,7 +108,7 @@ static int create(R86WindowBridge *b, const uint32_t *a, R86ControlKind kind, ui
 #endif
     R86WindowPlacement place = {.ex_style=a[0], .style=a[3], .x=a[4], .y=a[5],
         .width=a[6], .height=a[7], .title=a[2] ? title : NULL,
-        .parent=parent ? &parent->host : NULL, .child_id=a[9], .control=kind};
+        .parent=parent ? &parent->host : NULL, .child_id=a[9], .control=kind, .message_only=message_only};
     R86WindowHostClass *host_class = wc ? &wc->host : &b->objects->control_class;
     if (kind) r86_window_host_control_class(host_class);
     if (!r86_window_host_create(&w->host, host_class, &place, callback, w)) return 1;
@@ -141,6 +142,7 @@ static int destroy(R86Window *w)
     }
     callback(w, 0x82, 0, 0); /* WM_NCDESTROY */
     if (!r86_window_host_destroy(&w->host)) return 0;
+    r86_window_queue_forget(w->bridge, w->hwnd);
     r86_window_menu_destroyed(w->bridge, w->menu);
     w->menu = 0;
     return 1;
