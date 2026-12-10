@@ -12,7 +12,7 @@ from test_pe_class_cursor import class_cursor_fixture, edit_modify_fixture, wind
 from test_pe_cmpxchg import cmpxchg_fixture
 from test_pe_defer import defer_fixture
 from test_pe_events import named_event_fixture, wait_event_fixture
-from test_pe_file_meta import file_metadata_fixture, network_path_fixture
+from test_pe_file_meta import file_metadata_fixture, mapping_fixture, network_path_fixture
 from test_pe_gdiplus import gdiplus_drawing_fixture, gdiplus_path_fixture, gdiplus_startup_fixture
 from test_pe_gdi_pattern import pattern_fixture
 from test_pe_heap import heap_fixture
@@ -149,6 +149,7 @@ def main():
     files["post-message-control.exe"] = post_message_fixture()
     files["network-path-control.exe"] = network_path_fixture()
     files["window-timer-control.exe"] = timer_fixture()
+    files["mapping-control.exe"] = mapping_fixture()
     for source, name in (("sumatra_test.cmd", "run-test.cmd"), ("sumatra_release.ps1", "get-guest.ps1")):
         files[name] = (TESTS / source).read_text(encoding="ascii").replace("\n", "\r\n").encode("ascii")
     files["SHA256.txt"] = "".join(

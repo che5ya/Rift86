@@ -12,6 +12,7 @@
 #include "process_gui.h"
 #include "process_icons.h"
 #include "process_local.h"
+#include "process_mapping.h"
 #include "process_monitor.h"
 #include "process_registry.h"
 #include "process_snapshot.h"
@@ -39,6 +40,7 @@ typedef struct {
     R86MonitorBridge monitor;
     R86IconBridge icons;
     R86LocalBridge local;
+    R86MappingBridge mapping;
     R86Console console;
     R86FindBridge find;
     unsigned char called[512]; /* One bit per reserved process import slot. */

@@ -41,6 +41,8 @@ uint32_t r86_process_alloc_local(R86Process *process, uint32_t bytes);
 int r86_process_free_local(R86Process *process, uint32_t address);
 uint32_t r86_process_alloc_pages(R86Process *process, uint32_t bytes);
 int r86_process_free_pages(R86Process *process, uint32_t address);
+uint32_t r86_process_alloc_mapping(R86Process *process, uint32_t bytes);
+int r86_process_free_mapping(R86Process *process, uint32_t address);
 int r86_process_free(R86Process *process, uint32_t address);
 uint32_t r86_process_available(const R86Process *process);
 uint8_t *r86_process_span(const R86Process *process, uint32_t va, size_t bytes, int writable);

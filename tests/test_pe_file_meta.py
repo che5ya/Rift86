@@ -10,7 +10,7 @@ from test_file_cli import dword, load_eax, push, store_eax, va
 from test_pe_cli import DATA_RAW, DATA_RVA, ENTRY_OFFSET, OPTIONAL, fixture, return_value
 from test_window_cli import guard
 
-PASS, NETWORK_PASS = 65, 78
+PASS, NETWORK_PASS, MAPPING_PASS = 65, 78, 80
 IMPORTS = ('GetFileAttributesExW', 'GetFileSizeEx', 'GetFileTime', 'SetFilePointerEx',
            'CreateFileW', 'CloseHandle', 'GetLastError')
 LOOKUP, IAT, DLL = 0x30, 0x50, 0x70
@@ -19,11 +19,15 @@ NAME = 'Rift86-pages.pdf'
 
 
 def call(name, *args):
+    return imported_call(IMPORTS, name, *args)
+
+
+def imported_call(imports, name, *args):
     def argument(arg):
         if isinstance(arg, bytes):
             return arg
         return bytes((0x6a, arg)) if 0 <= arg < 128 else push(arg)
-    return b''.join(map(argument, reversed(args))) + b'\xff\x15' + dword(va(IAT + 4 * IMPORTS.index(name)))
+    return b''.join(map(argument, reversed(args))) + b'\xff\x15' + dword(va(IAT + 4 * imports.index(name)))
 
 
 def meta_image(code, imports=IMPORTS, dll=b'KERNEL32.dll'):
@@ -61,6 +65,32 @@ def network_path_fixture(*, invalid=False):
         text = (path + '\0').encode('utf-16-le')
         image[DATA_RAW + pos:DATA_RAW + pos + len(text)] = text
     return image
+
+
+def mapping_fixture():
+    imports = ('CreateFileMappingW', 'MapViewOfFile', 'UnmapViewOfFile', 'CloseHandle')
+    def invoke(name, *args):
+        return imported_call(imports, name, *args)
+    handle, whole, tail, stack = 0x1c0, 0x1c4, 0x1c8, 0x1cc
+    def saved(offset):
+        return load_eax(offset) + b'\x50'
+    code = b'\x8b\xc4' + store_eax(stack)
+    code += invoke('CreateFileMappingW', 0xffffffff, 0, 4, 0, 0x10004, 0)
+    code += guard(0, 1, nonzero=True) + store_eax(handle)
+    code += invoke('MapViewOfFile', saved(handle), 2, 0, 1, 4) + guard(0, 2)
+    code += invoke('MapViewOfFile', saved(handle), 2, 0, 0, 0) + guard(0, 3, nonzero=True) + store_eax(whole)
+    code += invoke('MapViewOfFile', saved(handle), 2, 0, 0x10000, 4)
+    code += guard(0, 4, nonzero=True) + store_eax(tail)
+    code += load_eax(tail) + b'\x8b\x00' + guard(0, 5)
+    code += load_eax(tail) + b'\xc7\x00' + dword(0x12345678)
+    code += invoke('CloseHandle', saved(handle)) + guard(0, 6, nonzero=True)
+    code += load_eax(whole) + b'\x8b\x80' + dword(0x10000) + guard(0x12345678, 7)
+    code += invoke('UnmapViewOfFile', saved(tail)) + guard(0, 8, nonzero=True)
+    code += load_eax(whole) + b'\x8b\x80' + dword(0x10000) + guard(0x12345678, 9)
+    code += invoke('UnmapViewOfFile', saved(whole)) + guard(0, 10, nonzero=True)
+    code += invoke('UnmapViewOfFile', saved(whole)) + guard(0, 11)
+    code += b'\x3b\x25' + dword(va(stack)) + b'\x74\x06' + return_value(12) + return_value(MAPPING_PASS)
+    return meta_image(code, imports)
 
 
 def file_metadata_fixture(size):
@@ -111,6 +141,10 @@ class FileMetaTests(unittest.TestCase):
         run = self.run_image(network_path_fixture(invalid=True))
         self.assertEqual(run.returncode, 1)
         self.assertIn('(access 0x00300000)', run.stderr)
+
+    def test_page_file_mapping_lifetime(self):
+        run = self.run_image(mapping_fixture())
+        self.assertEqual((run.returncode, run.stdout, run.stderr), (MAPPING_PASS, '', ''))
 
     @unittest.skipIf(sys.platform == 'win32', 'Windows requires explicit sparse file setup')
     def test_size_and_position_above_4_gib(self):

@@ -1,4 +1,5 @@
 #include "process_lookup.h"
+#include "process_mapping.h"
 #include "crt_bridge.h"
 #include "oleaut_imports.h"
 #include "process_find.h"
@@ -141,6 +142,7 @@ static int supported(const char *dll, const char *name)
             if (!strcmp(name, apis[i].name)) return 1;
         return r86_ini_supported(name) || r86_lstring_supported(name) || r86_local_supported(name) || r86_startup_supported(name) || r86_platform_supported(name) || r86_kernel_supported(name) ||
                r86_find_supported(name) || r86_event_supported(name) || r86_thread_supported(name) || r86_snapshot_supported(name) ||
+               r86_mapping_supported(name) ||
                !strcmp(name, "SetConsoleCtrlHandler");
     }
     if (r86_same_dll(dll, "advapi32.dll")) return r86_token_supported(name) || r86_registry_supported(name);

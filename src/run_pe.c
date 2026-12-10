@@ -183,6 +183,7 @@ static int run_entry(const R86PeImage *image, int argc, char **argv, int trace)
     imports.monitor.platform = &imports.platform;
     imports.icons.platform = &imports.platform;
     imports.local.platform = &imports.platform;
+    imports.mapping.platform = &imports.platform;
     imports.gui.platform = &imports.platform;
     imports.tokens.platform = &imports.platform;
     imports.registry.platform = &imports.platform;
@@ -246,6 +247,7 @@ done:
     r86_gdi_release_window_dcs(&imports.gdi);
     r86_window_bridge_close(&imports.window);
     r86_gdi_close(&imports.gdi);
+    r86_mapping_close(&imports.mapping);
     r86_icons_close(&imports.icons);
     r86_monitor_close(&imports.monitor);
     r86_win86_unbind();

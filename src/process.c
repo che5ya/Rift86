@@ -5,7 +5,7 @@
 #include <string.h>
 
 /* Owner zero is the default Win32 heap. Private heaps use their handle IDs. */
-enum { RUNTIME_BLOCK = 1, VIRTUAL_PAGES, LOCAL_BLOCK, ENVIRONMENT_BLOCK };
+enum { RUNTIME_BLOCK = 1, VIRTUAL_PAGES, LOCAL_BLOCK, ENVIRONMENT_BLOCK, MAPPING_PAGES };
 
 struct R86Allocation {
     uint32_t va, size, owner;
@@ -57,7 +57,7 @@ static R86Allocation *block_at(R86Process *p, uint32_t va, uint32_t owner)
 
 static uint32_t allocate(R86Process *p, uint32_t size, uint32_t owner)
 {
-    uint32_t mask = owner == VIRTUAL_PAGES ? 65535 : 15;
+    uint32_t mask = owner == VIRTUAL_PAGES || owner == MAPPING_PAGES ? 65535 : 15;
     uint64_t limit = (uint64_t)p->crt + p->image->process_size;
     uint64_t start = (uint64_t)p->crt + R86_CRT_STATIC_BYTES;
     R86Allocation **link = &p->allocations;
@@ -139,15 +139,30 @@ uint32_t r86_process_available(const R86Process *p)
     }
 }
 
-uint32_t r86_process_alloc_pages(R86Process *p, uint32_t bytes)
+static uint32_t allocate_pages(R86Process *p, uint32_t bytes, uint32_t owner)
 {
     if (!bytes || bytes > UINT32_MAX - 4095)
         return 0;
     uint32_t size = (bytes + 4095) & ~UINT32_C(4095);
-    uint32_t va = allocate(p, size, VIRTUAL_PAGES);
+    uint32_t va = allocate(p, size, owner);
     if (va)
         memset(p->image->bytes + (va - p->image->base), 0, size);
     return va;
+}
+
+uint32_t r86_process_alloc_pages(R86Process *p, uint32_t bytes)
+{
+    return allocate_pages(p, bytes, VIRTUAL_PAGES);
+}
+
+uint32_t r86_process_alloc_mapping(R86Process *p, uint32_t bytes)
+{
+    return allocate_pages(p, bytes, MAPPING_PAGES);
+}
+
+int r86_process_free_mapping(R86Process *p, uint32_t va)
+{
+    return va && release(p, va, MAPPING_PAGES);
 }
 
 int r86_process_free_pages(R86Process *p, uint32_t va)

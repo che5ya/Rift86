@@ -70,6 +70,8 @@ static int process_import(RunnerImports *imports, const R86ProcessImport *symbol
     if (!r86_same_dll(symbol->dll, "KERNEL32.dll")) return 0;
     int handled = r86_thread_dispatch(&imports->threads, symbol->name, args_va, argc, value);
     if (handled) return handled;
+    handled = r86_mapping_dispatch(&imports->mapping, symbol->name, args_va, argc, value);
+    if (handled) return handled;
     handled = r86_event_dispatch(&imports->events, symbol->name, args_va, argc, value);
     if (handled) return handled;
     handled = r86_snapshot_dispatch(&imports->snapshots, symbol->name, args_va, argc, value);
