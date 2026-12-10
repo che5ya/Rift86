@@ -65,9 +65,14 @@ namespace Rift86Launcher
 
             timer = new Timer { Interval = 500 };
             timer.Tick += (sender, args) => RefreshOutput();
-            FormClosed += (sender, args) => timer.Dispose();
             UpdateLanguage();
             timer.Start();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && timer != null) timer.Dispose();
+            base.Dispose(disposing);
         }
 
         internal void UpdateLanguage()

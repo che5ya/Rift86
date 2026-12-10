@@ -173,6 +173,8 @@ namespace Rift86Launcher
                     CheckWindow("preferences", () => new SettingsWindow(history, runtime, language));
                     CheckWindow("run log", () => new LogWindow(language, history, run, () => Task.FromResult(0), () => { }),
                         korean ? "실행 로그" : "Run log");
+                    System.Threading.Thread.Sleep(550);
+                    Application.DoEvents();
                 }
             }
         }
