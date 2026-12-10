@@ -157,6 +157,7 @@ namespace Rift86Launcher
 
         static void CheckWindows(string root, string runnerFolder)
         {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
             Application.EnableVisualStyles();
             using (var history = new RunHistory(root))
             {
@@ -166,25 +167,27 @@ namespace Rift86Launcher
                 {
                     history.SaveSettings(new Preferences { Korean = korean, Debug = korean });
                     var language = new Language { Korean = korean };
-                    Console.WriteLine(korean ? "Constructing Korean windows" : "Constructing English windows");
-                    using (var main = new MainWindow(history, runtime))
-                    using (var launch = new LaunchWindow(language, run.Options, korean))
-                    using (var settings = new SettingsWindow(history, runtime, language))
-                    using (var log = new LogWindow(language, history, run, () => Task.FromResult(0), () => { }))
-                    {
-                        Console.WriteLine("Opening the four windows");
-                        main.Show();
-                        launch.Show();
-                        settings.Show();
-                        log.Show();
-                        Console.WriteLine("Processing pending window messages");
-                        Application.DoEvents();
-                        Require(main.Visible && launch.Visible && settings.Visible && log.Visible,
-                            "Expected all windows to open");
-                        Require(log.Text.StartsWith(korean ? "실행 로그" : "Run log", StringComparison.Ordinal),
-                            "Log language did not follow preferences");
-                    }
+                    Console.WriteLine(korean ? "Checking Korean windows" : "Checking English windows");
+                    CheckWindow("recent runs", () => new MainWindow(history, runtime));
+                    CheckWindow("run settings", () => new LaunchWindow(language, run.Options, korean));
+                    CheckWindow("preferences", () => new SettingsWindow(history, runtime, language));
+                    CheckWindow("run log", () => new LogWindow(language, history, run, () => Task.FromResult(0), () => { }),
+                        korean ? "실행 로그" : "Run log");
                 }
+            }
+        }
+
+        static void CheckWindow(string title, Func<Form> create, string localizedTitle = null)
+        {
+            Console.WriteLine("Constructing " + title);
+            using (Form form = create())
+            {
+                Console.WriteLine("Showing " + title);
+                form.Show();
+                Application.DoEvents();
+                Require(form.Visible, "Window did not open: " + title);
+                Require(localizedTitle == null || form.Text.StartsWith(localizedTitle, StringComparison.Ordinal),
+                    "Unexpected language: " + title);
             }
         }
 

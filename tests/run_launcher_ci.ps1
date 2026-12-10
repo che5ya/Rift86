@@ -10,5 +10,7 @@ if (!$finished) { Stop-Process -Id $process.Id -Force }
 $lines = @(Get-Content -LiteralPath $stdout, $stderr)
 $lines | Write-Output
 $summary = ($lines | Select-Object -Last 10) -join ' | '
-if (!$finished) { throw "Launcher check timed out ($Mode). $summary" }
-if ($process.ExitCode -ne 0) { throw "Launcher check failed ($Mode). $summary" }
+if (!$finished -or $process.ExitCode -ne 0) {
+    Write-Output "::error title=Launcher check ${Mode}::$summary"
+    exit 1
+}
