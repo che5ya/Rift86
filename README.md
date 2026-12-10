@@ -118,7 +118,7 @@ Extract `build/Rift86-SurfaceRT-Notepad2.zip` on Surface RT and run `run-test.cm
 
 ## SumatraPDF 3.1.2 viewing trial
 
-Build the Surface RT ZIP with `make device-sumatra-test` using the ARM32 toolchain below. Extract `build/Rift86-SurfaceRT-SumatraPDF.zip` into a fresh directory and run `run-test.cmd` with a visible desktop. The script runs forty-nine controls before starting the original portable i386 SumatraPDF from the publisher. It downloads and verifies the pinned ZIP if `SumatraPDF-3.1.2.zip` is absent beside the script. Each run uses a fresh working directory and its own viewer settings.
+Build the Surface RT ZIP with `make device-sumatra-test` using the ARM32 toolchain below. Extract `build/Rift86-SurfaceRT-SumatraPDF.zip` into a fresh directory and run `run-test.cmd` with a visible desktop. The script runs fifty controls before starting the original portable i386 SumatraPDF from the publisher. It downloads and verifies the pinned ZIP if `SumatraPDF-3.1.2.zip` is absent beside the script. Each run uses a fresh working directory and its own viewer settings.
 
 The trial opens a generated PDF, checks that the last page is the third by its rendered marker, navigates to pages 2 and 3, checks that 200% zoom increases the rendered area of a colored marker, closes the viewer, and verifies page 1 again in a fresh process. See `result.txt` for each stage, the captured Rift86 trace and any skipped checks. [Test driver](tests/sumatra_driver.c) · [Windows reference workflow](.github/workflows/windows-sumatra-reference.yml)
 
@@ -236,7 +236,15 @@ At `f0c6c7e`, Windows x64 Rift86 passed all forty-seven controls. SumatraPDF com
 
 At `1279d99`, Windows x64 Rift86 passed all forty-eight controls. SumatraPDF continued past `EM_SETMODIFY` to `USER32!SetWindowLongW` at `0x004aa741`. The first page had yet to render. The native x86 reference passed the edit state control and all seven viewing stages. [Windows trial](https://github.com/che5ya/Rift86/actions/runs/48547351934/job/149154903421)
 
-At `fdab9bb`, Windows x64 Rift86 passed all forty-nine controls. SumatraPDF updated the window styles, restored the caret, and reached `USER32!PostMessageW` at `0x004b3361`. The driver recorded `[open] BLOCKED` before the first page. The native x86 reference passed the window style control and all seven viewing stages. The ARM32 build awaits a device run. [Windows trial](https://github.com/che5ya/Rift86/actions/runs/48547999616/job/149157180000)
+At `fdab9bb`, Windows x64 Rift86 passed all forty-nine controls. SumatraPDF updated the window styles, restored the caret, and reached `USER32!PostMessageW` at `0x004b3361`. The driver recorded `[open] BLOCKED` before the first page. The native x86 reference passed the window style control and all seven viewing stages. [Windows trial](https://github.com/che5ya/Rift86/actions/runs/48547999616/job/149157180000)
+
+On the first-generation Surface RT running Windows RT 8.1 (ARM32, build 6.3.9600), the `7ac3fc2` kit passed all forty-nine controls. The verified SumatraPDF 3.1.2 i386 executable reached the same `PostMessageW` call. The driver recorded `[open] BLOCKED`, skipped six stages and exited with code 2.
+
+At `4e3a2d0`, Windows x64 Rift86 passed all fifty controls, including posting from a worker to a message-only window. SumatraPDF reached `DefWindowProcW` through an indirect jump at `0x0042f94f` in that window's creation callback. Rift86 reported a stack imbalance and stopped before rendering the first page. The native x86 reference passed the posted-task control and all seven viewing stages. [Windows trial](https://github.com/che5ya/Rift86/actions/runs/48550201596/job/149164844608)
+
+At `c11a7a0`, Windows x64 Rift86 passed all fifty controls with the stdcall tail jump in the message-only window control. SumatraPDF created its task window, continued through `PostMessageW` and stopped before rendering at `KERNEL32!RaiseException` at `0x0043121b`. The native x86 reference passed all seven viewing stages. [Windows trial](https://github.com/che5ya/Rift86/actions/runs/48550781036/job/149166890382)
+
+At `28da536`, Windows x64 Rift86 passed all fifty controls. SumatraPDF continued through the thread-name notification to `SHLWAPI!PathIsNetworkPathW` at `0x00430122`. The driver recorded `[open] BLOCKED` before the first page. The native x86 reference passed all seven viewing stages. The updated ARM32 build awaits a device run. [Windows trial](https://github.com/che5ya/Rift86/actions/runs/48551401952/job/149169101237)
 
 ## 7-Zip 25.01 startup test history
 
