@@ -1,0 +1,39 @@
+name: Windows launcher validation
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/windows-launcher.yml'
+      - 'launcher/**'
+      - 'tests/LauncherTests.cs'
+      - 'tests/package_launcher.py'
+
+permissions:
+  contents: read
+
+jobs:
+  launcher:
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+        with:
+          persist-credentials: false
+      - name: Build the Windows reference runner
+        shell: cmd
+        run: call tests\build_windows_x64.cmd
+      - name: Build and test the .NET Framework 4.8 launcher
+        shell: pwsh
+        run: |
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $msbuild = & $vswhere -latest -products '*' -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1
+          if (!$msbuild) { throw 'MSBuild was not found.' }
+          & $msbuild launcher/Rift86.Launcher.csproj -nologo -t:Build
+          if ($LASTEXITCODE) { throw 'Launcher build failed.' }
+          & $msbuild launcher/Rift86.Launcher.csproj -nologo -t:Build -p:LauncherTests=true
+          if ($LASTEXITCODE) { throw 'Launcher test build failed.' }
+          python -B tests/package_launcher.py --fixtures build
+          if ($LASTEXITCODE) { throw 'Could not stage launcher fixtures.' }
+          & build/launcher/Rift86.Launcher.Tests.exe build
+          if ($LASTEXITCODE) { throw 'Launcher checks failed.' }

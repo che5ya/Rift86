@@ -10,6 +10,14 @@ Rift86은 ARM32 Windows에서 기존 x86용 Windows 데스크톱 앱을 실행�
 
 Surface RT에서 x86 시험 프로그램으로 `42` 반환, 파일 생성과 쓰기, 창 메시지 중첩 처리, 매핑된 PE 리소스 값 읽기를 확인했습니다. 같은 기기에서 독립 실행형 x86용 7-Zip 25.01로 한글 이름의 파일과 하위 폴더의 파일을 압축하고 해제했습니다. Notepad2 4.2.25에서도 한글 문서를 열어 편집하고 저장한 뒤 다시 여는 시험을 통과했습니다. [로드맵](ROADMAP.ko.md)
 
+## Windows RT 데스크톱 런처
+
+ARM32 런처 패키지의 압축을 풀고 `Rift86.exe`를 엽니다. **실행 파일 열기**에서 설치된 32비트 x86 앱을 선택합니다. 실행 파일이 들어 있는 폴더가 기본 작업 폴더입니다. **최근 실행**에서 같은 조건으로 다시 실행하거나 다음 실행의 설정을 바꿀 수 있습니다. 별도 창에서 실행 중 출력을 확인하고, 프로그램을 종료하거나 출력을 복사하거나 로그 폴더를 열 수 있습니다. 실행마다 해당 프로그램의 로그 폴더에 별도 파일이 생깁니다.
+
+런처는 .NET Framework 4.8의 WinForms로 동작합니다. 처음에는 영어로 표시되며 **환경설정 → 일반 → 언어**에서 한국어를 선택할 수 있습니다. Windows 파일 선택 창은 운영체제의 표시 언어를 따릅니다. **환경설정 → 고급 옵션 → 디버그 모드**를 켜면 Rift86 진단, 스레드별 명령 한도, 상세 추적을 사용할 수 있습니다. Windows RT 8.1(ARM32, 빌드 6.3.9600, .NET Framework 릴리스 528049)의 Surface RT에서 WinForms 대조 창이 열리고 버튼이 동작했습니다.
+
+MSBuild와 .NET Framework 4.8 개발자 팩이 설치된 Windows에서 `msbuild launcher/Rift86.Launcher.csproj`와 `msbuild launcher/Rift86.Launcher.csproj /p:LauncherTests=true`를 실행합니다. `make runner-arm`으로 ARM32 런타임을 빌드한 뒤, 두 빌드가 모두 있는 환경에서 `python3 -B tests/package_launcher.py --output build/Rift86-SurfaceRT-Launcher.zip --revision <런타임-커밋>`을 실행합니다. 시험 ZIP에는 파일을 쓰는 자체 게스트와 거부 입력이 들어 있습니다. Surface RT에서 `run-test.cmd`로 창, 실행 기록, 재실행, 실패 로그를 확인합니다. 결과는 스크립트 옆의 `result.txt`에 기록됩니다.
+
 ## 기반 코드와 실행 엔진 교체
 
 Rift86은 **mamaich의 Win86emu**와 **satouhinata1이 제출한 미병합 PR #2**의 코드를 기반으로 개발합니다. PE 로딩, Win32 호출과 콜백은 Win86emu의 기존 코드에서 출발합니다. PR은 명령 처리기, 호스트 테스트, 빌드 절차를 개선했습니다. 두 리비전에서 파일을 가져올 때는 출처, 사용 조건, 의존성을 기록합니다. [Win86emu 기준 커밋 71c723f](https://github.com/MakiseKurisu/Win86emu/tree/71c723fcab44d5aae3b6b3c86c87154ad3c4abb5) · [PR #2](https://github.com/MakiseKurisu/Win86emu/pull/2) · [출처 기록](PROVENANCE.md)
@@ -260,7 +268,9 @@ Windows RT 8.1(ARM32, 빌드 6.3.9600)을 실행하는 Surface RT에서는 `c8e3
 
 `14028fb`의 Windows x64용 Rift86은 대조 시험 54건을 통과했습니다. SumatraPDF는 첫 페이지를 표시했고 네이티브 x86 기준과 같은 빨간 표식 픽셀 1,850개가 검출됐습니다. 다음 페이지 표시를 기다리는 동안 렌더링 스레드가 명령 한도에 도달했습니다. [Windows 열람 시험](https://github.com/che5ya/Rift86/actions/runs/48565260997/job/149218168500)
 
-`dc86848`의 Windows x64용 Rift86은 게스트 스레드당 1억 6천만 명령 한도로 대조 시험 54건과 열람 시험 7단계를 모두 통과했습니다. SumatraPDF는 1쪽을 표시하고 전체 3쪽을 확인했으며, 2쪽과 3쪽으로 이동하고 200%로 확대했습니다. 정상 종료한 뒤 다시 열었을 때 1쪽이 표시됐고 시험 프로그램은 코드 0으로 종료했습니다. ARM32 패키지는 Surface RT 실기 시험을 기다립니다. [통과한 Windows 열람 시험](https://github.com/che5ya/Rift86/actions/runs/48565645872/job/149219530458)
+`dc86848`의 Windows x64용 Rift86은 게스트 스레드당 1억 6천만 명령 한도로 대조 시험 54건과 열람 시험 7단계를 모두 통과했습니다. SumatraPDF는 1쪽을 표시하고 전체 3쪽을 확인했으며, 2쪽과 3쪽으로 이동하고 200%로 확대했습니다. 정상 종료한 뒤 다시 열었을 때 1쪽이 표시됐고 시험 프로그램은 코드 0으로 종료했습니다. [통과한 Windows 열람 시험](https://github.com/che5ya/Rift86/actions/runs/48565645872/job/149219530458)
+
+Windows RT 8.1(ARM32, 빌드 6.3.9600)의 Surface RT에서도 `284057b` 패키지로 대조 시험 54건과 SumatraPDF 3.1.2 열람 시험 7단계를 모두 통과했습니다. 각 쪽과 200% 확대 상태의 색 표식을 확인했고, 닫기와 다시 열기를 마친 뒤 시험 프로그램이 코드 0으로 종료했습니다.
 
 ## 7-Zip 25.01 기동 시험 이력
 

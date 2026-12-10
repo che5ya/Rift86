@@ -1,0 +1,32 @@
+<Project ToolsVersion="Current" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>Rift86</AssemblyName>
+    <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
+    <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <OutputPath>../build/launcher/</OutputPath>
+    <BaseIntermediateOutputPath>../build/launcher-obj/</BaseIntermediateOutputPath>
+    <IntermediateOutputPath>$(BaseIntermediateOutputPath)</IntermediateOutputPath>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Optimize>true</Optimize>
+    <StartupObject>Rift86Launcher.Program</StartupObject>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(LauncherTests)' == 'true'">
+    <OutputType>Exe</OutputType>
+    <AssemblyName>Rift86.Launcher.Tests</AssemblyName>
+    <StartupObject>Rift86Launcher.LauncherTests</StartupObject>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Xml" />
+    <Compile Include="*.cs" />
+    <Compile Include="../tests/LauncherTests.cs" Condition="'$(LauncherTests)' == 'true'" />
+    <None Include="App.config" />
+  </ItemGroup>
+  <Import Project="$(MSBuildToolsPath)/Microsoft.CSharp.targets" />
+</Project>

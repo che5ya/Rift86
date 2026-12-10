@@ -10,6 +10,14 @@ The first target is the original Surface RT (Tegra 3) running Windows RT 8.1, al
 
 On Surface RT, x86 test programs have returned `42`, created and written a file, handled nested window messages, and read a value from a mapped PE resource. The standalone x86 edition of 7-Zip 25.01 also created and extracted an archive containing a Korean filename and a nested file on that device. Notepad2 4.2.25 also passed the Korean document workflow from opening through editing, saving and reopening. [Roadmap](ROADMAP.md)
 
+## Windows RT desktop launcher
+
+Open `Rift86.exe` in the extracted ARM32 launcher package. Select an installed 32-bit x86 executable with **Open executable**. The file's folder is the default working folder. **Recent runs** lets you repeat a run or change settings for the next run. A separate window shows incoming output and lets you stop an active program, copy output, or open the log's folder. Rift86 records each run in a separate file inside the program's log folder.
+
+The launcher uses WinForms on .NET Framework 4.8. English is the initial language. Select Korean under **Preferences → General → Language**. Windows file dialogs follow the operating system language. Enable **Preferences → Advanced → Debug mode** for Rift86 diagnostics and optional per-thread instruction limits and tracing. The bundled Surface RT WinForms probe opened and handled its button on Windows RT 8.1 (ARM32, build 6.3.9600, .NET Framework release 528049).
+
+On Windows with MSBuild and the .NET Framework 4.8 Developer Pack, run `msbuild launcher/Rift86.Launcher.csproj` and then `msbuild launcher/Rift86.Launcher.csproj /p:LauncherTests=true`. Build the ARM32 runtime with `make runner-arm`. From an environment containing both builds, use `python3 -B tests/package_launcher.py --output build/Rift86-SurfaceRT-Launcher.zip --revision <runtime-commit>`. The test ZIP contains an original file-writing guest and a rejected input. On Surface RT, run `run-test.cmd` to check the windows, run history, rerun and failure log. The report is `result.txt` beside the script.
+
 ## Starting code and engine replacement
 
 Rift86 starts from **mamaich’s Win86emu** and **satouhinata1’s unmerged PR #2**. Win86emu provides the starting code for PE loading, Win32 calls and callbacks. The PR adds instruction handlers, host tests and build changes. When incorporating a file from either revision, we record its origin, terms and dependencies. [Win86emu at 71c723f](https://github.com/MakiseKurisu/Win86emu/tree/71c723fcab44d5aae3b6b3c86c87154ad3c4abb5) · [PR #2](https://github.com/MakiseKurisu/Win86emu/pull/2) · [Provenance inventory](PROVENANCE.md)
@@ -260,7 +268,9 @@ On the first-generation Surface RT running Windows RT 8.1 (ARM32, build 6.3.9600
 
 At `14028fb`, Windows x64 Rift86 passed all fifty-four controls. SumatraPDF rendered the first page with 1,850 red marker pixels, matching the native x86 reference. The next page request was interrupted when the render thread reached its instruction limit. [Windows viewer trial](https://github.com/che5ya/Rift86/actions/runs/48565260997/job/149218168500)
 
-At `dc86848`, Windows x64 Rift86 passed all fifty-four controls and all seven viewing stages with a 160 million instruction limit per guest thread. SumatraPDF rendered page 1, confirmed three pages, navigated to pages 2 and 3, zoomed to 200%, closed and reopened to page 1. The driver exited with code 0. The ARM32 package awaits the same trial on Surface RT. [Passing Windows viewer trial](https://github.com/che5ya/Rift86/actions/runs/48565645872/job/149219530458)
+At `dc86848`, Windows x64 Rift86 passed all fifty-four controls and all seven viewing stages with a 160 million instruction limit per guest thread. SumatraPDF rendered page 1, confirmed three pages, navigated to pages 2 and 3, zoomed to 200%, closed and reopened to page 1. The driver exited with code 0. [Passing Windows viewer trial](https://github.com/che5ya/Rift86/actions/runs/48565645872/job/149219530458)
+
+On Surface RT running Windows RT 8.1 (ARM32, build 6.3.9600), the `284057b` package passed the same fifty-four controls and all seven SumatraPDF 3.1.2 viewing stages. The run verified the colored markers at each page and at 200% zoom. Closing and reopening the document passed and the driver exited with code 0.
 
 ## 7-Zip 25.01 startup test history
 
