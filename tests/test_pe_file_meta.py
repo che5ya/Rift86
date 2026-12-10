@@ -10,7 +10,7 @@ from test_file_cli import dword, load_eax, push, store_eax, va
 from test_pe_cli import DATA_RAW, DATA_RVA, ENTRY_OFFSET, OPTIONAL, fixture, return_value
 from test_window_cli import guard
 
-PASS = 65
+PASS, NETWORK_PASS = 65, 78
 IMPORTS = ('GetFileAttributesExW', 'GetFileSizeEx', 'GetFileTime', 'SetFilePointerEx',
            'CreateFileW', 'CloseHandle', 'GetLastError')
 LOOKUP, IAT, DLL = 0x30, 0x50, 0x70
@@ -26,14 +26,14 @@ def call(name, *args):
     return b''.join(map(argument, reversed(args))) + b'\xff\x15' + dword(va(IAT + 4 * IMPORTS.index(name)))
 
 
-def meta_image(code):
+def meta_image(code, imports=IMPORTS, dll=b'KERNEL32.dll'):
     assert ENTRY_OFFSET + len(code) + 6 <= 0x200
     image = fixture(code)
     data = bytearray(0x200)
     struct.pack_into('<IIIII', data, 0, DATA_RVA + LOOKUP, 0, 0, DATA_RVA + DLL, DATA_RVA + IAT)
-    data[DLL:DLL + 13] = b'KERNEL32.dll\0'
+    data[DLL:DLL + len(dll)] = dll
     offset = 0x80
-    for i, name in enumerate(IMPORTS):
+    for i, name in enumerate(imports):
         symbol = b'\0\0' + name.encode('ascii') + b'\0'
         for table in (LOOKUP, IAT):
             struct.pack_into('<I', data, table + 4*i, DATA_RVA + offset)
@@ -43,8 +43,23 @@ def meta_image(code):
         encoded = (name + '\0').encode('utf-16-le')
         data[pos:pos + len(encoded)] = encoded
     struct.pack_into('<II', image, OPTIONAL + 104, DATA_RVA, 40)
-    struct.pack_into('<II', image, OPTIONAL + 192, DATA_RVA + IAT, 4 * (len(IMPORTS) + 1))
+    struct.pack_into('<II', image, OPTIONAL + 192, DATA_RVA + IAT, 4 * (len(imports) + 1))
     image[DATA_RAW:DATA_RAW + len(data)] = data
+    return image
+
+
+def network_path_fixture(*, invalid=False):
+    code = b'\x8b\xc4' + store_eax(0x1c0)
+    samples = ((0x110, r'R:\문서\a.pdf', False), (0x138, r'문서\a.pdf', False),
+               (0x160, r'\\example\share\a.pdf', True), (0x190, '', False))
+    for i, (pos, _, remote) in enumerate(samples, 1):
+        pointer = 0x300000 if invalid else va(pos)
+        code += push(pointer) + b'\xff\x15' + dword(va(IAT)) + guard(0, i, nonzero=remote)
+    code += b'\x3b\x25' + dword(va(0x1c0)) + b'\x74\x06' + return_value(5) + return_value(NETWORK_PASS)
+    image = meta_image(code, ('PathIsNetworkPathW',), b'SHLWAPI.dll')
+    for pos, path, _ in samples:
+        text = (path + '\0').encode('utf-16-le')
+        image[DATA_RAW + pos:DATA_RAW + pos + len(text)] = text
     return image
 
 
@@ -89,6 +104,13 @@ class FileMetaTests(unittest.TestCase):
     def test_path_and_handle_metadata(self):
         run = self.run_image(file_metadata_fixture(8))
         self.assertEqual((run.returncode, run.stdout, run.stderr), (PASS, '', ''))
+
+    def test_network_path_classification(self):
+        run = self.run_image(network_path_fixture())
+        self.assertEqual((run.returncode, run.stdout, run.stderr), (NETWORK_PASS, '', ''))
+        run = self.run_image(network_path_fixture(invalid=True))
+        self.assertEqual(run.returncode, 1)
+        self.assertIn('(access 0x00300000)', run.stderr)
 
     @unittest.skipIf(sys.platform == 'win32', 'Windows requires explicit sparse file setup')
     def test_size_and_position_above_4_gib(self):

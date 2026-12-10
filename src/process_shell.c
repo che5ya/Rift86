@@ -13,7 +13,8 @@
 #endif
 
 enum { SHELL_REMOVE, SHELL_FILENAME, SHELL_RELATIVE, SHELL_CANON, SHELL_APPEND, SHELL_UNC, SHELL_EXTENSION, SHELL_DRIVE, SHELL_ROOT,
-       SHELL_UNQUOTE, SHELL_QUOTE, SHELL_RENAME_EXTENSION, SHELL_STRIP_ROOT, SHELL_PREFIX, SHELL_COMMON, SHELL_UNEXPAND, SHELL_RELATIVE_TO, PATH_CAP = 260 };
+       SHELL_UNQUOTE, SHELL_QUOTE, SHELL_RENAME_EXTENSION, SHELL_STRIP_ROOT, SHELL_NETWORK,
+       SHELL_PREFIX, SHELL_COMMON, SHELL_UNEXPAND, SHELL_RELATIVE_TO, PATH_CAP = 260 };
 
 static const struct { const char *name; unsigned argc; } exports[] = {
     [SHELL_REMOVE] = {"PathRemoveFileSpecW", 1}, [SHELL_FILENAME] = {"PathFindFileNameW", 1},
@@ -23,7 +24,8 @@ static const struct { const char *name; unsigned argc; } exports[] = {
     [SHELL_ROOT] = {"PathIsRootW", 1}, [SHELL_UNQUOTE] = {"PathUnquoteSpacesW", 1},
     [SHELL_QUOTE] = {"PathQuoteSpacesW", 1},
     [SHELL_RENAME_EXTENSION] = {"PathRenameExtensionW", 2},
-    [SHELL_STRIP_ROOT] = {"PathStripToRootW", 1}, [SHELL_PREFIX] = {"PathIsPrefixW", 2},
+    [SHELL_STRIP_ROOT] = {"PathStripToRootW", 1}, [SHELL_NETWORK] = {"PathIsNetworkPathW", 1},
+    [SHELL_PREFIX] = {"PathIsPrefixW", 2},
     [SHELL_COMMON] = {"PathCommonPrefixW", 3}, [SHELL_UNEXPAND] = {"PathUnExpandEnvStringsW", 3},
     [SHELL_RELATIVE_TO] = {"PathRelativePathToW", 5}
 };
@@ -32,6 +34,17 @@ static int fault(uint32_t *value, uint32_t address)
 {
     *value = address;
     return -1;
+}
+
+static int network_path(const wchar_t *path)
+{
+    /* Guest drive letters have no network drive mappings. */
+    if (path[0] != L'\\' || path[1] != L'\\' || !path[2]) return 0;
+    if (path[2] == L'.' && path[3] == L'\\') return 0;
+    if (path[2] != L'?' || path[3] != L'\\') return 1;
+    return (path[4] == L'U' || path[4] == L'u') &&
+           (path[5] == L'N' || path[5] == L'n') &&
+           (path[6] == L'C' || path[6] == L'c') && path[7] == L'\\';
 }
 
 static int read_path(R86Process *p, uint32_t va, wchar_t *copy, uint32_t *value)
@@ -282,12 +295,16 @@ int r86_shell_dispatch(R86Process *p, const char *name, uint32_t args_va,
     *argc = words;
     if (op >= SHELL_PREFIX) return path_prefix(p, op, frame, value);
     uint32_t va = pe_u32(frame);
-    if (!va && op == SHELL_RELATIVE) { *value = 1; return 1; }
+    if (!va && (op == SHELL_RELATIVE || op == SHELL_NETWORK)) {
+        *value = op == SHELL_RELATIVE;
+        return 1;
+    }
     wchar_t path[PATH_CAP] = {0}, other[PATH_CAP] = {0};
     int read = op == SHELL_CANON ? 1 : read_path(p, va, path, value);
     if (read > 0 && words == 2)
         read = read_path(p, pe_u32(frame+4), other, value);
     if (read <= 0) return read < 0 ? -1 : 1;
+    if (op == SHELL_NETWORK) { *value = (uint32_t)network_path(path); return 1; }
     if (op == SHELL_QUOTE && (!wcschr(path, L' ') || wcslen(path) + 2 >= PATH_CAP)) {
         *value = 0;
         return 1;
