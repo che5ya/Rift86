@@ -6,7 +6,8 @@
 
 enum { INITIALIZE, INITIALIZE_SPIN, ENTER, TRY_ENTER, LEAVE, DELETE_SECTION,
        INCREMENT, DECREMENT, SLIST_INIT, ALLOCATE, RELEASE, MUL_DIV, TLS_ALLOC, TLS_FREE, TLS_GET, TLS_SET,
-       HEAP_PROCESS, HEAP_CREATE, HEAP_DESTROY, HEAP_ALLOC, HEAP_REALLOC, HEAP_FREE, HEAP_SIZE };
+       HEAP_PROCESS, HEAP_CREATE, HEAP_DESTROY, HEAP_ALLOC, HEAP_REALLOC, HEAP_FREE, HEAP_SIZE,
+       RAISE_EXCEPTION };
 static const struct { const char *name; unsigned words; } exports[] = {
     [INITIALIZE] = {"InitializeCriticalSection", 1},
     [INITIALIZE_SPIN] = {"InitializeCriticalSectionAndSpinCount", 2},
@@ -23,7 +24,8 @@ static const struct { const char *name; unsigned words; } exports[] = {
     [TLS_GET] = {"TlsGetValue", 1}, [TLS_SET] = {"TlsSetValue", 2},
     [HEAP_PROCESS] = {"GetProcessHeap", 0}, [HEAP_CREATE] = {"HeapCreate", 3},
     [HEAP_DESTROY] = {"HeapDestroy", 1}, [HEAP_ALLOC] = {"HeapAlloc", 3},
-    [HEAP_REALLOC] = {"HeapReAlloc", 4}, [HEAP_FREE] = {"HeapFree", 3}, [HEAP_SIZE] = {"HeapSize", 3}
+    [HEAP_REALLOC] = {"HeapReAlloc", 4}, [HEAP_FREE] = {"HeapFree", 3}, [HEAP_SIZE] = {"HeapSize", 3},
+    [RAISE_EXCEPTION] = {"RaiseException", 4}
 };
 
 static int fault(uint32_t *value, uint32_t va)
@@ -39,6 +41,20 @@ static int initialize_slist(R86Process *process, uint32_t address, uint32_t *val
     if ((address & 7) || !head) return fault(value, address);
     memset(head, 0, 8);
     return 1;
+}
+
+static int debugger_thread_name(R86Process *process, const uint8_t *args, uint32_t *value)
+{
+    /* Legacy Visual C++ debugger notification. The payload stays in guest
+     * memory and has no effect on execution outside a debugger. */
+    if (pe_u32(args) != UINT32_C(0x406d1388) || pe_u32(args + 4) || pe_u32(args + 8) != 4)
+        return 0;
+    uint32_t address = pe_u32(args + 12);
+    const uint8_t *info = r86_process_span(process, address, 16, 0);
+    if (!info) return fault(value, address);
+    if (pe_u32(info) != 0x1000 || pe_u32(info + 12)) return 0;
+    uint32_t name = pe_u32(info + 4);
+    return r86_process_span(process, name, 1, 0) ? 1 : fault(value, name);
 }
 
 static void virtual_memory(R86PlatformBridge *b, unsigned op, const uint8_t *args,
@@ -215,6 +231,7 @@ int r86_kernel_dispatch(R86PlatformBridge *bridge, const char *name, uint32_t ar
         return fault(value, args_va);
     *argc = words;
     *value = 0;
+    if (op == RAISE_EXCEPTION) return debugger_thread_name(bridge->process, args, value);
     if (op >= HEAP_PROCESS && op <= HEAP_SIZE) { *value = heap_operation(bridge, op, args); return 1; }
     if (op == MUL_DIV) { *value = multiply_divide(args); return 1; }
     if (op >= TLS_ALLOC && op <= TLS_SET) { *value = tls_slot(bridge, op, args); return 1; }

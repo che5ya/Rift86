@@ -219,6 +219,30 @@ static void test_slist_head(void)
     assert(ram[63] == 0x5a && ram[72] == 0x5a);
 }
 
+static void test_thread_name_notification(void)
+{
+    const uint32_t frame[] = {0x406d1388, 0, 4, base + 160};
+    const uint32_t info[] = {0x1000, base + 176, UINT32_MAX, 0};
+    for (unsigned i = 0; i < 4; ++i) {
+        r86_put_u32(ram + 4*i, frame[i]);
+        r86_put_u32(ram + 160 + 4*i, info[i]);
+    }
+    memcpy(ram + 176, "RenderWorker", sizeof "RenderWorker");
+    bridge.last_error = 100;
+    assert(!invoke("RaiseException", 4, 1) && bridge.last_error == 100);
+    r86_put_u32(ram + 12, base + sizeof ram - 12);
+    assert(invoke("RaiseException", 4, -1) == base + sizeof ram - 12);
+    r86_put_u32(ram + 12, frame[3]);
+    r86_put_u32(ram + 164, base + sizeof ram);
+    assert(invoke("RaiseException", 4, -1) == base + sizeof ram);
+    r86_put_u32(ram + 164, info[1]);
+    r86_put_u32(ram + 4, 1);
+    assert(!invoke("RaiseException", 4, 0));
+    r86_put_u32(ram + 4, 0);
+    r86_put_u32(ram, 0xe06d7363);
+    assert(!invoke("RaiseException", 4, 0));
+}
+
 int main(void)
 {
     assert(r86_kernel_supported("VirtualAlloc"));
@@ -232,6 +256,7 @@ int main(void)
     test_private_heap_ownership();
     test_fixed_heap_allocation_limit();
     test_slist_head();
+    test_thread_name_notification();
     r86_process_close(&process);
     puts("PASS: guest virtual pages, critical sections, interlocked arithmetic, TLS and Win32 heaps");
     return 0;
