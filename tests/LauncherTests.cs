@@ -16,12 +16,18 @@ namespace Rift86Launcher
             {
                 CheckHistory(root);
                 Console.WriteLine("PASS: preferences, per-run logs, restart and cleanup");
-                if (args.Length == 1)
+                if (args.Length != 0)
                 {
-                    CheckRunner(root, Path.GetFullPath(args[0])).GetAwaiter().GetResult();
-                    Console.WriteLine("PASS: runner success, separate rerun, rejected guest, live output and stop");
-                    if (Environment.OSVersion.Platform == PlatformID.Win32NT)
+                    string mode = args.Length == 2 ? args[1] : "";
+                    if (mode != "--ui-only")
                     {
+                        Console.WriteLine("Checking runner launches and output capture");
+                        CheckRunner(root, Path.GetFullPath(args[0])).GetAwaiter().GetResult();
+                        Console.WriteLine("PASS: runner success, separate rerun, rejected guest, live output and stop");
+                    }
+                    if (mode != "--runner-only" && Environment.OSVersion.Platform == PlatformID.Win32NT)
+                    {
+                        Console.WriteLine("Checking the English and Korean WinForms windows");
                         CheckWindows(root, Path.GetFullPath(args[0]));
                         Console.WriteLine("PASS: main, run settings, preferences and log windows in English and Korean");
                     }
@@ -160,15 +166,18 @@ namespace Rift86Launcher
                 {
                     history.SaveSettings(new Preferences { Korean = korean, Debug = korean });
                     var language = new Language { Korean = korean };
+                    Console.WriteLine(korean ? "Constructing Korean windows" : "Constructing English windows");
                     using (var main = new MainWindow(history, runtime))
                     using (var launch = new LaunchWindow(language, run.Options, korean))
                     using (var settings = new SettingsWindow(history, runtime, language))
                     using (var log = new LogWindow(language, history, run, () => Task.FromResult(0), () => { }))
                     {
+                        Console.WriteLine("Opening the four windows");
                         main.Show();
                         launch.Show();
                         settings.Show();
                         log.Show();
+                        Console.WriteLine("Processing pending window messages");
                         Application.DoEvents();
                         Require(main.Visible && launch.Visible && settings.Visible && log.Visible,
                             "Expected all windows to open");

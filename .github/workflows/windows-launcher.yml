@@ -8,6 +8,7 @@ on:
       - 'launcher/**'
       - 'tests/LauncherTests.cs'
       - 'tests/package_launcher.py'
+      - 'tests/run_launcher_ci.ps1'
 
 permissions:
   contents: read
@@ -23,8 +24,9 @@ jobs:
       - name: Build the Windows reference runner
         shell: cmd
         run: call tests\build_windows_x64.cmd
-      - name: Build and test the .NET Framework 4.8 launcher
+      - name: Build the .NET Framework 4.8 launcher
         shell: pwsh
+        timeout-minutes: 3
         run: |
           $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
           $msbuild = & $vswhere -latest -products '*' -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1
@@ -35,5 +37,11 @@ jobs:
           if ($LASTEXITCODE) { throw 'Launcher test build failed.' }
           python -B tests/package_launcher.py --fixtures build
           if ($LASTEXITCODE) { throw 'Could not stage launcher fixtures.' }
-          & build/launcher/Rift86.Launcher.Tests.exe build
-          if ($LASTEXITCODE) { throw 'Launcher checks failed.' }
+      - name: Check runtime launches and log history
+        shell: pwsh
+        timeout-minutes: 2
+        run: ./tests/run_launcher_ci.ps1 -Mode '--runner-only'
+      - name: Check English and Korean desktop windows
+        shell: pwsh
+        timeout-minutes: 2
+        run: ./tests/run_launcher_ci.ps1 -Mode '--ui-only'
