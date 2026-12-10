@@ -230,6 +230,25 @@ static void test_window_paint_dc(void)
     assert(!draw("GDI32.dll", "GetDeviceCaps", (uint32_t[]){dc, 88}, 2));
 }
 
+static void test_pen_drawing(uint32_t dc)
+{
+    const char *g = "GDI32.dll";
+    uint32_t pen = draw(g, "CreatePen", (uint32_t[]){0, 1, 0x1122cc}, 3);
+    uint32_t prior = draw(g, "SelectObject", (uint32_t[]){dc, pen}, 2);
+    assert(pen && prior && pen != prior);
+    const uint32_t point = BASE + 0x720;
+    assert(draw(g, "MoveToEx", (uint32_t[]){dc, 0, 2, 0}, 4));
+    assert(draw(g, "LineTo", (uint32_t[]){dc, 3, 2}, 3));
+    assert(draw(g, "MoveToEx", (uint32_t[]){dc, 1, 1, point}, 4));
+    assert(pe_u32(ram + point - BASE) == 3 && pe_u32(ram + point - BASE + 4) == 2);
+#ifdef _WIN32
+    assert(draw(g, "GetPixel", (uint32_t[]){dc, 1, 2}, 3) == 0x1122cc);
+#endif
+    assert(draw(g, "Rectangle", (uint32_t[]){dc, 0, 0, 4, 4}, 5));
+    assert(draw(g, "SelectObject", (uint32_t[]){dc, prior}, 2) == pen);
+    assert(draw(g, "DeleteObject", &pen, 1));
+}
+
 static void test_bitmap_transfer(void)
 {
     const char *g = "GDI32.dll";
@@ -253,6 +272,7 @@ static void test_bitmap_transfer(void)
     assert(draw(g, "BitBlt", blit, 9));
     assert(draw(g, "GetPixel", (uint32_t[]){dc[1], 1, 1}, 3) == 0x332211);
 #endif
+    test_pen_drawing(dc[1]);
     assert(draw(g, "DeleteObject", &brush, 1));
     for (unsigned i = 0; i < 2; ++i) {
 #ifdef _WIN32

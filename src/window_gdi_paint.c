@@ -7,13 +7,14 @@
 #include <string.h>
 
 typedef enum { BITMAP_NEW, PATTERN_BRUSH, SOLID_BRUSH, BRUSH_ORIGIN, PATTERN_BLT, FILL_RECT, PIXEL,
-               BITMAP_BLT } PaintOp;
+               BITMAP_BLT, PEN_NEW, MOVE_TO, LINE_TO, RECTANGLE } PaintOp;
 
 static const struct { const char *name; unsigned words; PaintOp op; } paint_apis[] = {
     {"CreateBitmap", 5, BITMAP_NEW}, {"CreatePatternBrush", 1, PATTERN_BRUSH},
     {"CreateSolidBrush", 1, SOLID_BRUSH}, {"SetBrushOrgEx", 4, BRUSH_ORIGIN},
     {"PatBlt", 6, PATTERN_BLT}, {"FillRect", 3, FILL_RECT}, {"GetPixel", 3, PIXEL},
-    {"BitBlt", 9, BITMAP_BLT}
+    {"BitBlt", 9, BITMAP_BLT}, {"CreatePen", 3, PEN_NEW},
+    {"MoveToEx", 4, MOVE_TO}, {"LineTo", 3, LINE_TO}, {"Rectangle", 5, RECTANGLE}
 };
 
 typedef struct { uint32_t width, height, stride, depth, bytes; } BitmapLayout;
@@ -180,17 +181,60 @@ static uint32_t bitmap_blt(R86GdiBridge *b, R86GdiObject *dest, const uint32_t *
 #endif
 }
 
+static uint32_t create_pen(R86GdiBridge *b, const uint32_t *a)
+{
+    if (a[0] > 6 || a[1] > INT32_MAX) return 0;
+#ifdef _WIN32
+    uintptr_t pen = (uintptr_t)CreatePen((int)a[0], (int)a[1], a[2]);
+#else
+    uintptr_t pen = 1;
+#endif
+    return r86_gdi_new_handle(b, GDI_PEN, pen, 0);
+}
+
+static int move_to(R86GdiBridge *b, R86GdiObject *dc, const uint32_t *a, uint32_t *value)
+{
+    uint8_t *out = a[3] ? r86_process_span(b->window->process, a[3], 8, 1) : NULL;
+    if (a[3] && !out) { *value = a[3]; return -1; }
+#ifdef _WIN32
+    POINT old;
+    if (!MoveToEx((HDC)dc->native, (int32_t)a[1], (int32_t)a[2], out ? &old : NULL)) return 1;
+    if (out) { r86_put_u32(out, (uint32_t)old.x); r86_put_u32(out + 4, (uint32_t)old.y); }
+#else
+    if (out) { r86_put_u32(out, dc->pen_x); r86_put_u32(out + 4, dc->pen_y); }
+    dc->pen_x = a[1];
+    dc->pen_y = a[2];
+#endif
+    *value = 1;
+    return 1;
+}
+
+static uint32_t shape(PaintOp op, R86GdiObject *dc, const uint32_t *a)
+{
+#ifdef _WIN32
+    HDC native = (HDC)dc->native;
+    if (op == LINE_TO) return LineTo(native, (int32_t)a[1], (int32_t)a[2]) != 0;
+    return Rectangle(native, (int32_t)a[1], (int32_t)a[2], (int32_t)a[3], (int32_t)a[4]) != 0;
+#else
+    if (op == LINE_TO) { dc->pen_x = a[1]; dc->pen_y = a[2]; }
+    return 1;
+#endif
+}
+
 static int paint(R86GdiBridge *b, PaintOp op, const uint32_t *a, uint32_t *value)
 {
     *value = op == PIXEL ? UINT32_MAX : 0;
     if (op == BITMAP_NEW) return bitmap_new(b, a, value);
     if (op == PATTERN_BRUSH) { *value = pattern_brush(b, a[0]); return 1; }
     if (op == SOLID_BRUSH) { *value = solid_brush(b, a[0]); return 1; }
+    if (op == PEN_NEW) { *value = create_pen(b, a); return 1; }
     R86GdiObject *dc = r86_gdi_dc(b, a[0]);
     if (!dc) return 1;
     if (op == BRUSH_ORIGIN) return set_origin(b, dc, a, value);
     if (op == FILL_RECT) return fill_rect(b, dc, a, value);
     if (op == BITMAP_BLT) { *value = bitmap_blt(b, dc, a); return 1; }
+    if (op == MOVE_TO) return move_to(b, dc, a, value);
+    if (op == LINE_TO || op == RECTANGLE) { *value = shape(op, dc, a); return 1; }
 #ifdef _WIN32
     if (op == PIXEL) *value = GetPixel((HDC)dc->native, (int32_t)a[1], (int32_t)a[2]);
     else *value = PatBlt((HDC)dc->native, (int32_t)a[1], (int32_t)a[2], (int32_t)a[3], (int32_t)a[4], a[5]) != 0;

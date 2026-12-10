@@ -82,10 +82,12 @@ static int release(R86GdiBridge *gdi, const uint32_t *a, R86GdiOp op)
         break;
     default:
         if (object->kind == BORROWED) return 1; /* Stock objects remain valid. */
-        if (object->kind != FONT && object->kind != GDI_BITMAP && object->kind != GDI_BRUSH) return 0;
+        if (object->kind != FONT && object->kind != GDI_BITMAP &&
+            object->kind != GDI_BRUSH && object->kind != GDI_PEN) return 0;
 #ifndef _WIN32
         for (R86GdiObject *dc = gdi->objects; dc; dc = dc->next)
-            if (dc->selected_font == id || dc->selected_bitmap == id || dc->selected_brush == id) return 0;
+            if (dc->selected_font == id || dc->selected_bitmap == id ||
+                dc->selected_brush == id || dc->selected_pen == id) return 0;
 #endif
         break;
     }
@@ -208,6 +210,12 @@ static uint32_t select_object(R86GdiBridge *gdi, const uint32_t *a)
         dc->selected_brush = object->id;
         return old;
     }
+    if (object->kind == GDI_PEN || (object->kind == BORROWED &&
+        ((object->stock >= 6 && object->stock <= 8) || object->stock == 19))) {
+        uint32_t old = dc->selected_pen ? dc->selected_pen : stock(gdi, 7); /* BLACK_PEN */
+        dc->selected_pen = object->id;
+        return old;
+    }
     uint32_t old = dc->selected_font ? dc->selected_font : stock(gdi, 13); /* SYSTEM_FONT */
     dc->selected_font = object->id;
     return old;
@@ -301,7 +309,8 @@ void r86_gdi_close(R86GdiBridge *gdi)
         if (item->kind == MEMORY_DC) release_native(item);
     while (gdi->objects) {
         R86GdiObject *item = gdi->objects;
-        if (item->kind == FONT || item->kind == GDI_BITMAP || item->kind == GDI_BRUSH || item->kind == IMAGE_LIST)
+        if (item->kind == FONT || item->kind == GDI_BITMAP || item->kind == GDI_BRUSH ||
+            item->kind == GDI_PEN || item->kind == IMAGE_LIST)
             release_native(item);
         r86_gdi_forget(gdi, item);
     }

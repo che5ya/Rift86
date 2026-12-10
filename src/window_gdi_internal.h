@@ -8,7 +8,7 @@
 #include <windows.h>
 #endif
 
-typedef enum { MEMORY_DC, WINDOW_DC, FONT, GDI_BITMAP, GDI_BRUSH, IMAGE_LIST, BORROWED } R86GdiKind;
+typedef enum { MEMORY_DC, WINDOW_DC, FONT, GDI_BITMAP, GDI_BRUSH, GDI_PEN, IMAGE_LIST, BORROWED } R86GdiKind;
 struct R86GdiObject {
     R86GdiObject *next;
     uintptr_t native, owner;
@@ -20,6 +20,7 @@ struct R86GdiObject {
 #ifndef _WIN32
     uint32_t font_height, stock, selected_font, selected_bitmap, text_align, text_color, background_color, background_mode, map_mode;
     uint32_t selected_brush, brush_x, brush_y;
+    uint32_t selected_pen, pen_x, pen_y;
 #endif
 };
 
