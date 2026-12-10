@@ -3,9 +3,14 @@
 #include "pe_bytes.h"
 
 #include <string.h>
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
 
 enum { WM_CREATE_GUEST = 1, WM_NCCREATE_GUEST = 0x81, CS32_BYTES = 48 };
 #define WS_CHILD_GUEST UINT32_C(0x40000000)
+#define WS_VISIBLE_GUEST UINT32_C(0x10000000)
 #define CONTROL_PROC_BASE UINT32_C(0x77000000)
 
 R86Window *r86_window_lookup(R86WindowBridge *b, uint32_t id)
@@ -97,7 +102,7 @@ static int create(R86WindowBridge *b, const uint32_t *a, R86ControlKind kind, ui
     w->y = (int32_t)a[5];
     w->width = (int32_t)a[6];
     w->height = (int32_t)a[7];
-    w->visible = (a[3] & UINT32_C(0x10000000)) != 0;
+    w->visible = (a[3] & WS_VISIBLE_GUEST) != 0;
     memcpy(w->control_title, title, sizeof title);
 #endif
     R86WindowPlacement place = {.ex_style=a[0], .style=a[3], .x=a[4], .y=a[5],
@@ -183,6 +188,31 @@ static int call_window_proc(R86WindowBridge *b, const uint32_t *a, uint32_t *val
     return -1;
 }
 
+static uint32_t window_style(R86Window *w, const uint32_t *a, int set)
+{
+    int normal = (int32_t)a[1] == -16;
+    uint32_t *saved = normal ? &w->style : &w->ex_style;
+#ifdef _WIN32
+    int index = normal ? GWL_STYLE : GWL_EXSTYLE;
+    uint32_t previous = (uint32_t)GetWindowLongW(w->host.window, index);
+#else
+    uint32_t previous = *saved;
+    if (normal) previous = (previous & ~WS_VISIBLE_GUEST) | (w->visible ? WS_VISIBLE_GUEST : 0);
+#endif
+    if (!set) return previous;
+    if (normal && ((a[2] ^ previous) & WS_CHILD_GUEST)) return 0;
+#ifdef _WIN32
+    SetLastError(ERROR_SUCCESS);
+    previous = (uint32_t)SetWindowLongW(w->host.window, index, (LONG)a[2]);
+    if (!previous && GetLastError() != ERROR_SUCCESS) return 0;
+    *saved = (uint32_t)GetWindowLongW(w->host.window, index);
+#else
+    *saved = a[2];
+    if (normal) w->visible = (a[2] & WS_VISIBLE_GUEST) != 0;
+#endif
+    return previous;
+}
+
 static int window_long(R86Window *w, const uint32_t *a, int set, uint32_t *value)
 {
     uint32_t index = a[1];
@@ -197,8 +227,8 @@ static int window_long(R86Window *w, const uint32_t *a, int set, uint32_t *value
     case -6: *value = w->bridge->image->base; break;
     case -8: *value = w->parent; break;
     case -12: *value = w->id; break;
-    case -16: *value = w->style; break;
-    case -20: *value = w->ex_style; break;
+    case -16:
+    case -20: *value = window_style(w, a, set); return 1;
     default: return 1;
     }
     return !set; /* Report an unsupported operation when a setter needs more host translation. */

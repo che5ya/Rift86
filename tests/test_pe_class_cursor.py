@@ -12,8 +12,8 @@ from test_window_cli import RET16, guard, stack_arg
 
 PASS = 71
 IMPORTS = ('RegisterClassW', 'CreateWindowExW', 'LoadCursorW', 'GetClassLongW', 'SetClassLongW',
-           'DefWindowProcW', 'DestroyWindow', 'SendMessageW')
-MODIFY_PASS = 75
+           'DefWindowProcW', 'DestroyWindow', 'SendMessageW', 'GetWindowLongW', 'SetWindowLongW')
+MODIFY_PASS, STYLE_PASS = 75, 76
 IAT, LOOKUP, DLL = 0x40, 0x80, 0xc0
 PARENT, FIRST, SECOND, OLD, ARROW, IBEAM = 0x100, 0x104, 0x108, 0x10c, 0x110, 0x114
 WNDCLASS, CLASS, EDIT_CLASS = 0x140, 0x170, 0x1a0
@@ -78,6 +78,27 @@ def edit_modify_fixture():
     return control_fixture(code, MODIFY_PASS)
 
 
+def window_style_fixture(*, refuse_role_change=False):
+    code = controls_entry()
+    background = saved(SECOND)
+    code += call('CreateWindowExW', 0, va(OUTPUT), 0, 0x40000006, 0, 40, 80, 20, saved(PARENT), 0, BASE, 0)
+    code += guard(0, 22, nonzero=True) + store_eax(SECOND)
+    for index, bit in ((0xfffffff0, 0x00000004), (0xffffffec, 0x00000200)):
+        code += call('GetWindowLongW', background, index) + store_eax(OLD)
+        code += b'\x35' + dword(bit) + store_eax(ARROW)
+        code += call('SetWindowLongW', background, index, saved(ARROW)) + equal_saved(OLD, 23)
+        code += call('GetWindowLongW', background, index) + equal_saved(ARROW, 24)
+        code += call('SetWindowLongW', background, index, saved(OLD)) + equal_saved(ARROW, 25)
+        code += call('GetWindowLongW', background, index) + equal_saved(OLD, 26)
+    if refuse_role_change:
+        index = 0xfffffff0
+        code += call('GetWindowLongW', background, index) + store_eax(OLD)
+        code += b'\x35' + dword(0x40000000) + store_eax(ARROW)
+        code += call('SetWindowLongW', background, index, saved(ARROW)) + guard(0, 27)
+        code += call('GetWindowLongW', background, index) + equal_saved(OLD, 28)
+    return control_fixture(code, STYLE_PASS)
+
+
 def control_fixture(code, exit_code):
     code += call('DestroyWindow', saved(PARENT)) + guard(0, 10, nonzero=True) + return_value(exit_code)
     proc = BASE + TEXT_RVA + ENTRY_OFFSET + len(code)
@@ -95,7 +116,7 @@ def control_fixture(code, exit_code):
             struct.pack_into('<I', data, table + 4*i, DATA_RVA + offset)
         offset += len(entry)
     struct.pack_into('<10I', data, WNDCLASS, 0, proc, 0, 0, BASE, 0, 0, 0, 0, va(CLASS))
-    for off, name in ((CLASS, 'Rift86CursorTrial'), (EDIT_CLASS, 'Edit'), (TITLE, '창문')):
+    for off, name in ((CLASS, 'Rift86CursorTrial'), (EDIT_CLASS, 'Edit'), (TITLE, '창문'), (OUTPUT, 'Static')):
         encoded = (name + '\0').encode('utf-16-le')
         data[off:off + len(encoded)] = encoded
     struct.pack_into('<II', pe, OPTIONAL + 104, DATA_RVA, 40)
@@ -125,6 +146,12 @@ class ClassCursorTests(unittest.TestCase):
 
     def test_modified_state_belongs_to_one_edit_control(self):
         self.verify_fixture(edit_modify_fixture(), MODIFY_PASS)
+
+    def test_style_and_extended_style_return_the_previous_value(self):
+        self.verify_fixture(window_style_fixture(), STYLE_PASS)
+
+    def test_style_cannot_change_the_window_parent_role(self):
+        self.verify_fixture(window_style_fixture(refuse_role_change=True), STYLE_PASS)
 
 
 if __name__ == '__main__':
