@@ -1,4 +1,4 @@
-/* Translate the edit messages whose pointers name guest selection or rectangle data. */
+/* Translate selection, formatting and modification state for edit controls. */
 #include "window_internal.h"
 #include "pe_bytes.h"
 
@@ -7,7 +7,8 @@
 #include <windows.h>
 #endif
 
-enum { GET_SELECTION = 0xb0, SET_SELECTION = 0xb1, GET_FORMAT_RECT = 0xb2 };
+enum { GET_SELECTION = 0xb0, SET_SELECTION = 0xb1, GET_FORMAT_RECT = 0xb2,
+       GET_MODIFY = 0xb8, SET_MODIFY = 0xb9 };
 
 static int fault(uint32_t *value, uint32_t va)
 {
@@ -72,6 +73,20 @@ int r86_window_edit(R86Window *w, const uint32_t *a, uint32_t *value)
     case GET_SELECTION: return get_selection(w, a, value);
     case SET_SELECTION: set_selection(w, a[2], a[3]); return 1;
     case GET_FORMAT_RECT: return format_rect(w, a[3], value);
+    case GET_MODIFY:
+#ifdef _WIN32
+        *value = SendMessageW(w->host.window, EM_GETMODIFY, 0, 0) != 0;
+#else
+        *value = w->edit_modified;
+#endif
+        return 1;
+    case SET_MODIFY:
+#ifdef _WIN32
+        SendMessageW(w->host.window, EM_SETMODIFY, a[2] != 0, 0);
+#else
+        w->edit_modified = a[2] != 0;
+#endif
+        return 1;
     default: return 0;
     }
 }

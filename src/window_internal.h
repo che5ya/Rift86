@@ -34,7 +34,7 @@ typedef struct {
     int status_simple;
     uint16_t control_title[1024];
     uint32_t control_font, selection_start, selection_end;
-    int control_font_set;
+    int control_font_set, edit_modified;
     uint32_t extended_style;
     struct R86TabState *tab;
 #endif

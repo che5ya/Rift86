@@ -61,6 +61,7 @@ static int publish_text(R86Window *w, const uint16_t *text, uint32_t *value)
     while (text[n]) ++n;
     memcpy(w->control_title, text, (n + 1) * sizeof *text);
     w->selection_start = w->selection_end = 0;
+    w->edit_modified = 0;
     *value = 1;
 #endif
     return 1;
