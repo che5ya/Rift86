@@ -242,7 +242,11 @@ static int editor_interface(const Child *child)
         !SendMessageTimeoutW(child->editor, WM_LBUTTONUP, 0, point, SMTO_ABORTIFHUNG,
                              MESSAGE_MS, &observed)) return 0;
     int expected = WideCharToMultiByte(CP_UTF8, 0, FIRST, (int)wcslen(FIRST) - 2, NULL, 0, NULL, NULL);
-    return message(child, child->editor, SCI_GETSELECTIONSTART, 0, &observed) && observed == (DWORD_PTR)expected;
+    if (!message(child, child->editor, SCI_GETSELECTIONSTART, 0, &observed) || observed != (DWORD_PTR)expected)
+        return 0;
+    if (!SendMessageTimeoutW(child->editor, WM_KEYDOWN, VK_HOME, 1, SMTO_ABORTIFHUNG, MESSAGE_MS, &observed))
+        return 0;
+    return message(child, child->editor, SCI_GETSELECTIONSTART, 0, &observed) && observed == 0;
 }
 
 static int edit_line(const Child *child, const Document *original, const Document *want)
@@ -344,7 +348,7 @@ static int workflow(const wchar_t *runner, const wchar_t *guest)
 blocked:
     close_document(&child);
     const char *const reasons[] = {
-        "original text did not open in the launched editor", "editor layout, menu, text paint or mouse caret failed",
+        "original text did not open in the launched editor", "editor layout, menu, text paint or caret input failed",
         "selection, typing or edited text differed",
         "undo did not restore the exact original editor bytes", "redo did not restore the exact edited bytes",
         "save did not produce the expected file bytes", "the editor did not close cleanly",

@@ -8,7 +8,7 @@
 
 typedef enum { BITMAP_NEW, PATTERN_BRUSH, SOLID_BRUSH, BRUSH_ORIGIN, PATTERN_BLT, FILL_RECT, PIXEL,
                BITMAP_BLT, STRETCH_BLT, PEN_NEW, MOVE_TO, LINE_TO, RECTANGLE, NEW_REGION, MERGE_REGION,
-               CLIP_RECT, OUTPUT_TEXT_W, OUTPUT_TEXT_A } PaintOp;
+               CLIP_RECT, OUTPUT_TEXT_W, OUTPUT_TEXT_A, NEAREST_COLOR } PaintOp;
 
 static const struct { const char *name; unsigned words; PaintOp op; } paint_apis[] = {
     {"CreateBitmap", 5, BITMAP_NEW}, {"CreatePatternBrush", 1, PATTERN_BRUSH},
@@ -17,7 +17,7 @@ static const struct { const char *name; unsigned words; PaintOp op; } paint_apis
     {"BitBlt", 9, BITMAP_BLT}, {"StretchBlt", 11, STRETCH_BLT}, {"CreatePen", 3, PEN_NEW},
     {"MoveToEx", 4, MOVE_TO}, {"LineTo", 3, LINE_TO}, {"Rectangle", 5, RECTANGLE},
     {"CreateRectRgn", 4, NEW_REGION}, {"CombineRgn", 4, MERGE_REGION}, {"IntersectClipRect", 5, CLIP_RECT},
-    {"ExtTextOutW", 8, OUTPUT_TEXT_W}, {"ExtTextOutA", 8, OUTPUT_TEXT_A}
+    {"ExtTextOutW", 8, OUTPUT_TEXT_W}, {"ExtTextOutA", 8, OUTPUT_TEXT_A}, {"GetNearestColor", 2, NEAREST_COLOR}
 };
 
 typedef struct { uint32_t width, height, stride, depth, bytes; } BitmapLayout;
@@ -263,7 +263,7 @@ static uint32_t region_call(R86GdiBridge *b, PaintOp op, const uint32_t *a)
 
 static int paint(R86GdiBridge *b, PaintOp op, const uint32_t *a, uint32_t *value)
 {
-    *value = op == PIXEL ? UINT32_MAX : 0;
+    *value = op == PIXEL || op == NEAREST_COLOR ? UINT32_MAX : 0;
     if (op == BITMAP_NEW) return bitmap_new(b, a, value);
     if (op == PATTERN_BRUSH) { *value = pattern_brush(b, a[0]); return 1; }
     if (op == SOLID_BRUSH) { *value = solid_brush(b, a[0]); return 1; }
@@ -271,6 +271,14 @@ static int paint(R86GdiBridge *b, PaintOp op, const uint32_t *a, uint32_t *value
     if (op == NEW_REGION || op == MERGE_REGION) { *value = region_call(b, op, a); return 1; }
     R86GdiObject *dc = r86_gdi_dc(b, a[0]);
     if (!dc) return 1;
+    if (op == NEAREST_COLOR) {
+#ifdef _WIN32
+        *value = GetNearestColor((HDC)dc->native, a[1]);
+#else
+        *value = a[1] & UINT32_C(0xffffff);
+#endif
+        return 1;
+    }
     if (op == BRUSH_ORIGIN) return set_origin(b, dc, a, value);
     if (op == FILL_RECT) return fill_rect(b, dc, a, value);
     if (op == BITMAP_BLT || op == STRETCH_BLT) { *value = bitmap_blt(b, dc, a, op); return 1; }

@@ -228,6 +228,7 @@ static void test_window_paint_dc(void)
     assert(draw("USER32.dll", "EndPaint", (uint32_t[]){child, paint}, 2));
     assert(!draw("USER32.dll", "EndPaint", (uint32_t[]){child, paint}, 2));
     assert(!draw("GDI32.dll", "GetDeviceCaps", (uint32_t[]){dc, 88}, 2));
+    assert(draw("GDI32.dll", "GetNearestColor", (uint32_t[]){dc, 0x123456}, 2) == UINT32_MAX);
 }
 
 static void test_pen_drawing(uint32_t dc)
