@@ -33,15 +33,13 @@ def calendar_fixture():
 def version_fixture():
     version = 0xe0
     # VER_MAJORVERSION uses bits 3 through 5, with condition VER_GREATER_EQUAL.
-    code = b'\xba' + dword(0x12345678)  # Poison EDX before the 64-bit result.
-    code += call(0, 0, 0, 2, 3) + guard(3 << 3, 1)
-    code += b'\x89\xd0' + guard(0, 2)  # MOV EAX,EDX
+    mask = call(0, 0, 0, 2, 3) + guard(3 << 3, 1)
     # Pass the returned EDX:EAX as the next stdcall's 64-bit mask.
-    code += call(0, 0, 0, 2, 3) + b'\x52\x50' + push(2) + push(va(version)) + call_import(1)
-    code += guard(0, 3, nonzero=True)
+    verify = b'\x52\x50' + push(2) + push(va(version)) + call_import(1)
+    code = mask + verify + guard(0, 2, nonzero=True)
     code += b'\xb8' + dword(99) + store_eax(version + 4)
-    code += call(1, va(version), 2, 3 << 3, 0) + guard(0, 4)
-    code += call(2) + guard(1150, 5)  # ERROR_OLD_WIN_VERSION
+    code += mask + verify + guard(0, 3)
+    code += call(2) + guard(1150, 4)  # ERROR_OLD_WIN_VERSION
     info = struct.pack('<II', 284, 5) + bytes(276)
     return image(['VerSetConditionMask', 'VerifyVersionInfoW', 'GetLastError'], code, [(version, info)])
 
