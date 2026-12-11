@@ -55,6 +55,8 @@ int r86_window_host_unregister(R86WindowHostClass *cls);
 int r86_window_host_create(R86WindowHost *host, R86WindowHostClass *cls,
                            const R86WindowPlacement *placement, R86WindowCallback callback, void *context);
 int r86_window_host_live(const R86WindowHost *host);
+/* Return a Win32 error code, or zero after updating the native parent and child list. */
+uint32_t r86_window_host_set_parent(R86WindowHost *host, R86WindowHost *parent);
 /* Only fixed scalar message forms are eligible. Host-width values are checked
  * before conversion to x86 DWORDs; an accepted request returns the guest LRESULT. */
 int r86_window_host_input(R86WindowHost *host, uint32_t message, uintptr_t wp, uintptr_t lp,

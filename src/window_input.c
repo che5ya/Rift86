@@ -9,10 +9,10 @@
 #include <windows.h>
 #endif
 
-enum { GET_CLASS, SET_CLASS, GET_FOCUS, SET_FOCUS, HIDE_CARET, SHOW_CARET };
+enum { GET_CLASS, SET_CLASS, GET_FOCUS, SET_FOCUS, HIDE_CARET, SHOW_CARET, GET_FOREGROUND };
 static const struct { const char *name; unsigned words; } input_api[] = {
     {"GetClassLongW", 2}, {"SetClassLongW", 3}, {"GetFocus", 0},
-    {"SetFocus", 1}, {"HideCaret", 1}, {"ShowCaret", 1}
+    {"SetFocus", 1}, {"HideCaret", 1}, {"ShowCaret", 1}, {"GetForegroundWindow", 0}
 };
 
 static R86ClassCursor *class_cursor(R86Window *w)
@@ -78,6 +78,7 @@ static uint32_t focus(R86WindowBridge *b, R86Window *w, unsigned op)
     HWND native = w ? w->host.window : NULL;
     if (op == GET_FOCUS) return focus_id(b, GetFocus());
     if (op == SET_FOCUS) return focus_id(b, SetFocus(native));
+    if (op == GET_FOREGROUND) return focus_id(b, GetForegroundWindow());
     return (op == HIDE_CARET ? HideCaret(native) : ShowCaret(native)) != 0;
 #else
     if (op != GET_FOCUS && op != SET_FOCUS) return 0;

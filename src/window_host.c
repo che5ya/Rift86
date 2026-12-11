@@ -4,14 +4,29 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-/* Clear our bookkeeping even if the OS destroys a child with its parent. */
-static void detach(R86WindowHost *host)
+static void unlink_parent(R86WindowHost *host)
 {
     if (host->parent) {
         R86WindowHost **link = &host->parent->first_child;
         while (*link && *link != host) link = &(*link)->next_sibling;
         if (*link) *link = host->next_sibling;
     }
+    host->parent = NULL;
+    host->next_sibling = NULL;
+}
+
+static void link_parent(R86WindowHost *host, R86WindowHost *parent)
+{
+    if (!parent) return;
+    host->parent = parent;
+    host->next_sibling = parent->first_child;
+    parent->first_child = host;
+}
+
+/* Clear our bookkeeping even if the OS destroys a child with its parent. */
+static void detach(R86WindowHost *host)
+{
+    unlink_parent(host);
     while (host->first_child) {
         R86WindowHost *child = host->first_child;
         host->first_child = child->next_sibling;
@@ -286,6 +301,24 @@ int r86_window_host_live(const R86WindowHost *host)
     return host && host->window && owns_class(host->cls) && owns_window(host);
 }
 
+uint32_t r86_window_host_set_parent(R86WindowHost *host, R86WindowHost *parent)
+{
+    if (!r86_window_host_live(host) || (parent && !r86_window_host_live(parent)))
+        return 1400; /* ERROR_INVALID_WINDOW_HANDLE */
+    for (R86WindowHost *ancestor = parent; ancestor; ancestor = ancestor->parent)
+        if (ancestor == host) return 87; /* ERROR_INVALID_PARAMETER */
+#ifdef _WIN32
+    SetLastError(ERROR_SUCCESS);
+    if (!SetParent(host->window, parent ? parent->window : NULL)) {
+        DWORD error = GetLastError();
+        if (error) return error;
+    }
+#endif
+    unlink_parent(host);
+    link_parent(host, parent);
+    return 0;
+}
+
 void r86_window_host_control_class(R86WindowHostClass *cls)
 {
     if (!cls->atom) *cls = (R86WindowHostClass){.atom = 1, .owner_thread = current_thread()};
@@ -301,12 +334,9 @@ int r86_window_host_create(R86WindowHost *host, R86WindowHostClass *cls,
     void *window = create_window(host, cls, p);
     if (!window) return 0;
     *host = (R86WindowHost){.callback = callback, .context = context, .cls = cls,
-                            .parent = p->parent, .child = child, .control = p->control, .window = window,
+                            .child = child, .control = p->control, .window = window,
                             .default_proc = host->default_proc};
-    if (host->parent) {
-        host->next_sibling = host->parent->first_child;
-        host->parent->first_child = host;
-    }
+    link_parent(host, p->parent);
 #ifdef _WIN32
     host->next_attached = attached_windows;
     attached_windows = host;

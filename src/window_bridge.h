@@ -15,6 +15,7 @@ typedef struct {
     struct R86Menu *menus;
     struct R86WindowBatch *layouts;
     const unsigned *active_workers;
+    uint32_t *last_error;
     int (*idle)(void *, uint32_t);
     void *idle_context;
     uint32_t next_atom, next_hwnd, next_menu, next_layout, next_timer;

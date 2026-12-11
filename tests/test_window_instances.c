@@ -382,6 +382,24 @@ static void test_tabs(void)
     r86_put_u32(ram + fields + 24, 0x12345678);
     assert(send_control(tab, 0x133e, 0, BASE+fields) == 0);
     assert(send_control(tab, 0x133e, 1, BASE+fields) == 1);
+    assert(invoke("SetParent", (uint32_t[]){tab, child}, 2) == parent);
+    assert(invoke("GetParent", &tab, 1) == child);
+    assert(invoke("GetDlgItem", (uint32_t[]){child, 94}, 2) == tab);
+    assert(!invoke("GetDlgItem", (uint32_t[]){parent, 94}, 2));
+    assert(invoke("IsChild", (uint32_t[]){parent, tab}, 2));
+#ifdef _WIN32
+    assert(GetParent(r86_window_lookup(&bridge, tab)->host.window) ==
+           r86_window_lookup(&bridge, child)->host.window);
+#endif
+    assert(!invoke("SetParent", (uint32_t[]){child, tab}, 2) && platform.last_error == 87);
+    assert(!invoke("SetParent", (uint32_t[]){tab, 0x12345678}, 2) && platform.last_error == 1400);
+    assert(invoke("GetParent", &tab, 1) == child);
+    assert(invoke("SetParent", (uint32_t[]){tab, 0}, 2) == child);
+    assert(!invoke("GetParent", &tab, 1));
+    assert(!invoke("SetParent", (uint32_t[]){tab, parent}, 2)); /* Previous parent was the desktop. */
+    assert(invoke("GetParent", &tab, 1) == parent);
+    uint32_t foreground = invoke("GetForegroundWindow", NULL, 0);
+    assert(!foreground || r86_window_lookup(&bridge, foreground));
     assert(send_control(tab, 0x1304, 0, 0) == 2);
     send_control(tab, 0x130c, 1, 0);
     assert(send_control(tab, 0x130b, 0, 0) == 1);
@@ -504,6 +522,7 @@ int main(void)
     bridge.process = &process;
     bridge.gdi = &gdi;
     bridge.icons = &icons;
+    bridge.last_error = &platform.last_error;
 #ifdef _WIN32
     INITCOMMONCONTROLSEX groups = {sizeof groups, ICC_WIN95_CLASSES | ICC_COOL_CLASSES | ICC_BAR_CLASSES};
     assert(InitCommonControlsEx(&groups));

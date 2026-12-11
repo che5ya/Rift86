@@ -197,6 +197,7 @@ static int run_entry(const R86PeImage *image, int argc, char **argv, int trace, 
     imports.files.code_rva = image->code_rva;
     imports.files.code_size = image->code_size;
     r86_window_bridge_init(&imports.window, image);
+    imports.window.last_error = &imports.platform.last_error;
     imports.window.trace = trace;
     imports.gdi.window = &imports.window;
     imports.gdi.mapping = &imports.mapping;

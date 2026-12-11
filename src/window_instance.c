@@ -238,9 +238,25 @@ static int window_long(R86Window *w, const uint32_t *a, int set, uint32_t *value
     return !set; /* Report an unsupported operation when a setter needs more host translation. */
 }
 
+static int set_parent(R86WindowBridge *b, const uint32_t *a, uint32_t *value)
+{
+    R86Window *window = r86_window_lookup(b, a[0]);
+    R86Window *parent = r86_window_lookup(b, a[1]);
+    uint32_t error = !window || (a[1] && !parent) ? 1400 /* ERROR_INVALID_WINDOW_HANDLE */
+        : r86_window_host_set_parent(&window->host, parent ? &parent->host : NULL);
+    if (error) {
+        if (b->last_error) *b->last_error = error;
+        return 1;
+    }
+    *value = window->parent;
+    window->parent = a[1];
+    return 1;
+}
+
 int r86_window_instance(R86WindowBridge *b, const char *name, const uint32_t *a, uint32_t *value)
 {
     if (!strcmp(name, "CallWindowProcW")) return call_window_proc(b, a, value);
+    if (!strcmp(name, "SetParent")) return set_parent(b, a, value);
     if (!strcmp(name, "CreateWindowExW")) {
         int handled = create(b, a, R86_CONTROL_NONE, value);
         if (b->callback_error.status == R86_RETURNED) return handled;

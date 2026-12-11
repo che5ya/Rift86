@@ -15,6 +15,7 @@ type "%kit%\build-info.txt" >"%report%" || goto :leave
 ver >>"%report%"
 >>"%report%" echo Architecture: %PROCESSOR_ARCHITECTURE%
 >>"%report%" echo Route: %route%
+>>"%report%" echo Tabs: enabled
 set "trial=sumatra-%RANDOM%-%RANDOM%"
 >>"%report%" echo Test directory: %trial%
 mkdir "%trial%" >>"%report%" 2>&1 || goto :setup
@@ -26,7 +27,7 @@ echo CheckForUpdates = false
 echo RememberOpenedFiles = false
 echo RememberStatePerDocument = false
 echo RestoreSession = false
-echo UseTabs = false
+echo UseTabs = true
 echo ShowToolbar = true
 echo ShowStartPage = false
 )>settings\SumatraPDF-settings.txt
