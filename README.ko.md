@@ -36,6 +36,8 @@ Surface RT에서 런타임 `0067e23`으로 Notepad2 4.2.25를 안내된 인수�
 
 탭을 켠 SumatraPDF 3.1.2는 Windows x64의 런타임 `2af088e`와 네이티브 x86에서 열람 시험 7단계를 모두 통과했습니다. 양쪽에서 샘플 PDF 3쪽을 확인하고 페이지 이동, 200% 확대, 닫기와 다시 열기를 완료했습니다. 탭을 켠 상태의 Surface RT 실기 검증은 남아 있습니다. [Windows 열람 결과](https://github.com/che5ya/Rift86/actions/runs/48781717420/job/149971568026)
 
+같은 패키지를 사용한 Surface RT에서 Notepad2 4.2.25는 문서 제목과 상태 표시줄을 표시했습니다. 편집 영역은 비어 있었고 메뉴와 사용자 입력을 쓸 수 없었습니다. 개정 시험은 저장 바이트를 검사하기에 앞서 편집 영역 크기, 메뉴 명령, 화면의 글자, 클릭에 따른 커서 이동을 확인합니다. `--notepad2-driver`를 지정해 만든 사용성 패키지에는 `check-notepad2.cmd`가 포함되며 `notepad2-check.txt`에 결과를 기록합니다. [Notepad2 시험](tests/notepad2_driver.c) · [사용성 패키지 생성 도구](tests/package_launcher_usability.py)
+
 ## 기반 코드와 실행 엔진 교체
 
 Rift86은 **mamaich의 Win86emu**와 **satouhinata1이 제출한 미병합 PR #2**의 코드를 기반으로 개발합니다. PE 로딩, Win32 호출과 콜백은 Win86emu의 기존 코드에서 출발합니다. PR은 명령 처리기, 호스트 테스트, 빌드 절차를 개선했습니다. 두 리비전에서 파일을 가져올 때는 출처, 사용 조건, 의존성을 기록합니다. [Win86emu 기준 커밋 71c723f](https://github.com/MakiseKurisu/Win86emu/tree/71c723fcab44d5aae3b6b3c86c87154ad3c4abb5) · [PR #2](https://github.com/MakiseKurisu/Win86emu/pull/2) · [출처 기록](PROVENANCE.md)
@@ -121,7 +123,7 @@ make device-sevenzip-test SEVENZIP_DIR=/path/to/extra SEVENZIP_SOURCE=/path/to/7
 
 ## Notepad2 4.2.25 한글 편집 시험
 
-**Surface RT 실기 검증 결과.** Windows RT 8.1(ARM32, 빌드 6.3.9600)을 실행하는 1세대 Surface RT에서 clang 23.1.3으로 빌드한 `2b66663` 실행기가 Notepad2 4.2.25(i386) 시험 10개를 모두 통과했습니다. 대조 시험 세 건은 중첩 창 콜백, C++ 문자열, CRT 정렬을 확인했습니다. Notepad2는 `한글.txt`를 열고 둘째 줄을 수정한 뒤 실행 취소와 다시 실행을 수행했습니다. 문서를 저장하고 정상 종료한 뒤 새 인스턴스에서 다시 열어 내용을 확인했습니다. 시험 프로그램의 종료 코드는 0이었고, UTF-8 BOM과 CRLF 줄바꿈을 포함한 저장 파일 27바이트가 기준 파일과 모두 일치했습니다.
+**기존 Surface RT 자동 시험 결과.** Windows RT 8.1(ARM32, 빌드 6.3.9600)을 실행하는 1세대 Surface RT에서 clang 23.1.3으로 빌드한 `2b66663` 실행기가 Notepad2 4.2.25(i386) 시험 10개를 모두 통과했습니다. 대조 시험 세 건은 중첩 창 콜백, C++ 문자열, CRT 정렬을 확인했습니다. 시험 프로그램은 Scintilla에 메시지를 직접 보내 문서를 편집한 뒤 저장하고 다시 열었습니다. 종료 코드는 0이었고, UTF-8 BOM과 CRLF 줄바꿈을 포함한 저장 파일 27바이트가 기준 파일과 모두 일치했습니다.
 
 **Linux 호스트**에서 Rift86은 고정된 i386 Notepad2 4.2.25의 가져오기 504개를 연결하고 창 클래스 네 개를 등록한 뒤 Scintilla의 창 생성 콜백을 실행합니다. 선택 기능인 OLE 드롭 등록에 실패 HRESULT를 반환한 후 글꼴 측정, 창 영역 및 스크롤 상태 처리, 도구 모음 비트맵을 이미지 목록으로 변환하는 단계까지 진행했습니다. `6c47e95`에서 Surface RT(Windows RT 8.1 ARM32, 빌드 6.3.9600)는 창 대조 시험을 통과했고 Windows x64 Rift86과 같은 `COMCTL32!CreateStatusWindowW` 호출까지 도달했습니다. 갱신된 Linux 실행기는 공용 컨트롤을 생성한 뒤 문서를 열기 전 MSVCP60의 `std::_Lockit` 생성자까지 진행했습니다. [게스트 실행 파일과 저작권 고지](PROVENANCE.md#notepad2-4225-test-guest)
 
@@ -140,7 +142,7 @@ make device-notepad2-test NOTEPAD2_ARCHIVE=/path/to/notepad2_4.2.25_x86.zip
 make device-notepad2-test NOTEPAD2_EXE=/path/to/Notepad2.exe
 ```
 
-Surface RT에서 `build/Rift86-SurfaceRT-Notepad2.zip`을 풀고 그 폴더의 `run-test.cmd`를 실행합니다. 같은 폴더에 `result.txt`가 생성됩니다. 창 콜백·C++ 문자열·CRT 정렬 대조 시험 3개와 열기·편집·실행 취소·다시 실행·저장·종료·재열기 7개가 모두 `PASS`여야 합니다. `Notepad2 workflow: PASS`, 시험 프로그램 종료 코드 0, 저장 파일의 바이트 일치까지 확인하면 전체 통과입니다. 도중에 멈추면 보고서에서 마지막으로 완료한 단계와 시험 프로그램 또는 게스트의 진단을 확인할 수 있습니다. [고정된 다운로드 주소와 SHA-256](tests/notepad2_release.json)
+Surface RT에서 `build/Rift86-SurfaceRT-Notepad2.zip`을 풀고 그 폴더의 `run-test.cmd`를 실행합니다. 화면 검사를 위해 편집기 창을 띄운 채로 둡니다. 같은 폴더에 `result.txt`가 생성됩니다. 창 콜백·C++ 문자열·CRT 정렬 대조 시험 3개와 열기·화면 및 입력·편집·실행 취소·다시 실행·저장·종료·재열기 8개가 모두 `PASS`여야 합니다. `Notepad2 workflow: PASS`, 시험 프로그램 종료 코드 0, 저장 파일의 바이트 일치까지 확인하면 전체 통과입니다. 도중에 멈추면 보고서에서 마지막으로 완료한 단계와 시험 프로그램 또는 게스트의 진단을 확인할 수 있습니다. [고정된 다운로드 주소와 SHA-256](tests/notepad2_release.json)
 
 ## SumatraPDF 3.1.2 열람 시험
 

@@ -107,6 +107,11 @@ def package(args):
     files.update(app7zip(args.sevenzip_dir, args.sevenzip_source))
     files.update(app_notepad2(args.notepad2_exe))
     files.update(trial_files())
+    if args.notepad2_driver:
+        driver = args.notepad2_driver.read_bytes()
+        assert_machine(driver, 0x1C4, "notepad2-driver.exe")
+        files["notepad2-driver.exe"] = driver
+        files["check-notepad2.cmd"] = lines((TESTS / "launcher_usability_notepad2.cmd").read_text(encoding="ascii"), "ascii")
     files["SHA256SUMS.txt"] = lines("".join(f"{sha(data)}  {name}\n" for name, data in files.items()))
     with ZipFile(args.output, "w", ZIP_DEFLATED) as archive:
         for name, data in files.items():
@@ -121,6 +126,7 @@ def main():
     parser.add_argument("--sevenzip-dir", type=Path, required=True)
     parser.add_argument("--sevenzip-source", type=Path, required=True)
     parser.add_argument("--notepad2-exe", type=Path, required=True)
+    parser.add_argument("--notepad2-driver", type=Path, help="include the ARM32 visual editing check")
     parser.add_argument("--output", type=Path, required=True)
     package(parser.parse_args())
 

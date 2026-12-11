@@ -20,6 +20,7 @@ Setup
 
 Notepad2 4.2.25
 
+- If the kit includes check-notepad2.cmd, run it to check the editor layout, menus, painted text, mouse placement and saving. Keep the Notepad2 window visible while it runs. The report is notepad2-check.txt.
 - Open Notepad2\Notepad2.exe in Rift86 with sample.txt as its argument.
 - Change the second line from 둘째 줄 to 수정한 줄. Save with Ctrl+S and close Notepad2.
 - Select the run in Recent runs and choose Run again to check the saved line.

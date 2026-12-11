@@ -36,6 +36,8 @@ On Surface RT, Notepad2 4.2.25 launched with the documented arguments and exited
 
 With tabs enabled, SumatraPDF 3.1.2 passed all seven viewing steps on Windows x64 under runtime `2af088e` and on native x86. Both routes opened the three-page sample, navigated and zoomed to 200%, then closed and reopened it. Surface RT confirmation of the tabbed workflow is pending. [Windows viewing results](https://github.com/che5ya/Rift86/actions/runs/48781717420/job/149971568026)
 
+In the same kit on Surface RT, Notepad2 4.2.25 displayed the document title and status line. Its editing area stayed blank and the menus and user input were unavailable. The revised trial checks the onscreen editor size, menu commands, visible text and mouse caret placement before checking saved bytes. A usability kit built with `--notepad2-driver` provides `check-notepad2.cmd` for this test and writes `notepad2-check.txt`. [Notepad2 driver](tests/notepad2_driver.c) · [Usability kit builder](tests/package_launcher_usability.py)
+
 ## Starting code and engine replacement
 
 Rift86 starts from **mamaich’s Win86emu** and **satouhinata1’s unmerged PR #2**. Win86emu provides the starting code for PE loading, Win32 calls and callbacks. The PR adds instruction handlers, host tests and build changes. When incorporating a file from either revision, we record its origin, terms and dependencies. [Win86emu at 71c723f](https://github.com/MakiseKurisu/Win86emu/tree/71c723fcab44d5aae3b6b3c86c87154ad3c4abb5) · [PR #2](https://github.com/MakiseKurisu/Win86emu/pull/2) · [Provenance inventory](PROVENANCE.md)
@@ -121,7 +123,7 @@ To run the same x86 guest directly on Windows, use PowerShell from the repositor
 
 ## Notepad2 4.2.25 Korean editing test
 
-**Verified on Surface RT.** On a first-generation Surface RT running Windows RT 8.1 (ARM32, build 6.3.9600), the Rift86 runner built from `2b66663` with clang 23.1.3 passed all ten checks with Notepad2 4.2.25 (i386). The three controls verified nested window callbacks, C++ strings and CRT sorting. Notepad2 opened `한글.txt`, edited the second line, undid and redid the edit, saved the document, closed cleanly and reopened the saved document in a new instance. The test driver exited with code 0. The saved file matched all 27 reference bytes, including the UTF-8 BOM and CRLF line endings.
+**Earlier automated checks on Surface RT.** On a first-generation Surface RT running Windows RT 8.1 (ARM32, build 6.3.9600), the Rift86 runner built from `2b66663` with clang 23.1.3 passed all ten checks with Notepad2 4.2.25 (i386). The three controls verified nested window callbacks, C++ strings and CRT sorting. The driver edited through direct Scintilla messages, then saved and reopened the document. The driver exited with code 0. The saved file matched all 27 reference bytes, including the UTF-8 BOM and CRLF line endings.
 
 On the **Linux host**, Rift86 loads all 504 imports of the pinned i386 Notepad2 4.2.25, registers its four guest window classes, and runs Scintilla's window creation callback. The runner now returns an error HRESULT for optional OLE drop registration and continues through font measurement, client geometry and scroll state, and conversion of the toolbar bitmap to an image list. At `6c47e95`, Surface RT (Windows RT 8.1 ARM32, build 6.3.9600) passed the window control and reached the same `COMCTL32!CreateStatusWindowW` call as the Windows x64 Rift86 runner. The updated Linux runner creates the common controls and reaches the MSVCP60 `std::_Lockit` constructor before the document opens. [Guest executable and notices](PROVENANCE.md#notepad2-4225-test-guest)
 
@@ -140,7 +142,7 @@ make device-notepad2-test NOTEPAD2_ARCHIVE=/path/to/notepad2_4.2.25_x86.zip
 make device-notepad2-test NOTEPAD2_EXE=/path/to/Notepad2.exe
 ```
 
-Extract `build/Rift86-SurfaceRT-Notepad2.zip` on Surface RT and run `run-test.cmd` from that folder. The script writes `result.txt` beside it. A full pass requires all ten `PASS` markers (window-control, cpp-string, crt-sort, open, edit, undo, redo, save, close and reopen), `Notepad2 workflow: PASS`, a driver exit code of 0 and a byte-for-byte match for the saved file. If a stage stops, the report records the last completed stage and the driver or guest diagnostic. [Pinned download URLs and SHA-256 checksums](tests/notepad2_release.json)
+Extract `build/Rift86-SurfaceRT-Notepad2.zip` on Surface RT and run `run-test.cmd` from that folder. Keep the editor visible for the screen check. The script writes `result.txt` beside it. A full pass requires eleven `PASS` markers (window-control, cpp-string, crt-sort, open, interface, edit, undo, redo, save, close and reopen), `Notepad2 workflow: PASS`, a driver exit code of 0 and a byte-for-byte match for the saved file. If a stage stops, the report records the last completed stage and the driver or guest diagnostic. [Pinned download URLs and SHA-256 checksums](tests/notepad2_release.json)
 
 ## SumatraPDF 3.1.2 viewing trial
 
