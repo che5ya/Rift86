@@ -37,3 +37,4 @@ SumatraPDF 3.1.2 (세 쪽 보기 → 확대)
 
 - collect-results.cmd를 실행합니다. PDF 확인 결과는 Y(통과), N(문제), S(미시험) 중 하나를 입력합니다. 스크립트는 복원한 두 파일과 저장한 문서의 해시를 확인하고 이 패키지의 앱 실행 상태를 result.txt에 기록합니다.
 - result.txt를 올려 주세요. 불편했던 화면 동작이나 실패가 있으면 함께 적어 주세요. SumatraPDF를 준비하지 못했다면 setup-result.txt도 도움이 됩니다.
+- 이전에 실행한 시험의 실패 이유를 수집하려면 collect-existing-diagnostics.cmd를 실행합니다. 런처에 저장된 사용성 시험 기록을 읽고 diagnostics.txt를 만듭니다.

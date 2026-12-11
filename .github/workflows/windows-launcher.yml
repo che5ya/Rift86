@@ -9,11 +9,24 @@ on:
       - 'tests/LauncherTests.cs'
       - 'tests/package_launcher.py'
       - 'tests/run_launcher_ci.ps1'
+      - 'tests/launcher_usability_history.ps1'
+      - 'tests/test_launcher_usability_history.ps1'
 
 permissions:
   contents: read
 
 jobs:
+  diagnostics:
+    runs-on: windows-2022
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+        with:
+          persist-credentials: false
+      - name: Recover prior trial diagnostics in Windows PowerShell
+        shell: powershell
+        run: ./tests/test_launcher_usability_history.ps1
+
   launcher:
     runs-on: windows-2022
     timeout-minutes: 12

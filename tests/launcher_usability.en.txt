@@ -37,3 +37,4 @@ Collect results
 
 - Run collect-results.cmd. Enter Y if the PDF steps passed, N if a PDF step failed, or S if you did not try the PDF steps. The script checks the restored files and saved text by hash and writes the trial applications' run statuses to result.txt.
 - Share result.txt along with any problems using the launcher. If the PDF viewer could not be prepared, share setup-result.txt too.
+- To recover diagnostics from an earlier trial, run collect-existing-diagnostics.cmd. It reads saved usability runs and writes diagnostics.txt.

@@ -28,6 +28,8 @@ To assemble this kit from an existing ARM32 launcher ZIP, run `python3 -B tests/
 
 On Surface RT running Windows RT 8.1 (ARM32, build 6.3.9600), the `ee37bab` usability kit passed 7-Zip creation and extraction with matching hashes. Notepad2 and SumatraPDF both exited with code 1. The first report recorded the exit codes and file outcomes. The revised collector includes the latest guest diagnostics, instruction limits and whether each run used the guide's arguments. It can also read existing trial history without launching the applications again.
 
+For a prior trial, extract the standalone diagnostics ZIP into any folder and run `collect-existing-diagnostics.cmd`. It checks the saved launcher history for Notepad2 and SumatraPDF runs from the usability kits, including older extractions. Send `diagnostics.txt` from the collector's folder. The main `collect-results.cmd` report describes the kit it runs from.
+
 The Linux host reproduced Notepad2's ordinary startup failure with `sample.txt` as its only argument. It reached the unimplemented `KERNEL32!SearchPathW` while looking for a settings file. The new bridge searches the guest mount, and the Linux process reaches the editor message loop with the same argument. The revised Windows editor driver opens the document with the editor's default options. [Path tests](tests/test_platform_bridge.c) · [Windows editor driver](tests/notepad2_driver.c)
 
 ## Starting code and engine replacement

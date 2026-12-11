@@ -1,0 +1,70 @@
+param([string] $Collector = (Join-Path $PSScriptRoot 'launcher_usability_history.ps1'))
+
+$ErrorActionPreference = 'Stop'
+$trial = Join-Path ([IO.Path]::GetTempPath()) ('rift86-diagnostics-' + [Guid]::NewGuid().ToString('N'))
+$previousProfile = $env:LOCALAPPDATA
+$env:LOCALAPPDATA = Join-Path $trial 'profile'
+$historical = Join-Path $trial 'Renamed first kit'
+$removedKit = Join-Path $trial 'Rift86-SurfaceRT-Usability-ee37bab'
+$fresh = Join-Path $trial 'Rift86-SurfaceRT-Usability-0067e23'
+$standalone = Join-Path $trial 'Diagnostics only'
+$oldRuntime = 'Rift86 284057b48851088aa0cd7670a2eebf66bd22f81e'
+$freshRuntime = 'Rift86 0067e23a5195d04494fa9de8be83a82949a9c048'
+$launcher = 'Launcher 7043baad98e012e14594300ef8e5081737d014e9'
+$marker = 'Manual trial: 7-Zip 25.01, Notepad2 4.2.25, SumatraPDF 3.1.2'
+
+function Add-XmlValue($parent, [string] $name, [string] $value) {
+    $node = $parent.OwnerDocument.CreateElement($name)
+    $node.InnerText = $value
+    [void] $parent.AppendChild($node)
+    return $node
+}
+
+function Add-RecordedRun([string] $kit, [string] $app, [string] $runtime, [string] $reason) {
+    $options = Add-XmlValue (Add-XmlValue $history.DocumentElement 'RunRecord' '') 'Options' ''
+    $exe = Join-Path $kit "$app/$app.exe"
+    [void] (Add-XmlValue $options 'Executable' $exe)
+    [void] (Add-XmlValue $options 'WorkingFolder' (Split-Path -Parent $exe))
+    [void] (Add-XmlValue $options 'StepLimit' '20000000')
+    [void] (Add-XmlValue $options 'Trace' 'true')
+    [void] (Add-XmlValue $options.ParentNode 'Runtime' $runtime)
+    [void] (Add-XmlValue $options.ParentNode 'State' 'Failed')
+    [void] (Add-XmlValue $options.ParentNode 'ExitCode' '1')
+    [void] (Add-XmlValue $options.ParentNode 'Error' $reason)
+}
+
+try {
+    $historyRoot = Join-Path $env:LOCALAPPDATA 'Rift86'
+    $historical, $fresh, $standalone, $historyRoot | ForEach-Object { [void] (New-Item -ItemType Directory -Path $_ -Force) }
+    @($oldRuntime, $launcher, $marker) | Set-Content -LiteralPath (Join-Path $historical 'build-info.txt')
+    @($freshRuntime, $launcher, $marker) | Set-Content -LiteralPath (Join-Path $fresh 'build-info.txt')
+    [xml] $history = '<ArrayOfRunRecord />'
+    Add-RecordedRun (Join-Path $trial 'Personal application') 'SumatraPDF' $oldRuntime 'Guest execution: private history marker'
+    Add-RecordedRun $historical 'Notepad2' $oldRuntime 'Guest execution: unsupported call KERNEL32.dll!SearchPathW'
+    Add-RecordedRun $removedKit 'SumatraPDF' $oldRuntime 'Guest execution: instruction limit reached'
+    $history.Save((Join-Path $historyRoot 'history.xml'))
+
+    foreach ($location in @($fresh, $standalone)) {
+        $script = Join-Path $location 'launcher_usability_history.ps1'
+        Copy-Item -LiteralPath $Collector -Destination $script
+        & $script -DiagnosticsOnly | Out-Null
+        $report = Get-Content -LiteralPath (Join-Path $location 'diagnostics.txt') -Raw
+        if ($report -cnotmatch 'unsupported call KERNEL32.dll!SearchPathW' -or
+            $report -cnotmatch 'instruction limit reached' -or $report -cnotmatch 'runtime=284057b') {
+            throw 'Missing earlier trial diagnostics when collecting from a new folder.'
+        }
+        if ($report -match 'private history marker|Personal application|Renamed first kit') {
+            throw 'The report exposes an unrelated record or a local path.'
+        }
+    }
+
+    . $Collector
+    $current = Get-UsabilityDiagnostics $fresh @(Read-UsabilityRuns)
+    if (@($current | Where-Object { $_ -match 'no run in this folder' }).Count -ne 2) {
+        throw 'The regular usability report must keep its current-kit scope.'
+    }
+    Write-Output 'PASS: prior trial history from a new or standalone folder, current-kit scope, and path privacy'
+} finally {
+    $env:LOCALAPPDATA = $previousProfile
+    if (Test-Path -LiteralPath $trial) { Remove-Item -LiteralPath $trial -Recurse -Force }
+}

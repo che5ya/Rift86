@@ -13,6 +13,31 @@ function Find-UsabilityRuns([string] $kit, [string] $relativePath, $runs) {
     $runs | Where-Object { $_ -and $_.Options.Executable -ieq $path }
 }
 
+function Test-UsabilityOrigin([string] $kit, [string] $runtime) {
+    if ($runtime -cnotmatch '^Rift86 [0-9a-f]{40}$' -or $kit -match '^(\\\\|//)') { return $false }
+    $info = Join-Path $kit 'build-info.txt'
+    if (Test-Path -LiteralPath $info -PathType Leaf) {
+        $header = @(Get-Content -LiteralPath $info -TotalCount 3 -ErrorAction SilentlyContinue)
+        return $header.Count -eq 3 -and $header[0] -ceq $runtime -and
+            $header[1] -cmatch '^Launcher [0-9a-f]{40}$' -and $header[2] -cmatch '^Manual trial: 7-Zip '
+    }
+    # The old archive's name can still identify the trial if its folder was removed.
+    return (Split-Path -Leaf $kit) -match '^Rift86-SurfaceRT-Usability-[0-9a-f]{7}$'
+}
+
+function Find-HistoricalUsabilityRuns([string] $relativePath, $runs) {
+    $leaf = Split-Path -Leaf $relativePath
+    $appFolder = Split-Path -Parent $relativePath
+    foreach ($run in $runs) {
+        $exe = [string] $run.Options.Executable
+        if (!$exe -or (Split-Path -Leaf $exe) -ine $leaf) { continue }
+        $folder = Split-Path -Parent $exe
+        if (!$folder -or (Split-Path -Leaf $folder) -ine $appFolder) { continue }
+        $kit = Split-Path -Parent $folder
+        if ($kit -and (Test-UsabilityOrigin $kit $run.Runtime)) { $run }
+    }
+}
+
 function Format-UsabilityExit($record) {
     $node = $record.SelectSingleNode('ExitCode')
     if ($node -and $node.InnerText) { return $node.InnerText }
@@ -37,27 +62,34 @@ function Get-UsabilityError($record) {
     return 'No diagnostic recorded'
 }
 
-function Get-UsabilityDiagnostics([string] $kit, $runs) {
+function Get-UsabilityDiagnostics([string] $kit, $runs, [switch] $AcrossPackages) {
     $trials = @(
         @{Name='Notepad2'; Exe='Notepad2\Notepad2.exe'; Arguments=@('sample.txt', '"sample.txt"')}
         @{Name='SumatraPDF'; Exe='SumatraPDF\SumatraPDF.exe'; Arguments=@('-restrict -appdata settings -lang en -page 1 -view "single page" -zoom 100 "Rift86-pages.pdf"')}
     )
     foreach ($app in $trials) {
-        $matching = @(Find-UsabilityRuns $kit $app.Exe $runs)
+        $matching = if ($AcrossPackages) {
+            @(Find-HistoricalUsabilityRuns $app.Exe $runs | Select-Object -First 3)
+        } else {
+            @(Find-UsabilityRuns $kit $app.Exe $runs | Select-Object -First 3)
+        }
         if ($matching.Count -eq 0) {
-            "[$($app.Name)-diagnostic] no run in this folder"
+            $scope = if ($AcrossPackages) { 'in the usability trial history' } else { 'in this folder' }
+            "[$($app.Name)-diagnostic] no run $scope"
             continue
         }
-        $folder = Split-Path -Parent (Join-Path $kit $app.Exe)
         $index = 0
-        foreach ($run in ($matching | Select-Object -First 3)) {
+        foreach ($run in $matching) {
             ++$index
             $options = $run.Options
+            $folder = Split-Path -Parent ([string] $options.Executable)
+            $runKit = Split-Path -Parent $folder
             $arguments = ([string] $options.Arguments).Trim()
             $argumentMode = if (!$arguments) { 'missing' } elseif ($arguments -cin $app.Arguments) { 'guide' } else { 'different' }
-            $work = if ($options.WorkingFolder -ieq $folder) { 'app-folder' } elseif ($options.WorkingFolder -ieq $kit) { 'kit-root' } else { 'other' }
+            $work = if ($options.WorkingFolder -ieq $folder) { 'app-folder' } elseif ($options.WorkingFolder -ieq $runKit) { 'kit-root' } else { 'other' }
             $steps = if (!$options.StepLimit -or $options.StepLimit -eq '0') { 'default' } else { $options.StepLimit }
-            "[$($app.Name)-diagnostic $index] state=$($run.State) exit=$(Format-UsabilityExit $run) cwd=$work args=$argumentMode max-steps=$steps trace=$($options.Trace)"
+            $revision = if ($run.Runtime -cmatch '^Rift86 ([0-9a-f]{40})$') { $Matches[1] } else { 'unknown' }
+            "[$($app.Name)-diagnostic $index] state=$($run.State) exit=$(Format-UsabilityExit $run) cwd=$work args=$argumentMode max-steps=$steps trace=$($options.Trace) runtime=$revision"
             if ($run.State -eq 'Failed') { '  ' + (Get-UsabilityError $run) }
         }
     }
@@ -67,10 +99,10 @@ if ($DiagnosticsOnly) {
     $ErrorActionPreference = 'Stop'
     $kit = $PSScriptRoot
     $report = @(
-        Get-Content -LiteralPath (Join-Path $kit 'build-info.txt')
+        'Rift86 diagnostics from saved usability trial history'
         'OS: ' + [Environment]::OSVersion.Version
         'Architecture: ' + $env:PROCESSOR_ARCHITECTURE
-        Get-UsabilityDiagnostics $kit @(Read-UsabilityRuns)
+        Get-UsabilityDiagnostics $kit @(Read-UsabilityRuns) -AcrossPackages
     )
     $report | Set-Content -LiteralPath (Join-Path $kit 'diagnostics.txt') -Encoding UTF8
     $report | Write-Output
