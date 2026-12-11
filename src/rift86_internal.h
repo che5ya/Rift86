@@ -69,6 +69,7 @@ typedef struct {
     bool *exiting;
     uint32_t *exit_code;
     uint32_t *import_ecx;
+    uint32_t **import_edx;
     R86X87 *x87;
 } R86Binding;
 

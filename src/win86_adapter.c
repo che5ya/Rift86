@@ -18,6 +18,7 @@ typedef struct {
     R86ImportHandler imports;
     uint32_t callback_top;
     uint32_t import_ecx;
+    uint32_t *import_edx;
     uint32_t steps_left, step_limit;
     unsigned callback_depth;
     bool running, exiting;
@@ -191,6 +192,7 @@ static void run(R86Win86Outcome *out, const uint32_t *args, size_t count, bool s
     binding.exiting = &thread.exiting;
     binding.exit_code = &thread.exit_code;
     binding.import_ecx = &thread.import_ecx;
+    binding.import_edx = &thread.import_edx;
     binding.x87 = &thread.x87;
     R86Call call = {.args = args, .arg_count = count,
                     .return_address = UINT32_MAX, .step_limit = thread.step_limit};
@@ -223,6 +225,11 @@ int r86_win86_callback_ready(void)
 uint32_t r86_win86_import_ecx(void)
 {
     return thread.callback_top ? thread.import_ecx : 0;
+}
+
+void r86_win86_set_import_edx(uint32_t value)
+{
+    if (thread.callback_top && thread.import_edx) *thread.import_edx = value;
 }
 
 R86Win86Outcome r86_win86_callback(uint32_t proc, const uint32_t args[4])

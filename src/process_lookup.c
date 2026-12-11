@@ -143,7 +143,7 @@ static int supported(const char *dll, const char *name)
         return r86_ini_supported(name) || r86_lstring_supported(name) || r86_local_supported(name) || r86_startup_supported(name) || r86_platform_supported(name) || r86_kernel_supported(name) ||
                r86_find_supported(name) || r86_event_supported(name) || r86_thread_supported(name) || r86_snapshot_supported(name) ||
                r86_mapping_supported(name) ||
-               !strcmp(name, "SetConsoleCtrlHandler");
+               !strcmp(name, "SetConsoleCtrlHandler") || !strcmp(name, "VerSetConditionMask");
     }
     if (r86_same_dll(dll, "advapi32.dll")) return r86_token_supported(name) || r86_registry_supported(name);
     if (r86_same_dll(dll, "msvcrt.dll"))

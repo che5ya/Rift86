@@ -7,9 +7,9 @@
 
 #define CHECK(e) do { if (!(e)) { fprintf(stderr, "%s:%d: %s\n", __func__, __LINE__, #e); exit(1); } } while (0)
 enum {
-    BASE = 0x10000, ENTRY = 0, OUTER = 32, INNER = 64, BAD_RET = 96,
+    BASE = 0x10000, ENTRY = 0, OUTER = 32, INNER = 72, BAD_RET = 96,
     RECURSIVE = 112, WIDE = 144, X87_READ = 168, X87_ENTRY = 184,
-    SLOT = 208, IMAGE = 240, CW_OUT = 244, CW_IN = 248, RAM = 2048,
+    SLOT = 208, IMAGE = 240, CW_OUT = 244, CW_IN = 248, OUT_EDX = 252, NESTED_EDX = 256, RAM = 2048,
     TOP_IMPORT = 1, NESTED_IMPORT, RECURSE_IMPORT, WIDE_IMPORT
 };
 typedef struct {
@@ -42,15 +42,18 @@ static void prepare(Fixture *f)
 {
     /* Entry makes ZF=1. Outer checks the message and depends on its ZF=1
      * surviving the nested call. Inner deliberately returns with ZF=0. */
-    const uint8_t entry[] = {0xb9,0x34,0x12,0,0, 0x3d,0,0,0,0, 0,0,0,0,0,0, 0x75,1, 0xc3, 0xcc};
-    const uint8_t outer[] = {0xb9,0x78,0x56,0,0, 0x8b,0x44,0x24,8, 0x3d,1,4,0,0, 0x75,11,
-                             0,0,0,0,0,0, 0x75,3, 0xc2,16,0, 0xcc};
+    const uint8_t entry[] = {0xb9,0x34,0x12,0,0, 0x3d,0,0,0,0, 0,0,0,0,0,0, 0x75,7,
+                             0x89,0x15,0,0,0,0, 0xc3, 0xcc};
+    const uint8_t outer[] = {0xb9,0x78,0x56,0,0, 0x8b,0x44,0x24,8, 0x3d,1,4,0,0, 0x75,17,
+                             0,0,0,0,0,0, 0x75,9, 0x89,0x15,0,0,0,0, 0xc2,16,0, 0xcc};
     const uint8_t inner[] = {0x8b,0x44,0x24,16, 0x3d,0,0,0,0, 0xc2,16,0};
     memcpy(f->ram + ENTRY, entry, sizeof entry);
     memcpy(f->ram + OUTER, outer, sizeof outer);
     memcpy(f->ram + INNER, inner, sizeof inner);
     call_import(f->ram + ENTRY + 10, TOP_IMPORT);
     call_import(f->ram + OUTER + 16, NESTED_IMPORT);
+    put32(f->ram + ENTRY + 20, BASE + OUT_EDX);
+    put32(f->ram + OUTER + 26, BASE + NESTED_EDX);
     f->ram[BAD_RET] = 0xc3;
     call_import(f->ram + RECURSIVE, RECURSE_IMPORT);
     memcpy(f->ram + RECURSIVE + 6, (uint8_t[]){0xc2,16,0}, 3);
@@ -77,6 +80,7 @@ static int dispatch(void *context, uint32_t target, uint32_t args_va, uint32_t *
     uint32_t ecx = r86_win86_import_ecx();
     if (target == TOP_IMPORT) CHECK(ecx == 0x1234);
     if (target == NESTED_IMPORT) CHECK(ecx == 0x5678);
+    r86_win86_set_import_edx(target == NESTED_IMPORT ? 0x2222 : 0x1111);
     const uint32_t args[] = {f->cookie, 0x401, 0x89abcdef, f->cookie + 42};
     uint32_t proc = f->proc;
     if (target == NESTED_IMPORT) {
@@ -106,6 +110,10 @@ static int dispatch(void *context, uint32_t target, uint32_t args_va, uint32_t *
     CHECK(callback.cpu.esp == args_va - 4 && callback.cpu.eip == UINT32_MAX);
     if (proc == INNER)
         CHECK(!(callback.cpu.eflags & 0x40));
+    if (target == TOP_IMPORT && proc == OUTER) {
+        CHECK(get32(f->ram + NESTED_EDX) == 0x2222);
+        r86_win86_set_import_edx(0x3333);
+    }
     *value = callback.cpu.eax;
     return 1;
 }
@@ -122,6 +130,7 @@ static void positive(Fixture *f)
     CHECK(EmuExecute(BASE + ENTRY, 0) == f->cookie + 42);
     R86Win86Outcome out = r86_win86_last();
     CHECK(out.result.status == R86_RETURNED && (out.cpu.eflags & 0x40));
+    CHECK(get32(f->ram + OUT_EDX) == 0x3333);
     CHECK(out.cpu.esp == BASE + RAM && out.cpu.eip == UINT32_MAX);
 }
 

@@ -58,6 +58,81 @@ static uint32_t version_ex(R86PlatformCall *c)
     return 1;
 }
 
+uint64_t r86_platform_version_mask(uint64_t mask, uint32_t types, uint8_t condition)
+{
+#ifdef _WIN32
+    return VerSetConditionMask(mask, types, condition);
+#else
+    for (unsigned bit = 0; bit < 8; ++bit)
+        if (types & (1u << bit)) mask |= (uint64_t)(condition & 7) << (3 * bit);
+    return mask;
+#endif
+}
+
+#ifndef _WIN32
+static bool version_matches(unsigned op, uint32_t actual, uint32_t wanted)
+{
+    switch (op) {
+    case 1: return actual == wanted;              /* VER_EQUAL */
+    case 2: return actual > wanted;               /* VER_GREATER */
+    case 3: return actual >= wanted;              /* VER_GREATER_EQUAL */
+    case 4: return actual < wanted;               /* VER_LESS */
+    case 5: return actual <= wanted;              /* VER_LESS_EQUAL */
+    case 6: return (actual & wanted) == wanted;   /* VER_AND */
+    case 7: return !wanted || (actual & wanted);  /* VER_OR */
+    default: return false;
+    }
+}
+
+static bool model_version_matches(const uint8_t *data, uint32_t types, uint64_t mask)
+{
+    const uint32_t actual[] = {3, 6, 9600, 2, 0, 0, 0, 1};
+    const uint32_t wanted[] = {pe_u32(data + 8), pe_u32(data + 4), pe_u32(data + 12),
+        pe_u32(data + 16), pe_u16(data + 278), pe_u16(data + 276), pe_u16(data + 280), data[282]};
+    const unsigned independent[] = {2, 3, 6, 7}; /* Build, platform, suite, product. */
+    for (unsigned i = 0; i < sizeof independent / sizeof independent[0]; ++i) {
+        unsigned bit = independent[i];
+        if ((types & (1u << bit)) && !version_matches((mask >> (3 * bit)) & 7, actual[bit], wanted[bit]))
+            return false;
+    }
+    /* Compare major, minor and service pack in order, stopping at a difference. */
+    const unsigned order[] = {1, 0, 5, 4};
+    unsigned op = 0;
+    for (unsigned i = 0; i < sizeof order / sizeof order[0]; ++i) {
+        unsigned bit = order[i];
+        if (!(types & (1u << bit))) continue;
+        if (!op) op = (mask >> (3 * bit)) & 7;
+        if (actual[bit] != wanted[bit]) return version_matches(op, actual[bit], wanted[bit]);
+    }
+    return !op || version_matches(op, 0, 0);
+}
+#endif
+
+static uint32_t verify_version(R86PlatformCall *c)
+{
+    const uint8_t *size = r86_platform_range(c, c->a[0], 4, false);
+    if (!size) return 0;
+    uint32_t types = c->a[1];
+    uint64_t mask = (uint64_t)c->a[3] << 32 | c->a[2];
+    if (pe_u32(size) != 284 || !types || (types & ~0xffu) || !mask) {
+        c->bridge->last_error = 87; /* ERROR_INVALID_PARAMETER */
+        return 0;
+    }
+    const uint8_t *data = r86_platform_range(c, c->a[0], 284, false);
+    if (!data) return 0;
+#ifdef _WIN32
+    OSVERSIONINFOEXW info;
+    _Static_assert(sizeof info == 284, "OSVERSIONINFOEXW layout must match x86");
+    memcpy(&info, data, sizeof info);
+    if (VerifyVersionInfoW(&info, types, mask)) return 1;
+    c->bridge->last_error = GetLastError();
+#else
+    if (model_version_matches(data, types, mask)) return 1;
+    c->bridge->last_error = 1150; /* ERROR_OLD_WIN_VERSION */
+#endif
+    return 0;
+}
+
 static uint64_t count_ticks(bool frequency)
 {
 #ifdef _WIN32
@@ -218,6 +293,7 @@ uint32_t r86_platform_system(R86PlatformCall *c)
         return 0;
     case R86P_GetVersion: return win_version();
     case R86P_GetVersionExW: return version_ex(c);
+    case R86P_VerifyVersionInfoW: return verify_version(c);
     case R86P_GetCommandLineW: return c->bridge->process->command_line_w;
     case R86P_GetEnvironmentStringsW: return r86_process_alloc_environment(c->bridge->process);
     case R86P_FreeEnvironmentStringsW:

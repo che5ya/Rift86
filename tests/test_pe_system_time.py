@@ -6,7 +6,7 @@ import sys
 import tempfile
 import unittest
 
-from test_file_cli import load_eax, va
+from test_file_cli import call_import, dword, load_eax, push, store_eax, va
 from test_process_lookup_cli import PASS, call, image
 from test_window_cli import guard
 
@@ -30,11 +30,33 @@ def calendar_fixture():
                  [(SOURCE, struct.pack('<8H', *fields)), (BAD, struct.pack('<8H', *invalid))])
 
 
+def version_fixture():
+    version = 0xe0
+    # VER_MAJORVERSION uses bits 3 through 5, with condition VER_GREATER_EQUAL.
+    code = call(0, 0, 0x12345678, 2, 3) + guard(3 << 3, 1)
+    code += b'\x89\xd0' + guard(0x12345678, 2)  # MOV EAX,EDX
+    # Pass the returned EDX:EAX as the next stdcall's 64-bit mask.
+    code += call(0, 0, 0, 2, 3) + b'\x52\x50' + push(2) + push(va(version)) + call_import(1)
+    code += guard(0, 3, nonzero=True)
+    code += b'\xb8' + dword(99) + store_eax(version + 4)
+    code += call(1, va(version), 2, 3 << 3, 0) + guard(0, 4)
+    code += call(2) + guard(1150, 5)  # ERROR_OLD_WIN_VERSION
+    info = struct.pack('<II', 284, 5) + bytes(276)
+    return image(['VerSetConditionMask', 'VerifyVersionInfoW', 'GetLastError'], code, [(version, info)])
+
+
 class CalendarTests(unittest.TestCase):
     def test_system_time_to_file_time(self):
         with tempfile.TemporaryDirectory() as directory:
             exe = Path(directory, 'calendar-control.exe')
             exe.write_bytes(calendar_fixture())
+            run = subprocess.run([runner, '--process', str(exe)], text=True, capture_output=True, timeout=5)
+        self.assertEqual((run.returncode, run.stdout, run.stderr), (PASS, '', ''))
+
+    def test_verify_version_info(self):
+        with tempfile.TemporaryDirectory() as directory:
+            exe = Path(directory, 'version-control.exe')
+            exe.write_bytes(version_fixture())
             run = subprocess.run([runner, '--process', str(exe)], text=True, capture_output=True, timeout=5)
         self.assertEqual((run.returncode, run.stdout, run.stderr), (PASS, '', ''))
 

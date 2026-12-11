@@ -263,6 +263,7 @@ call :control gdiplus-startup-control 63
 call :control gdiplus-drawing-control 64
 call :control file-metadata-control 65
 call :control calendar-control 49
+call :control version-control 49
 call :control gdi-pattern-control 66
 call :control window-assets-control 49
 call :control scrollbar-control 67

@@ -69,6 +69,8 @@ EMU_EXPORT R86Win86Outcome r86_win86_callback(uint32_t proc, const uint32_t args
 EMU_EXPORT int r86_win86_callback_ready(void);
 /* Read ECX from the current guest import frame, or zero outside a frame. */
 EMU_EXPORT uint32_t r86_win86_import_ecx(void);
+/* Provide the high half of a 64-bit integer result for the current import. */
+EMU_EXPORT void r86_win86_set_import_edx(uint32_t value);
 
 /* CRT initializer callback and process termination from a guest import. */
 EMU_EXPORT R86Win86Outcome r86_win86_cdecl_callback(uint32_t proc);

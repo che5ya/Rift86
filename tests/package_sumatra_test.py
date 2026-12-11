@@ -26,7 +26,7 @@ from test_pe_temp import temp_fixture
 from test_pe_registry import registry_fixture
 from test_pe_scrollbar import scrollbar_fixture
 from test_pe_snapshot import snapshot_fixture
-from test_pe_system_time import calendar_fixture
+from test_pe_system_time import calendar_fixture, version_fixture
 from test_pe_window_assets import window_assets_fixture
 from test_pe_window_metrics import window_metrics_fixture
 from test_pe_toolbar import toolbar_fixture
@@ -134,6 +134,7 @@ def main():
     files["gdiplus-drawing-control.exe"] = gdiplus_drawing_fixture()
     files["file-metadata-control.exe"] = file_metadata_fixture(len(files["Rift86-pages.pdf"]))
     files["calendar-control.exe"] = calendar_fixture()
+    files["version-control.exe"] = version_fixture()
     files["gdi-pattern-control.exe"] = pattern_fixture()
     files["window-assets-control.exe"] = window_assets_fixture()
     files["scrollbar-control.exe"] = scrollbar_fixture()

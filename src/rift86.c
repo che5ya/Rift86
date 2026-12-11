@@ -63,9 +63,14 @@ static R86Status import_step(const Machine *m, R86Context *cpu, const Instructio
     uint32_t argc = available, value = 0;
     uint32_t *ecx = m->binding.import_ecx;
     uint32_t previous = ecx ? *ecx : 0;
+    uint32_t edx = cpu->reg[R86_EDX];
+    uint32_t **result_edx = m->binding.import_edx;
+    uint32_t *previous_edx = result_edx ? *result_edx : NULL;
     if (ecx) *ecx = cpu->reg[R86_ECX];
+    if (result_edx) *result_edx = &edx;
     int handled = m->binding.handler(m->binding.context, target, args, &argc, &value);
     if (ecx) *ecx = previous;
+    if (result_edx) *result_edx = previous_edx;
     if (m->binding.exiting && *m->binding.exiting) {
         cpu->reg[R86_EAX] = *m->binding.exit_code;
         return R86_PROCESS_EXIT;
@@ -76,6 +81,7 @@ static R86Status import_step(const Machine *m, R86Context *cpu, const Instructio
         return !handled ? R86_IMPORT_FAULT : R86_MEMORY_FAULT;
     }
     cpu->reg[R86_EAX] = value;
+    cpu->reg[R86_EDX] = edx;
     cpu->reg[R86_ESP] = args + argc * 4;
     r86_read(m, cpu, saved, &cpu->eip, fault);
     return R86_RETURNED;

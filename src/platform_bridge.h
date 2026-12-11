@@ -26,6 +26,7 @@ typedef struct {
 } R86PlatformBridge;
 
 int r86_platform_supported(const char *name);
+uint64_t r86_platform_version_mask(uint64_t mask, uint32_t types, uint8_t condition);
 int r86_platform_dispatch(R86PlatformBridge *bridge, const char *name, uint32_t args_va,
                           uint32_t *argc, uint32_t *value);
 #endif

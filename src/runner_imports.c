@@ -13,9 +13,23 @@
 #include "process_startup.h"
 #include "process_user.h"
 #include "process_text_unicode.h"
+#include "pe_bytes.h"
+#include "win86_adapter.h"
 
 #include <stdio.h>
 #include <string.h>
+
+static int version_mask(R86Process *process, uint32_t va, uint32_t *argc, uint32_t *value)
+{
+    const uint8_t *args = *argc >= 4 ? r86_process_span(process, va, 16, 0) : NULL;
+    if (!args) { *value = va; return -1; }
+    uint64_t mask = (uint64_t)pe_u32(args + 4) << 32 | pe_u32(args);
+    mask = r86_platform_version_mask(mask, pe_u32(args + 8), args[12]);
+    *argc = 4;
+    *value = (uint32_t)mask;
+    r86_win86_set_import_edx((uint32_t)(mask >> 32));
+    return 1;
+}
 
 static int process_import(RunnerImports *imports, const R86ProcessImport *symbol, uint32_t args_va,
                           uint32_t *argc, uint32_t *value)
@@ -68,6 +82,8 @@ static int process_import(RunnerImports *imports, const R86ProcessImport *symbol
         return r86_token_dispatch(&imports->tokens, symbol->name, args_va, argc, value);
     }
     if (!r86_same_dll(symbol->dll, "KERNEL32.dll")) return 0;
+    if (!strcmp(symbol->name, "VerSetConditionMask"))
+        return version_mask(&imports->process, args_va, argc, value);
     int handled = r86_thread_dispatch(&imports->threads, symbol->name, args_va, argc, value);
     if (handled) return handled;
     handled = r86_mapping_dispatch(&imports->mapping, symbol->name, args_va, argc, value);
