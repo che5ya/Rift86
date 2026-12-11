@@ -212,6 +212,44 @@ static int formatted_text(R86GdiBridge *gdi, R86GdiObject *dc, const uint32_t *a
     return 1;
 }
 
+int r86_gdi_output_text(R86GdiBridge *gdi, R86GdiObject *dc, int wide, const uint32_t *a, uint32_t *value)
+{
+    unsigned count = a[6], options = a[3];
+    if (count > 8192) return 1;
+    R86Process *p = gdi->window->process;
+    size_t bytes = count * (wide ? 2u : 1u);
+    size_t advances = count * (options & 0x2000 ? 2u : 1u); /* ETO_PDY */
+    const uint8_t *rect = a[4] ? r86_process_span(p, a[4], 16, 0) : NULL;
+    const uint8_t *text = bytes ? r86_process_span(p, a[5], bytes, 0) : NULL;
+    const uint8_t *dx = a[7] && advances ? r86_process_span(p, a[7], 4 * advances, 0) : NULL;
+    if (a[4] && !rect) return fault(value, a[4]);
+    if (bytes && !text) return fault(value, a[5]);
+    if (a[7] && advances && !dx) return fault(value, a[7]);
+#ifdef _WIN32
+    void *copy = bytes ? malloc(bytes) : NULL;
+    INT *spacing = dx ? malloc(advances * sizeof *spacing) : NULL;
+    if ((bytes && !copy) || (dx && !spacing)) { free(copy); free(spacing); return 1; }
+    if (copy) memcpy(copy, text, bytes);
+    if (spacing)
+        for (size_t i = 0; i < advances; ++i) spacing[i] = (int32_t)pe_u32(dx + 4*i);
+    RECT clip;
+    if (rect) clip = (RECT){(LONG)pe_u32(rect), (LONG)pe_u32(rect + 4),
+                            (LONG)pe_u32(rect + 8), (LONG)pe_u32(rect + 12)};
+    R86GdiObject *bitmap = r86_gdi_prepare_bitmap(gdi, dc);
+    *value = wide ? ExtTextOutW((HDC)dc->native, (int)a[1], (int)a[2], options, rect ? &clip : NULL,
+                                copy, count, spacing)
+                  : ExtTextOutA((HDC)dc->native, (int)a[1], (int)a[2], options, rect ? &clip : NULL,
+                                copy, count, spacing);
+    if (*value) r86_gdi_read_back(gdi, bitmap);
+    free(spacing);
+    free(copy);
+#else
+    (void)dc;
+    *value = 1;
+#endif
+    return 1;
+}
+
 int r86_gdi_font(R86GdiBridge *gdi, R86GdiOp op, const uint32_t *a, uint32_t *value)
 {
     *value = 0;

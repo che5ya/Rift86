@@ -8,7 +8,7 @@
 #include <windows.h>
 #endif
 
-typedef enum { MEMORY_DC, WINDOW_DC, FONT, GDI_BITMAP, GDI_BRUSH, GDI_PEN, IMAGE_LIST, BORROWED } R86GdiKind;
+typedef enum { MEMORY_DC, WINDOW_DC, FONT, GDI_BITMAP, GDI_BRUSH, GDI_PEN, IMAGE_LIST, BORROWED, GDI_REGION } R86GdiKind;
 typedef struct {
     uint32_t width, height, stride, depth, offset;
 } R86BitmapInfo;
@@ -55,4 +55,5 @@ int r86_gdi_paint(R86GdiBridge *gdi, const R86ProcessImport *symbol, uint32_t va
 int r86_gdi_images(R86GdiBridge *gdi, R86GdiOp op, const uint32_t *a, uint32_t *value);
 int r86_gdi_enum_fonts(R86GdiBridge *gdi, const uint32_t *a, uint32_t *value);
 int r86_gdi_font(R86GdiBridge *gdi, R86GdiOp op, const uint32_t *a, uint32_t *value);
+int r86_gdi_output_text(R86GdiBridge *gdi, R86GdiObject *dc, int wide, const uint32_t *a, uint32_t *value);
 #endif

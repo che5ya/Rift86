@@ -1,18 +1,16 @@
 /* Map guest focus and class cursor operations to owned windows. A cursor
  * override applies on client-area WM_SETCURSOR without replacing host classes. */
-#include "window_internal.h"
+#include "window_gdi_internal.h"
 #include "pe_bytes.h"
 
 #include <string.h>
-#ifdef _WIN32
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
-#endif
-
-enum { GET_CLASS, SET_CLASS, GET_FOCUS, SET_FOCUS, HIDE_CARET, SHOW_CARET, GET_FOREGROUND };
+enum { GET_CLASS, SET_CLASS, GET_FOCUS, SET_FOCUS, HIDE_CARET, SHOW_CARET, GET_FOREGROUND,
+       MESSAGE_TIME, KEY_STATE, CAPTURE, RELEASE_CAPTURE, CREATE_CARET, DESTROY_CARET, CARET_POSITION };
 static const struct { const char *name; unsigned words; } input_api[] = {
     {"GetClassLongW", 2}, {"SetClassLongW", 3}, {"GetFocus", 0},
-    {"SetFocus", 1}, {"HideCaret", 1}, {"ShowCaret", 1}, {"GetForegroundWindow", 0}
+    {"SetFocus", 1}, {"HideCaret", 1}, {"ShowCaret", 1}, {"GetForegroundWindow", 0},
+    {"GetMessageTime", 0}, {"GetKeyState", 1}, {"SetCapture", 1}, {"ReleaseCapture", 0},
+    {"CreateCaret", 4}, {"DestroyCaret", 0}, {"SetCaretPos", 2}
 };
 
 static R86ClassCursor *class_cursor(R86Window *w)
@@ -88,6 +86,34 @@ static uint32_t focus(R86WindowBridge *b, R86Window *w, unsigned op)
 #endif
 }
 
+static uint32_t editor_input(R86WindowBridge *b, unsigned op, const uint8_t *args)
+{
+#ifdef _WIN32
+    switch (op) {
+    case MESSAGE_TIME: return (uint32_t)GetMessageTime();
+    case KEY_STATE: return (uint32_t)(int32_t)GetKeyState((int)pe_u32(args));
+    case CAPTURE: {
+        R86Window *w = r86_window_lookup(b, pe_u32(args));
+        return w ? focus_id(b, SetCapture(w->host.window)) : 0;
+    }
+    case RELEASE_CAPTURE: return ReleaseCapture() != 0;
+    case DESTROY_CARET: return DestroyCaret() != 0;
+    case CARET_POSITION: return SetCaretPos((int)pe_u32(args), (int)pe_u32(args + 4)) != 0;
+    default: {
+        R86Window *w = r86_window_lookup(b, pe_u32(args));
+        uint32_t id = pe_u32(args + 4);
+        const R86GdiObject *bitmap = id > 1 && b->gdi ? r86_gdi_find(b->gdi, id) : NULL;
+        if (!w || (id > 1 && (!bitmap || bitmap->kind != GDI_BITMAP))) return 0;
+        HBITMAP native = bitmap ? (HBITMAP)bitmap->native : (HBITMAP)(uintptr_t)id;
+        return CreateCaret(w->host.window, native, (int)pe_u32(args + 8), (int)pe_u32(args + 12)) != 0;
+    }
+    }
+#else
+    (void)b; (void)op; (void)args;
+    return 0;
+#endif
+}
+
 int r86_window_input_dispatch(R86WindowBridge *b, const char *name, uint32_t va,
                                uint32_t *argc, uint32_t *value)
 {
@@ -98,6 +124,11 @@ int r86_window_input_dispatch(R86WindowBridge *b, const char *name, uint32_t va,
     unsigned words = input_api[op].words;
     const uint8_t *a = words ? r86_process_span(b->process, va, words * 4, 0) : NULL;
     if (*argc < words || (words && !a)) { *value = va; return -1; }
+    if (op >= MESSAGE_TIME) {
+        *argc = words;
+        *value = editor_input(b, op, a);
+        return 1;
+    }
     if (op <= SET_CLASS && (int32_t)pe_u32(a + 4) != -12) return 0; /* GCLP_HCURSOR */
     uint32_t hwnd = words ? pe_u32(a) : 0;
     R86Window *w = r86_window_lookup(b, hwnd);

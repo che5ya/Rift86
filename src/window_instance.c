@@ -115,11 +115,15 @@ static int create(R86WindowBridge *b, const uint32_t *a, R86ControlKind kind, ui
     if (!r86_window_host_create(&w->host, host_class, &place, callback, w)) return 1;
     r86_window_apply_class_cursor(w);
     if (kind) { w->host.input_ready = r86_win86_callback_ready; *value = w->hwnd; return 1; }
+    r86_window_class_menu(w);
     if (create_messages(w, a)) {
         w->host.input_ready = r86_win86_callback_ready;
         w->host.accept_input = b->process != NULL;
         *value = w->hwnd;
-    } else r86_window_host_close(&w->host);
+    } else {
+        r86_window_host_close(&w->host);
+        r86_window_menu_destroyed(b, w->menu);
+    }
     return 1;
 }
 

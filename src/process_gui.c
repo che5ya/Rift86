@@ -23,7 +23,8 @@
 
 typedef enum {
     UNKNOWN, OLE_INIT, OLE_CLOSE, DROP_REGISTER, DROP_REVOKE, CONTROLS,
-    REGISTER_MESSAGE, REGISTER_FORMAT, CARET_BLINK, DOUBLE_CLICK_TIME, CLIPBOARD_FORMAT_AVAILABLE
+    REGISTER_MESSAGE, REGISTER_FORMAT, CARET_BLINK, DOUBLE_CLICK_TIME, CLIPBOARD_FORMAT_AVAILABLE,
+    IME_CONTEXT, IME_RELEASE, IME_NOTIFY
 } GuiOp;
 static const struct { const char *dll, *name; GuiOp op; } exports[] = {
     {"OLE32.dll", "OleInitialize", OLE_INIT},
@@ -34,7 +35,9 @@ static const struct { const char *dll, *name; GuiOp op; } exports[] = {
     {"USER32.dll", "RegisterWindowMessageW", REGISTER_MESSAGE},
     {"USER32.dll", "RegisterClipboardFormatW", REGISTER_FORMAT},
     {"USER32.dll", "IsClipboardFormatAvailable", CLIPBOARD_FORMAT_AVAILABLE},
-    {"USER32.dll", "GetCaretBlinkTime", CARET_BLINK}, {"USER32.dll", "GetDoubleClickTime", DOUBLE_CLICK_TIME}
+    {"USER32.dll", "GetCaretBlinkTime", CARET_BLINK}, {"USER32.dll", "GetDoubleClickTime", DOUBLE_CLICK_TIME},
+    {"IMM32.dll", "ImmGetContext", IME_CONTEXT}, {"IMM32.dll", "ImmReleaseContext", IME_RELEASE},
+    {"IMM32.dll", "ImmNotifyIME", IME_NOTIFY}
 };
 
 static GuiOp operation(const R86ProcessImport *s)
@@ -187,6 +190,15 @@ int r86_gui_dispatch(R86GuiBridge *b, const R86ProcessImport *symbol, uint32_t a
 {
     GuiOp op = operation(symbol);
     if (op == UNKNOWN) return 0;
+    if (op >= IME_CONTEXT) {
+        unsigned words = op == IME_CONTEXT ? 1 : op == IME_RELEASE ? 2 : 4;
+        if (*argc < words || !r86_process_span(b->platform->process, args_va, 4 * words, 0))
+            return fault(value, args_va);
+        /* Guest composition is unavailable until HIMC and WM_IME data are translated. */
+        *argc = words;
+        *value = 0;
+        return 1;
+    }
     if (op == DROP_REGISTER || op == DROP_REVOKE)
         return drop_target(b, op, args_va, argc, value);
     if (op == CARET_BLINK || op == DOUBLE_CLICK_TIME) {

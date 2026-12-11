@@ -169,7 +169,9 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wp, LPARAM
         } else {
             if (apply_client_cursor(host, window, message, wp, lp)) return TRUE;
             uint32_t value;
-            if (r86_window_host_input(host, message, (uintptr_t)wp, (uintptr_t)lp, &value))
+            /* The focus peer is a native HWND. The editor treats it as external. */
+            uintptr_t field = message == WM_SETFOCUS || message == WM_KILLFOCUS ? 0 : (uintptr_t)wp;
+            if (r86_window_host_input(host, message, field, (uintptr_t)lp, &value))
                 return (LRESULT)(int32_t)value;
             /* DefWindowProc would destroy an editor/main window even with an
              * invalid WM_CLOSE shape or before its guest WNDPROC is ready. */
@@ -376,7 +378,6 @@ static int viewer_input(R86WindowHost *host, uint32_t message, uintptr_t wp, uin
 int r86_window_host_input(R86WindowHost *host, uint32_t message, uintptr_t wp, uintptr_t lp,
                           uint32_t *result)
 {
-    static _Thread_local bool delivering;
     if (!result || !r86_window_host_live(host) || !host->accept_input) return 0;
     if (host->cls->input_class == INPUT_SUMATRA_CANVAS || host->cls->input_class == INPUT_SUMATRA_FRAME)
         return viewer_input(host, message, wp, lp, result);
@@ -386,10 +387,10 @@ int r86_window_host_input(R86WindowHost *host, uint32_t message, uintptr_t wp, u
         if (!main_message(message, wp, lp)) return 0;
     } else return 0;
     *result = 0;
-    if (!delivering && host->input_ready && host->input_ready()) {
-        delivering = true;
+    if (!host->dispatching && host->input_ready && host->input_ready()) {
+        host->dispatching = 1;
         *result = host->callback(host->context, message, (uint32_t)wp, (uint32_t)lp);
-        delivering = false;
+        host->dispatching = 0;
     }
     return 1;
 }

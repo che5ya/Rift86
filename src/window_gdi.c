@@ -83,7 +83,7 @@ static int release(R86GdiBridge *gdi, const uint32_t *a, R86GdiOp op)
     default:
         if (object->kind == BORROWED) return 1; /* Stock objects remain valid. */
         if (object->kind != FONT && object->kind != GDI_BITMAP &&
-            object->kind != GDI_BRUSH && object->kind != GDI_PEN) return 0;
+            object->kind != GDI_BRUSH && object->kind != GDI_PEN && object->kind != GDI_REGION) return 0;
 #ifndef _WIN32
         for (R86GdiObject *dc = gdi->objects; dc; dc = dc->next)
             if (dc->selected_font == id || dc->selected_bitmap == id ||
@@ -174,7 +174,7 @@ static uint32_t select_object(R86GdiBridge *gdi, const uint32_t *a)
 {
     R86GdiObject *dc = r86_gdi_dc(gdi, a[0]);
     R86GdiObject *object = r86_gdi_find(gdi, a[1]);
-    if (!dc || !object || object->kind <= WINDOW_DC || object->kind == IMAGE_LIST) return 0;
+    if (!dc || !object || object->kind <= WINDOW_DC || object->kind == IMAGE_LIST || object->kind == GDI_REGION) return 0;
 #ifdef _WIN32
     if (object->owner && object->owner != dc->id) return 0;
     DWORD kind = GetObjectType((HGDIOBJ)object->native);

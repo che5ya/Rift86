@@ -21,7 +21,7 @@ enum {
 #define SECOND L"\ub458\uc9f8 \uc904"
 #define REPLACEMENT L"\uc218\uc815\ud55c \uc904"
 static const wchar_t document[] = L"\ud55c\uae00.txt";
-static const char *const stages[] = {"open", "edit", "undo", "redo", "save", "close", "reopen"};
+static const char *const stages[] = {"open", "interface", "edit", "undo", "redo", "save", "close", "reopen"};
 
 typedef struct {
     uint8_t bytes[128]; /* BOM followed by UTF-8 document bytes. */
@@ -195,6 +195,56 @@ static int open_document(Child *child, const wchar_t *runner, const wchar_t *gue
     return 0;
 }
 
+static int editor_visible(const Child *child)
+{
+    RECT frame, editor;
+    HMENU menu = GetMenu(child->window);
+    if (!GetClientRect(child->window, &frame) || !GetClientRect(child->editor, &editor) ||
+        editor.right < frame.right / 2 || editor.bottom < frame.bottom / 2 ||
+        editor.right < 144 || editor.bottom < 32 || !menu || GetMenuItemCount(menu) < 2) return 0;
+    HMENU file = GetSubMenu(menu, 0);
+    if (!file || GetMenuState(file, IDM_FILE_SAVE, MF_BYCOMMAND) == UINT32_MAX) return 0;
+    HDC dc = GetDC(child->editor);
+    if (!dc) return 0;
+    unsigned dark = 0, light = 0;
+    for (int y = 4; y < 32; ++y) {
+        for (int x = 25; x < 144; ++x) {
+            COLORREF pixel = GetPixel(dc, x, y);
+            if (pixel == CLR_INVALID) continue;
+            if (GetRValue(pixel) < 96 && GetGValue(pixel) < 96 && GetBValue(pixel) < 96) ++dark;
+            if (GetRValue(pixel) > 208 && GetGValue(pixel) > 208 && GetBValue(pixel) > 208) ++light;
+        }
+    }
+    ReleaseDC(child->editor, dc);
+    return dark >= 6 && light >= 32;
+}
+
+static int editor_interface(const Child *child)
+{
+    ULONGLONG start = GetTickCount64();
+    while (!editor_visible(child)) {
+        if (!owns(child, child->window) || GetTickCount64() - start >= SAVE_MS) {
+            RECT frame = {0}, editor = {0};
+            GetClientRect(child->window, &frame);
+            GetClientRect(child->editor, &editor);
+            printf("Editor client %ldx%ld in %ldx%ld frame, menu items %d\n", editor.right,
+                   editor.bottom, frame.right, frame.bottom, GetMenuItemCount(GetMenu(child->window)));
+            return 0;
+        }
+        Sleep(50);
+    }
+    RECT box;
+    if (!GetClientRect(child->editor, &box)) return 0;
+    LPARAM point = MAKELPARAM(box.right - 18, 6); /* End of the first line, inside the editor. */
+    DWORD_PTR observed;
+    if (!SendMessageTimeoutW(child->editor, WM_LBUTTONDOWN, MK_LBUTTON, point, SMTO_ABORTIFHUNG,
+                             MESSAGE_MS, &observed) ||
+        !SendMessageTimeoutW(child->editor, WM_LBUTTONUP, 0, point, SMTO_ABORTIFHUNG,
+                             MESSAGE_MS, &observed)) return 0;
+    int expected = WideCharToMultiByte(CP_UTF8, 0, FIRST, (int)wcslen(FIRST) - 2, NULL, 0, NULL, NULL);
+    return message(child, child->editor, SCI_GETSELECTIONSTART, 0, &observed) && observed == (DWORD_PTR)expected;
+}
+
 static int edit_line(const Child *child, const Document *original, const Document *want)
 {
     DWORD_PTR v = 0, from = 0, to = 0;
@@ -263,6 +313,9 @@ static int workflow(const wchar_t *runner, const wchar_t *guest)
     if (!open_document(&child, runner, guest, &original)) goto blocked;
     puts("[open] PASS");
     ++stage;
+    if (!editor_interface(&child)) goto blocked;
+    puts("[interface] PASS");
+    ++stage;
     if (!edit_line(&child, &original, &want)) goto blocked;
     puts("[edit] PASS");
     ++stage;
@@ -291,7 +344,8 @@ static int workflow(const wchar_t *runner, const wchar_t *guest)
 blocked:
     close_document(&child);
     const char *const reasons[] = {
-        "original text did not open in the launched editor", "selection, typing or edited text differed",
+        "original text did not open in the launched editor", "editor layout, menu, text paint or mouse caret failed",
+        "selection, typing or edited text differed",
         "undo did not restore the exact original editor bytes", "redo did not restore the exact edited bytes",
         "save did not produce the expected file bytes", "the editor did not close cleanly",
         "a fresh instance did not reopen and close the saved document correctly"

@@ -22,10 +22,32 @@ static unsigned input_class(const uint16_t *name)
     return INPUT_NONE;
 }
 
-/* Scintilla 2.24 messages used by the driver have scalar arguments only. */
+static bool packed_dword(uintptr_t value)
+{
+    return value <= UINT32_MAX || value == (uintptr_t)(intptr_t)(int32_t)value;
+}
+
+static bool size_message(uintptr_t wp, uintptr_t lp)
+{
+    return wp <= 4 && packed_dword(lp);
+}
+
+/* Scintilla accepts paint, layout and input messages with scalar fields. */
 static bool editor_message(uint32_t message, uintptr_t wp, uintptr_t lp)
 {
-    if (message == 0x0102) return wp <= UINT16_MAX && lp == 1; /* WM_CHAR, one UTF-16 unit */
+    switch (message) {
+    case 0x0005: return size_message(wp, lp); /* WM_SIZE */
+    case 0x0007: case 0x0008: /* WM_SETFOCUS / WM_KILLFOCUS, peer stripped by the host. */
+    case 0x000f: case 0x02a3: return !wp && !lp; /* WM_PAINT / WM_MOUSELEAVE */
+    case 0x0100: case 0x0101: case 0x0102: case 0x0104: case 0x0105:
+        return wp <= UINT16_MAX && packed_dword(lp) && (lp & UINT16_MAX);
+    case 0x0200: case 0x0201: case 0x0202: case 0x0203: case 0x0204: case 0x0205:
+        return wp <= UINT16_MAX && packed_dword(lp); /* Buttons and client coordinates. */
+    case 0x020a:
+        return packed_dword(wp) && packed_dword(lp); /* Wheel delta and screen coordinates. */
+    case 0x0114: case 0x0115:
+        return packed_dword(wp) && !lp; /* Scroll bars without a control HWND. */
+    }
     if (lp) return false;
     switch (message) {
     case 2007: /* SCI_GETCHARAT */
@@ -49,16 +71,15 @@ static bool editor_message(uint32_t message, uintptr_t wp, uintptr_t lp)
 
 static bool main_message(uint32_t message, uintptr_t wp, uintptr_t lp)
 {
-    bool save = message == 0x0111 && wp == 40004; /* WM_COMMAND: IDM_FILESAVE */
-    bool close = message == 0x0010 && wp == 0; /* WM_CLOSE */
-    return !lp && (save || close);
+    if (message == 0x0005) return size_message(wp, lp);
+    if (message == 0x0007 || message == 0x0010) return !wp && !lp;
+    return message == 0x0111 && wp <= 0x1ffff && (wp & UINT16_MAX) && !lp;
 }
 
 static bool viewer_canvas_message(uint32_t message, uintptr_t wp, uintptr_t lp)
 {
     if (message == 0x0f) return !wp && !lp; /* WM_PAINT */
-    return message == 5 && wp <= 4 && (lp <= UINT32_MAX ||
-                                      lp == (uintptr_t)(intptr_t)(int32_t)lp); /* WM_SIZE */
+    return message == 5 && size_message(wp, lp); /* WM_SIZE */
 }
 
 static bool viewer_frame_message(uint32_t message, uintptr_t wp, uintptr_t lp)

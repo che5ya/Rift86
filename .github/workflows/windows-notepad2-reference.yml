@@ -107,10 +107,10 @@ jobs:
             Write-Output "::group::$route Notepad2 full report (exit $rc)"
             $lines
             Write-Output '::endgroup::'
-            $key = @($lines | Where-Object { $_ -cmatch '^\[(window-control|cpp-string|crt-sort|open|edit|undo|redo|save|close|reopen)\]|^Notepad2 |^stage=(load|entry|window)|^PE32 load:|^Guest execution:|FAILED|BLOCKED|^Setup failed|^Driver exit:|^Verification failed' })
+            $key = @($lines | Where-Object { $_ -cmatch '^\[(window-control|cpp-string|crt-sort|open|interface|edit|undo|redo|save|close|reopen)\]|^Editor client|^Notepad2 |^stage=(load|entry|window)|^PE32 load:|^Guest execution:|FAILED|BLOCKED|^Setup failed|^Driver exit:|^Verification failed' })
             $summary = ($key -join "`n").Replace('%','%25').Replace("`r",'%0D').Replace("`n",'%0A')
             $valid = $rc -eq 0 -and $lines -ccontains 'Notepad2 workflow: PASS'
-            foreach ($stage in 'window-control','cpp-string','crt-sort','open','edit','undo','redo','save','close','reopen') {
+            foreach ($stage in 'window-control','cpp-string','crt-sort','open','interface','edit','undo','redo','save','close','reopen') {
               if ($lines -cnotcontains "[$stage] PASS") { $valid = $false }
             }
             if ($valid) {

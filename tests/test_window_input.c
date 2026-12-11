@@ -33,7 +33,7 @@ static uint32_t capture(void *context, uint32_t message, uint32_t wp, uint32_t l
         nested_target = NULL;
         uint32_t nested_result = UINT32_MAX;
         assert(r86_window_host_input(target, WM_COMMAND_ID, FILE_SAVE_ID, 0, &nested_result));
-        assert(nested_result == 0);
+        assert(nested_result == (target == context ? 0 : callback_result));
     }
     return callback_result;
 }
@@ -97,8 +97,14 @@ static void editor_inputs(R86WindowHost *editor)
         rejected(editor, indexed[i], 0, 1);
     }
     delivered(editor, WM_CHAR_ID, 0xd55c, 1);
+    delivered(editor, 0x0f, 0, 0); /* WM_PAINT */
+    delivered(editor, 5, 0, 0x01900280); /* WM_SIZE */
+    delivered(editor, 7, 0, 0); /* WM_SETFOCUS */
+    delivered(editor, 0x201, 1, 0x000a0010); /* WM_LBUTTONDOWN */
+    delivered(editor, 0x100, 0x28, 0x00500001); /* WM_KEYDOWN, down arrow */
+    rejected(editor, 0x0f, 1, 0); /* A native DC or guest PAINTSTRUCT is not a scalar. */
     rejected(editor, WM_CHAR_ID, 0x10000, 1);
-    rejected(editor, WM_CHAR_ID, 0xd55c, 2);
+    rejected(editor, WM_CHAR_ID, 0xd55c, 0);
     rejected(editor, WM_COMMAND_ID, FILE_SAVE_ID, 0);
     rejected(editor, WM_CLOSE_ID, 0, 0);
     rejected(editor, 2182, 32, 0x1000); /* SCI_GETTEXT carries a pointer. */
@@ -106,6 +112,7 @@ static void editor_inputs(R86WindowHost *editor)
     uintptr_t high = (uintptr_t)UINT32_MAX + 1;
     rejected(editor, SCI_CHAR_AT, high + 7, 0);
     rejected(editor, WM_CHAR_ID, 0xd55c, high + 1);
+    rejected(editor, 0x200, 1, high);
 #endif
 }
 
@@ -176,14 +183,20 @@ static void exercise_main(const char *name, R86WindowHostClass *editor_class)
     native_input(&editor);
 #endif
     delivered(&main, WM_COMMAND_ID, FILE_SAVE_ID, 0);
+    delivered(&main, 5, 0, 0x01900280);
     delivered(&main, WM_CLOSE_ID, 0, 0);
-    rejected(&main, WM_COMMAND_ID, FILE_SAVE_ID + 1, 0);
+    rejected(&main, WM_COMMAND_ID, 0x20000 | FILE_SAVE_ID, 0);
     rejected(&main, WM_COMMAND_ID, FILE_SAVE_ID, 1);
     rejected(&main, WM_CLOSE_ID, 0, 1);
     rejected(&main, SCI_LENGTH, 0, 0);
     nested_target = &main;
-    delivered(&editor, SCI_CHAR_AT, 2, 0);
+    delivered(&main, WM_COMMAND_ID, FILE_SAVE_ID, 0);
     assert(!nested_target);
+    unsigned before = calls;
+    nested_target = &main;
+    uint32_t result;
+    assert(r86_window_host_input(&editor, SCI_CHAR_AT, 2, 0, &result));
+    assert(result == callback_result && calls == before + 2 && !nested_target);
     delivered(&main, WM_COMMAND_ID, FILE_SAVE_ID, 0);
 
     assert(r86_window_host_destroy(&main));

@@ -188,7 +188,7 @@ device-notepad2-test: runner-arm build/notepad2-driver.exe
 	$(PYTHON) -B tests/package_notepad2_test.py $(if $(NOTEPAD2_EXE),--upstream-exe "$(NOTEPAD2_EXE)",--upstream "$(NOTEPAD2_ARCHIVE)") --device $(ARM_CC)
 
 build/notepad2-driver.exe: tests/notepad2_driver.c | build
-	$(ARM_CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra $< -municode -luser32 \
+	$(ARM_CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra $< -municode -luser32 -lgdi32 \
 	  -Wl,--subsystem,console:6.03 -o $@
 
 device-sumatra-test: runner-arm build/sumatra-driver.exe

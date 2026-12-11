@@ -7,14 +7,17 @@
 #include <string.h>
 
 typedef enum { BITMAP_NEW, PATTERN_BRUSH, SOLID_BRUSH, BRUSH_ORIGIN, PATTERN_BLT, FILL_RECT, PIXEL,
-               BITMAP_BLT, STRETCH_BLT, PEN_NEW, MOVE_TO, LINE_TO, RECTANGLE } PaintOp;
+               BITMAP_BLT, STRETCH_BLT, PEN_NEW, MOVE_TO, LINE_TO, RECTANGLE, NEW_REGION, MERGE_REGION,
+               CLIP_RECT, OUTPUT_TEXT_W, OUTPUT_TEXT_A } PaintOp;
 
 static const struct { const char *name; unsigned words; PaintOp op; } paint_apis[] = {
     {"CreateBitmap", 5, BITMAP_NEW}, {"CreatePatternBrush", 1, PATTERN_BRUSH},
     {"CreateSolidBrush", 1, SOLID_BRUSH}, {"SetBrushOrgEx", 4, BRUSH_ORIGIN},
     {"PatBlt", 6, PATTERN_BLT}, {"FillRect", 3, FILL_RECT}, {"GetPixel", 3, PIXEL},
     {"BitBlt", 9, BITMAP_BLT}, {"StretchBlt", 11, STRETCH_BLT}, {"CreatePen", 3, PEN_NEW},
-    {"MoveToEx", 4, MOVE_TO}, {"LineTo", 3, LINE_TO}, {"Rectangle", 5, RECTANGLE}
+    {"MoveToEx", 4, MOVE_TO}, {"LineTo", 3, LINE_TO}, {"Rectangle", 5, RECTANGLE},
+    {"CreateRectRgn", 4, NEW_REGION}, {"CombineRgn", 4, MERGE_REGION}, {"IntersectClipRect", 5, CLIP_RECT},
+    {"ExtTextOutW", 8, OUTPUT_TEXT_W}, {"ExtTextOutA", 8, OUTPUT_TEXT_A}
 };
 
 typedef struct { uint32_t width, height, stride, depth, bytes; } BitmapLayout;
@@ -234,6 +237,30 @@ static uint32_t shape(R86GdiBridge *b, PaintOp op, R86GdiObject *dc, const uint3
 #endif
 }
 
+static uint32_t region_call(R86GdiBridge *b, PaintOp op, const uint32_t *a)
+{
+    if (op == NEW_REGION) {
+        uintptr_t native = 1;
+#ifdef _WIN32
+        native = (uintptr_t)CreateRectRgn((int)a[0], (int)a[1], (int)a[2], (int)a[3]);
+#endif
+        return r86_gdi_new_handle(b, GDI_REGION, native, 0);
+    }
+    if (a[3] < 1 || a[3] > 5) return 0;
+    R86GdiObject *parts[3];
+    unsigned count = a[3] == 5 ? 2 : 3; /* RGN_COPY ignores the second source. */
+    for (unsigned i = 0; i < count; ++i) {
+        parts[i] = r86_gdi_find(b, a[i]);
+        if (!parts[i] || parts[i]->kind != GDI_REGION) return 0;
+    }
+#ifdef _WIN32
+    return (uint32_t)CombineRgn((HRGN)parts[0]->native, (HRGN)parts[1]->native,
+                               count == 3 ? (HRGN)parts[2]->native : NULL, (int)a[3]);
+#else
+    return 2; /* The headless backend tracks handles and assumes a simple region. */
+#endif
+}
+
 static int paint(R86GdiBridge *b, PaintOp op, const uint32_t *a, uint32_t *value)
 {
     *value = op == PIXEL ? UINT32_MAX : 0;
@@ -241,6 +268,7 @@ static int paint(R86GdiBridge *b, PaintOp op, const uint32_t *a, uint32_t *value
     if (op == PATTERN_BRUSH) { *value = pattern_brush(b, a[0]); return 1; }
     if (op == SOLID_BRUSH) { *value = solid_brush(b, a[0]); return 1; }
     if (op == PEN_NEW) { *value = create_pen(b, a); return 1; }
+    if (op == NEW_REGION || op == MERGE_REGION) { *value = region_call(b, op, a); return 1; }
     R86GdiObject *dc = r86_gdi_dc(b, a[0]);
     if (!dc) return 1;
     if (op == BRUSH_ORIGIN) return set_origin(b, dc, a, value);
@@ -248,6 +276,16 @@ static int paint(R86GdiBridge *b, PaintOp op, const uint32_t *a, uint32_t *value
     if (op == BITMAP_BLT || op == STRETCH_BLT) { *value = bitmap_blt(b, dc, a, op); return 1; }
     if (op == MOVE_TO) return move_to(b, dc, a, value);
     if (op == LINE_TO || op == RECTANGLE) { *value = shape(b, op, dc, a); return 1; }
+    if (op == OUTPUT_TEXT_W || op == OUTPUT_TEXT_A)
+        return r86_gdi_output_text(b, dc, op == OUTPUT_TEXT_W, a, value);
+    if (op == CLIP_RECT) {
+#ifdef _WIN32
+        *value = (uint32_t)IntersectClipRect((HDC)dc->native, (int)a[1], (int)a[2], (int)a[3], (int)a[4]);
+#else
+        *value = (int32_t)a[1] < (int32_t)a[3] && (int32_t)a[2] < (int32_t)a[4] ? 2 : 1;
+#endif
+        return 1;
+    }
 #ifdef _WIN32
     R86GdiObject *bitmap = r86_gdi_prepare_bitmap(b, dc);
     if (op == PIXEL) *value = GetPixel((HDC)dc->native, (int32_t)a[1], (int32_t)a[2]);

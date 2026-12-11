@@ -98,6 +98,7 @@ int r86_window_layout_dispatch(R86WindowBridge *b, const char *name, uint32_t va
                                uint32_t *argc, uint32_t *value);
 void r86_window_layout_close(R86WindowBridge *b);
 void r86_window_menu_close(R86WindowBridge *b);
+void r86_window_class_menu(R86Window *window);
 void r86_window_menu_destroyed(R86WindowBridge *b, uint32_t id);
 int r86_window_menu_dispatch(R86WindowBridge *b, const char *name, uint32_t va,
                              uint32_t *argc, uint32_t *value);

@@ -60,6 +60,22 @@ static uint32_t end_paint(R86Window *w, R86GdiBridge *gdi, const uint8_t *in)
 int r86_gdi_window_paint(R86GdiBridge *gdi, const char *name, uint32_t va,
                           uint32_t *argc, uint32_t *value)
 {
+    if (!strcmp(name, "GetUpdateRgn")) {
+        const uint8_t *args = r86_process_span(gdi->window->process, va, 12, 0);
+        if (*argc < 3 || !args) { *value = va; return -1; }
+        *argc = 3;
+        *value = 0;
+        R86Window *w = r86_window_lookup(gdi->window, pe_u32(args));
+        R86GdiObject *region = r86_gdi_find(gdi, pe_u32(args + 4));
+        if (w && region && region->kind == GDI_REGION) {
+#ifdef _WIN32
+            *value = (uint32_t)GetUpdateRgn(w->host.window, (HRGN)region->native, pe_u32(args + 8) != 0);
+#else
+            *value = 2; /* SIMPLEREGION */
+#endif
+        }
+        return 1;
+    }
     int begin = !strcmp(name, "BeginPaint");
     if (!begin && strcmp(name, "EndPaint")) return 0;
     R86Process *p = gdi->window->process;
