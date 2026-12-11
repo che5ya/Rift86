@@ -1,5 +1,5 @@
-/* USER32's x86 wsprintf varargs are guest DWORDs. wvsprintfW takes a guest
- * va_list explicitly. Decode both here without forwarding host varargs. */
+/* x86 wsprintf and sprintf varargs are guest DWORDs. wvsprintfW takes a guest
+ * va_list explicitly. Decode these here without forwarding host varargs. */
 #include "process_format.h"
 #include "pe_bytes.h"
 
@@ -20,7 +20,8 @@ typedef struct {
 
 int r86_format_supported(const char *name)
 {
-    return !strcmp(name, "wsprintfW") || !strcmp(name, "wsprintfA") || !strcmp(name, "wvsprintfW");
+    return !strcmp(name, "wsprintfW") || !strcmp(name, "wsprintfA") || !strcmp(name, "wvsprintfW") ||
+           !strcmp(name, "sprintf");
 }
 
 static int read_text(Format *f, uint32_t va, uint16_t *out, unsigned limit, unsigned *count)
@@ -158,7 +159,8 @@ int r86_format_dispatch(R86Process *process, const char *name, uint32_t args_va,
     unsigned fixed = listed ? 3 : 2;
     const uint8_t *args = r86_process_span(process, args_va, fixed * 4, 0);
     if (!args || *argc < fixed) { *value = args_va; return -1; }
-    Format f = {.process = process, .unit = !strcmp(name, "wsprintfA") ? 1u : 2u,
+    int narrow = !strcmp(name, "wsprintfA") || !strcmp(name, "sprintf");
+    Format f = {.process = process, .unit = narrow ? 1u : 2u,
                 .cursor = listed ? pe_u32(args + 8) : args_va + 8,
                 .remaining = listed ? UINT32_MAX : *argc - 2};
     *argc = listed ? 3 : 0;

@@ -147,7 +147,8 @@ static int supported(const char *dll, const char *name)
     }
     if (r86_same_dll(dll, "advapi32.dll")) return r86_token_supported(name) || r86_registry_supported(name);
     if (r86_same_dll(dll, "msvcrt.dll"))
-        return r86_crt_supported(name) || !strcmp(name, "_iob") || !strcmp(name, "_adjust_fdiv");
+        return r86_crt_supported(name) || !strcmp(name, "_iob") || !strcmp(name, "_adjust_fdiv") ||
+               !strcmp(name, "sprintf");
     if (r86_same_dll(dll, "user32.dll"))
         return r86_monitor_supported(name) || r86_icons_supported(name) ||
                r86_format_supported(name) || r86_user_supported(name);

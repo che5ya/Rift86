@@ -92,11 +92,22 @@ static void test_faults(void)
     assert(!r86_format_supported("wvsprintfA"));
 }
 
+static void test_line_number(void)
+{
+    strcpy((char *)ram + FMT, "%d   ");
+    argument(0, BASE + DEST);
+    argument(1, BASE + FMT);
+    argument(2, 123);
+    assert(invoke("sprintf", 3, 0) == 1 && value == 6);
+    assert(!strcmp((char *)ram + DEST, "123   "));
+}
+
 int main(void)
 {
     test_encoding_label();
     test_strings_and_numbers();
     test_faults();
+    test_line_number();
     puts("PASS: USER32 x86 formatting, va_list, cdecl cleanup and guest address checks");
     return 0;
 }
