@@ -38,4 +38,4 @@ The Windows RT desktop launcher opens installed x86 executable files with the Wi
 
 The launcher package passed on Surface RT at `7043baa`. The next trial uses one package to try 7-Zip, Notepad2 and SumatraPDF through the launcher before milestone 5 performance measurements and release preparation. Evaluate app-specific compatibility settings as the runtime gains the necessary support. [Surface RT result and usability trial](README.md#windows-rt-desktop-launcher)
 
-The first hands-on trial passed 7-Zip archive creation and extraction. Continue the Notepad2 and SumatraPDF trials from the failure diagnostics. [Hands-on results](README.md#three-application-usability-trial)
+The first hands-on trial passed 7-Zip archive creation and extraction. On Surface RT, runtime `922d4cd` also passed the updated automated Notepad2 checks for the visible interface, caret input, editing, saving and reopening. Next, verify SumatraPDF with tabs enabled on Surface RT and complete the remaining hands-on launcher checks before milestone 5. [Hands-on results](README.md#three-application-usability-trial)

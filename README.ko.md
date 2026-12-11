@@ -32,11 +32,13 @@ Windows RT 8.1(ARM32, 빌드 6.3.9600)의 Surface RT에서 `ee37bab` 사용성 �
 
 Linux 호스트에서 Notepad2에 `sample.txt`만 넘겨 시작 실패를 재현했습니다. 설정 파일을 찾는 중 미구현 `KERNEL32!SearchPathW`에 도달했습니다. 새 브리지는 게스트 마운트 안에서 파일을 찾으며, 수정한 Linux 실행기는 같은 인수로 편집기의 메시지 루프까지 도달했습니다. Windows 편집 시험도 편집기의 기본 옵션으로 문서를 열도록 갱신했습니다. [경로 시험](tests/test_platform_bridge.c) · [Windows 편집 시험](tests/notepad2_driver.c)
 
-Surface RT에서 런타임 `0067e23`으로 Notepad2 4.2.25를 안내된 인수로 실행했고 종료 코드는 0이었습니다. 저장한 파일의 내용과 다시 열기는 실기에서 확인이 남아 있습니다. SumatraPDF 3.1.2는 탭 표시줄을 제목 표시줄로 옮기던 중 두 차례 `USER32!SetParent`에 도달했습니다. 창 브리지가 이제 Windows 창과 게스트 창의 부모 관계를 함께 갱신합니다. 자동 열람 시험에도 탭을 켜서 런처와 같은 설정을 확인합니다. [창 대조 시험](tests/test_window_instances.c) · [열람 시험](tests/sumatra_test.cmd)
+Surface RT에서 런타임 `0067e23`으로 Notepad2 4.2.25를 안내된 인수로 실행했고 종료 코드는 0이었습니다. SumatraPDF 3.1.2는 탭 표시줄을 제목 표시줄로 옮기던 중 두 차례 `USER32!SetParent`에 도달했습니다. 창 브리지가 이제 Windows 창과 게스트 창의 부모 관계를 함께 갱신합니다. 자동 열람 시험에도 탭을 켜서 런처와 같은 설정을 확인합니다. [창 대조 시험](tests/test_window_instances.c) · [열람 시험](tests/sumatra_test.cmd)
 
 탭을 켠 SumatraPDF 3.1.2는 Windows x64의 런타임 `2af088e`와 네이티브 x86에서 열람 시험 7단계를 모두 통과했습니다. 양쪽에서 샘플 PDF 3쪽을 확인하고 페이지 이동, 200% 확대, 닫기와 다시 열기를 완료했습니다. 탭을 켠 상태의 Surface RT 실기 검증은 남아 있습니다. [Windows 열람 결과](https://github.com/che5ya/Rift86/actions/runs/48781717420/job/149971568026)
 
 같은 패키지를 사용한 Surface RT에서 Notepad2 4.2.25는 문서 제목과 상태 표시줄을 표시했습니다. 편집 영역은 비어 있었고 메뉴와 사용자 입력을 쓸 수 없었습니다. 개정 시험은 저장 바이트를 검사하기에 앞서 편집 영역 크기, 메뉴 명령, 화면의 글자, 클릭에 따른 커서 이동을 확인합니다. `--notepad2-driver`를 지정해 만든 사용성 패키지에는 `check-notepad2.cmd`가 포함되며 `notepad2-check.txt`에 결과를 기록합니다. [Notepad2 시험](tests/notepad2_driver.c) · [사용성 패키지 생성 도구](tests/package_launcher_usability.py)
+
+Windows RT 8.1(ARM32, 빌드 6.3.9600)의 Surface RT에서 런타임 `922d4cd`로 실행한 `check-notepad2.cmd`가 Notepad2 4.2.25 시험 8단계를 모두 통과했습니다. 시험 프로그램은 메뉴, 편집 영역 배치, 화면에 그려진 글자와 마우스·키보드에 따른 커서 이동을 확인했습니다. 편집, 실행 취소, 다시 실행, 저장, 닫기, 다시 열기가 완료됐으며 종료 코드는 0이었습니다. UTF-8 BOM과 CRLF를 포함해 저장 파일 27바이트가 기준과 일치했습니다. [Notepad2 시험](tests/notepad2_driver.c) · [Windows 대조 결과](https://github.com/che5ya/Rift86/actions/runs/48789019071/job/149996807983)
 
 ## 기반 코드와 실행 엔진 교체
 
@@ -146,7 +148,7 @@ Surface RT에서 `build/Rift86-SurfaceRT-Notepad2.zip`을 풀고 그 폴더의 `
 
 ## SumatraPDF 3.1.2 열람 시험
 
-아래 ARM32 도구 체인으로 `make device-sumatra-test`를 실행해 Surface RT용 ZIP을 빌드합니다. `build/Rift86-SurfaceRT-SumatraPDF.zip`을 새 폴더에 풀고 데스크톱이 표시된 상태에서 `run-test.cmd`를 실행합니다. 대조 시험 54건을 수행한 뒤 공식 i386 포터블 배포본으로 SumatraPDF를 실행합니다. 스크립트 옆에 `SumatraPDF-3.1.2.zip`이 없으면 자동으로 내려받고 고정된 해시와 대조합니다. 매번 새 작업 폴더와 별도 뷰어 설정을 사용합니다. 시험 프로그램은 `--process --max-steps 160000000`으로 스레드당 명령 한도를 지정하고 로그에 기록합니다. 이 옵션 없이 프로세스 모드를 시작하면 기본 한도는 스레드당 2천만 명령입니다.
+아래 ARM32 도구 체인으로 `make device-sumatra-test`를 실행해 Surface RT용 ZIP을 빌드합니다. `build/Rift86-SurfaceRT-SumatraPDF.zip`을 새 폴더에 풀고 데스크톱이 표시된 상태에서 `run-test.cmd`를 실행합니다. 대조 시험 55건을 수행한 뒤 공식 i386 포터블 배포본으로 SumatraPDF를 실행합니다. 스크립트 옆에 `SumatraPDF-3.1.2.zip`이 없으면 자동으로 내려받고 고정된 해시와 대조합니다. 매번 새 작업 폴더를 만들고 뷰어 설정에서 탭을 켭니다. 시험 프로그램은 `--process --max-steps 160000000`으로 스레드당 명령 한도를 지정하고 로그에 기록합니다. 이 옵션 없이 프로세스 모드를 시작하면 기본 한도는 스레드당 2천만 명령입니다.
 
 자동 시험은 생성한 PDF를 열고 마지막 쪽으로 이동해 3쪽의 표식이 표시되는지 확인합니다. 2쪽과 3쪽으로 이동하고 200% 확대에서 색 표식이 화면에 차지하는 면적이 커지는지 확인합니다. 종료 후 새 프로세스에서 1쪽을 다시 엽니다. `result.txt`에 단계별 결과, 생략한 시험과 Rift86 진단 로그가 기록됩니다. [시험 프로그램](tests/sumatra_driver.c) · [Windows 기준 시험](.github/workflows/windows-sumatra-reference.yml)
 
