@@ -246,6 +246,12 @@ static void test_pen_drawing(uint32_t dc)
     assert(draw(g, "GetPixel", (uint32_t[]){dc, 1, 2}, 3) == 0x1122cc);
 #endif
     assert(draw(g, "Rectangle", (uint32_t[]){dc, 0, 0, 4, 4}, 5));
+    const uint32_t bounds = BASE + 0x720;
+    for (unsigned i = 0; i < 4; ++i) r86_put_u32(ram + bounds - BASE + 4*i, i < 2 ? 0 : 4);
+    uint32_t brush = draw(g, "CreateSolidBrush", (uint32_t[]){0x2288aa}, 1);
+    assert(brush && draw("USER32.dll", "FrameRect", (uint32_t[]){dc, bounds, brush}, 3));
+    assert(!draw("USER32.dll", "FrameRect", (uint32_t[]){dc, bounds, pen}, 3));
+    assert(draw(g, "DeleteObject", &brush, 1));
     assert(draw(g, "SelectObject", (uint32_t[]){dc, prior}, 2) == pen);
     assert(draw(g, "DeleteObject", &pen, 1));
 }

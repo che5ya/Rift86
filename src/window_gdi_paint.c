@@ -8,12 +8,13 @@
 
 typedef enum { BITMAP_NEW, PATTERN_BRUSH, SOLID_BRUSH, BRUSH_ORIGIN, PATTERN_BLT, FILL_RECT, PIXEL,
                BITMAP_BLT, STRETCH_BLT, PEN_NEW, MOVE_TO, LINE_TO, RECTANGLE, NEW_REGION, MERGE_REGION,
-               CLIP_RECT, OUTPUT_TEXT_W, OUTPUT_TEXT_A, NEAREST_COLOR } PaintOp;
+               CLIP_RECT, OUTPUT_TEXT_W, OUTPUT_TEXT_A, NEAREST_COLOR, FRAME_RECT, FOCUS_RECT } PaintOp;
 
 static const struct { const char *name; unsigned words; PaintOp op; } paint_apis[] = {
     {"CreateBitmap", 5, BITMAP_NEW}, {"CreatePatternBrush", 1, PATTERN_BRUSH},
     {"CreateSolidBrush", 1, SOLID_BRUSH}, {"SetBrushOrgEx", 4, BRUSH_ORIGIN},
-    {"PatBlt", 6, PATTERN_BLT}, {"FillRect", 3, FILL_RECT}, {"GetPixel", 3, PIXEL},
+    {"PatBlt", 6, PATTERN_BLT}, {"FillRect", 3, FILL_RECT}, {"FrameRect", 3, FRAME_RECT},
+    {"DrawFocusRect", 2, FOCUS_RECT}, {"GetPixel", 3, PIXEL},
     {"BitBlt", 9, BITMAP_BLT}, {"StretchBlt", 11, STRETCH_BLT}, {"CreatePen", 3, PEN_NEW},
     {"MoveToEx", 4, MOVE_TO}, {"LineTo", 3, LINE_TO}, {"Rectangle", 5, RECTANGLE},
     {"CreateRectRgn", 4, NEW_REGION}, {"CombineRgn", 4, MERGE_REGION}, {"IntersectClipRect", 5, CLIP_RECT},
@@ -157,18 +158,27 @@ static HBRUSH native_brush(R86GdiBridge *b, uint32_t id)
 }
 #endif
 
-static int fill_rect(R86GdiBridge *b, R86GdiObject *dc, const uint32_t *a, uint32_t *value)
+static int brush_rect(R86GdiBridge *b, R86GdiObject *dc, PaintOp op, const uint32_t *a, uint32_t *value)
 {
     const uint8_t *p = r86_process_span(b->window->process, a[1], 16, 0);
     if (!p) { *value = a[1]; return -1; }
 #ifdef _WIN32
     RECT rect = {(int32_t)pe_u32(p), (int32_t)pe_u32(p + 4), (int32_t)pe_u32(p + 8), (int32_t)pe_u32(p + 12)};
-    HBRUSH brush = native_brush(b, a[2]);
     R86GdiObject *bitmap = r86_gdi_prepare_bitmap(b, dc);
-    *value = brush && FillRect((HDC)dc->native, &rect, brush);
+    if (op == FOCUS_RECT) *value = DrawFocusRect((HDC)dc->native, &rect) != 0;
+    else {
+        HBRUSH brush = native_brush(b, a[2]);
+        if (brush)
+            *value = op == FRAME_RECT ? FrameRect((HDC)dc->native, &rect, brush) != 0
+                                      : FillRect((HDC)dc->native, &rect, brush) != 0;
+    }
     if (*value) r86_gdi_read_back(b, bitmap);
 #else
     (void)dc;
+    if (op == FRAME_RECT || op == FILL_RECT) {
+        const R86GdiObject *brush = r86_gdi_find(b, a[2]);
+        *value = (a[2] >= 1 && a[2] <= 31) || (brush && brush->kind == GDI_BRUSH);
+    } else *value = 1;
 #endif
     return 1;
 }
@@ -280,7 +290,7 @@ static int paint(R86GdiBridge *b, PaintOp op, const uint32_t *a, uint32_t *value
         return 1;
     }
     if (op == BRUSH_ORIGIN) return set_origin(b, dc, a, value);
-    if (op == FILL_RECT) return fill_rect(b, dc, a, value);
+    if (op == FILL_RECT || op == FRAME_RECT || op == FOCUS_RECT) return brush_rect(b, dc, op, a, value);
     if (op == BITMAP_BLT || op == STRETCH_BLT) { *value = bitmap_blt(b, dc, a, op); return 1; }
     if (op == MOVE_TO) return move_to(b, dc, a, value);
     if (op == LINE_TO || op == RECTANGLE) { *value = shape(b, op, dc, a); return 1; }
@@ -311,7 +321,8 @@ int r86_gdi_paint(R86GdiBridge *b, const R86ProcessImport *symbol, uint32_t va,
     for (unsigned i = 0; i < sizeof paint_apis / sizeof paint_apis[0]; ++i) {
         if (strcmp(symbol->name, paint_apis[i].name)) continue;
         PaintOp op = paint_apis[i].op;
-        if (!r86_same_dll(symbol->dll, op == FILL_RECT ? "USER32.dll" : "GDI32.dll")) return 0;
+        const char *dll = op == FILL_RECT || op == FRAME_RECT || op == FOCUS_RECT ? "USER32.dll" : "GDI32.dll";
+        if (!r86_same_dll(symbol->dll, dll)) return 0;
         unsigned words = paint_apis[i].words;
         const uint8_t *frame = r86_process_span(b->window->process, va, 4 * words, 0);
         if (*argc < words || !frame) { *value = va; return -1; }
