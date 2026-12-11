@@ -2,6 +2,7 @@
 #include "win86_adapter.h"
 #include "pe_bytes.h"
 
+#include <stdio.h>
 #include <string.h>
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -39,7 +40,15 @@ static uint32_t invoke_proc(R86Window *w, uint32_t proc, uint32_t message, uint3
 static uint32_t callback(void *context, uint32_t message, uint32_t wp, uint32_t lp)
 {
     R86Window *w = context;
-    return invoke_proc(w, w->wndproc, message, wp, lp);
+    R86WindowBridge *b = w->bridge;
+    uint32_t hwnd = w->hwnd;
+    int trace_close = b->trace && message == 0x10; /* WM_CLOSE */
+    if (trace_close) fprintf(stderr, "stage=window action=close status=begin hwnd=0x%08x\n", (unsigned)hwnd);
+    uint32_t result = invoke_proc(w, w->wndproc, message, wp, lp);
+    if (trace_close)
+        fprintf(stderr, "stage=window action=close status=%s hwnd=0x%08x\n",
+                b->callback_error.status == R86_RETURNED ? "returned" : "fault", (unsigned)hwnd);
+    return result;
 }
 
 int r86_window_deliver_queued(R86WindowBridge *b, const uint32_t *fields, uint32_t *value)

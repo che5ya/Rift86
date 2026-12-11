@@ -5,7 +5,7 @@
 #include <stdio.h>
 #include <wchar.h>
 
-enum { OPEN_MS = 45000, CLOSE_MS = 5000, MESSAGE_MS = 1000 };
+enum { OPEN_MS = 45000, CLOSE_NOTICE_MS = 5000, CLOSE_MS = 45000, MESSAGE_MS = 1000 };
 enum { NEXT_PAGE = 430, FIRST_PAGE = 432, LAST_PAGE = 433, ZOOM_200 = 448 };
 
 typedef struct {
@@ -152,20 +152,49 @@ static unsigned wait_for_page(Viewer *viewer, unsigned page, unsigned minimum)
     return 0;
 }
 
+static int request_close(const Viewer *viewer)
+{
+    DWORD owner = 0;
+    if (!viewer->frame || !GetWindowThreadProcessId(viewer->frame, &owner) || owner != viewer->pid) {
+        printf("Close request: no frame owned by test PID %lu\n", (unsigned long)viewer->pid);
+        return 0;
+    }
+    if (!PostMessageW(viewer->frame, WM_CLOSE, 0, 0)) {
+        printf("Close request: PostMessageW failed, Win32 error %lu\n", (unsigned long)GetLastError());
+        return 0;
+    }
+    printf("Close request: posted to test PID %lu\n", (unsigned long)viewer->pid);
+    return 1;
+}
+
 static int close_viewer(Viewer *viewer)
 {
     if (!viewer->process) return 0;
-    if (viewer->frame && WaitForSingleObject(viewer->process, 0) == WAIT_TIMEOUT)
-        PostMessageW(viewer->frame, WM_CLOSE, 0, 0);
+    ULONGLONG start = GetTickCount64();
+    DWORD wait = WaitForSingleObject(viewer->process, 0);
+    if (wait == WAIT_TIMEOUT) {
+        int requested = request_close(viewer);
+        wait = WaitForSingleObject(viewer->process, CLOSE_NOTICE_MS);
+        if (wait == WAIT_TIMEOUT && requested) {
+            printf("Close pending after %lu ms, frame visible=%d\n",
+                   (unsigned long)(GetTickCount64() - start), IsWindowVisible(viewer->frame) != 0);
+            ULONGLONG elapsed = GetTickCount64() - start;
+            wait = WaitForSingleObject(viewer->process, elapsed < CLOSE_MS ? CLOSE_MS - (DWORD)elapsed : 0);
+        }
+    }
     DWORD code = STILL_ACTIVE;
-    DWORD wait = WaitForSingleObject(viewer->process, CLOSE_MS);
     if (wait != WAIT_OBJECT_0) {
-        printf("Close timed out, stopping only test PID %lu\n", (unsigned long)viewer->pid);
+        if (wait == WAIT_FAILED)
+            printf("Close wait failed, Win32 error %lu\n", (unsigned long)GetLastError());
+        printf("Close incomplete after %lu ms, stopping test PID %lu\n",
+               (unsigned long)(GetTickCount64() - start), (unsigned long)viewer->pid);
         TerminateProcess(viewer->process, 125);
-        WaitForSingleObject(viewer->process, CLOSE_MS);
+        WaitForSingleObject(viewer->process, CLOSE_NOTICE_MS);
     } else {
-        GetExitCodeProcess(viewer->process, &code);
-        printf("Viewer exit: %lu\n", (unsigned long)code);
+        if (GetExitCodeProcess(viewer->process, &code))
+            printf("Viewer exit: %lu after %lu ms\n", (unsigned long)code, (unsigned long)(GetTickCount64() - start));
+        else
+            printf("Close exit query failed, Win32 error %lu\n", (unsigned long)GetLastError());
     }
     CloseHandle(viewer->process);
     *viewer = (Viewer){0};

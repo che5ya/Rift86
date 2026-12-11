@@ -34,7 +34,9 @@ Linux 호스트에서 Notepad2에 `sample.txt`만 넘겨 시작 실패를 재현
 
 Surface RT에서 런타임 `0067e23`으로 Notepad2 4.2.25를 안내된 인수로 실행했고 종료 코드는 0이었습니다. SumatraPDF 3.1.2는 탭 표시줄을 제목 표시줄로 옮기던 중 두 차례 `USER32!SetParent`에 도달했습니다. 창 브리지가 이제 Windows 창과 게스트 창의 부모 관계를 함께 갱신합니다. 자동 열람 시험에도 탭을 켜서 런처와 같은 설정을 확인합니다. [창 대조 시험](tests/test_window_instances.c) · [열람 시험](tests/sumatra_test.cmd)
 
-탭을 켠 SumatraPDF 3.1.2는 Windows x64의 런타임 `2af088e`와 네이티브 x86에서 열람 시험 7단계를 모두 통과했습니다. 양쪽에서 샘플 PDF 3쪽을 확인하고 페이지 이동, 200% 확대, 닫기와 다시 열기를 완료했습니다. 탭을 켠 상태의 Surface RT 실기 검증은 남아 있습니다. [Windows 열람 결과](https://github.com/che5ya/Rift86/actions/runs/48781717420/job/149971568026)
+탭을 켠 SumatraPDF 3.1.2는 Windows x64의 런타임 `2af088e`와 네이티브 x86에서 열람 시험 7단계를 모두 통과했습니다. 양쪽에서 샘플 PDF 3쪽을 확인하고 페이지 이동, 200% 확대, 닫기와 다시 열기를 완료했습니다. [Windows 열람 결과](https://github.com/che5ya/Rift86/actions/runs/48781717420/job/149971568026)
+
+Surface RT(Windows RT 8.1, ARM32, 빌드 6.3.9600)의 `922d4cd` 패키지는 탭을 켠 SumatraPDF 3.1.2로 대조 시험 55건, PDF 열기, 3쪽 표시와 200% 확대를 통과했습니다. 시험 프로그램은 닫기 요청 뒤 5초가 지나 뷰어를 중단했고 다시 열기를 건너뛰었습니다. 개정 시험은 정상 종료를 최대 45초 기다립니다. 보고서에는 `WM_CLOSE` 요청 시점, 게스트의 메시지 수신과 처리, 종료 코드와 소요 시간이 기록됩니다. [열람 시험 프로그램](tests/sumatra_driver.c)
 
 같은 패키지를 사용한 Surface RT에서 Notepad2 4.2.25는 문서 제목과 상태 표시줄을 표시했습니다. 편집 영역은 비어 있었고 메뉴와 사용자 입력을 쓸 수 없었습니다. 개정 시험은 저장 바이트를 검사하기에 앞서 편집 영역 크기, 메뉴 명령, 화면의 글자, 클릭에 따른 커서 이동을 확인합니다. `--notepad2-driver`를 지정해 만든 사용성 패키지에는 `check-notepad2.cmd`가 포함되며 `notepad2-check.txt`에 결과를 기록합니다. [Notepad2 시험](tests/notepad2_driver.c) · [사용성 패키지 생성 도구](tests/package_launcher_usability.py)
 

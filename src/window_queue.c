@@ -6,6 +6,7 @@
 
 #include <stdlib.h>
 #include <stdbool.h>
+#include <stdio.h>
 #include <string.h>
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -179,6 +180,8 @@ static int get_message(R86WindowBridge *b, const uint32_t *a, bool peek, uint32_
     if (b->callback_error.status != R86_RETURNED)
         return fault(value, b->callback_error.instruction_address);
     if (read <= 0) { *value = peek ? 0 : (uint32_t)read; return 1; }
+    if (b->trace && msg.fields[1] == 0x10 && (!peek || (a[4] & 1)))
+        fprintf(stderr, "stage=queue action=close status=read hwnd=0x%08x\n", (unsigned)msg.fields[0]);
     struct R86WindowQueue *q = b->queue;
     q->reader = &message_reader;
     q->dispatch_guest = msg.dispatch_guest;
