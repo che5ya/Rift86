@@ -33,8 +33,9 @@ def calendar_fixture():
 def version_fixture():
     version = 0xe0
     # VER_MAJORVERSION uses bits 3 through 5, with condition VER_GREATER_EQUAL.
-    code = call(0, 0, 0x12345678, 2, 3) + guard(3 << 3, 1)
-    code += b'\x89\xd0' + guard(0x12345678, 2)  # MOV EAX,EDX
+    code = b'\xba' + dword(0x12345678)  # Poison EDX before the 64-bit result.
+    code += call(0, 0, 0, 2, 3) + guard(3 << 3, 1)
+    code += b'\x89\xd0' + guard(0, 2)  # MOV EAX,EDX
     # Pass the returned EDX:EAX as the next stdcall's 64-bit mask.
     code += call(0, 0, 0, 2, 3) + b'\x52\x50' + push(2) + push(va(version)) + call_import(1)
     code += guard(0, 3, nonzero=True)

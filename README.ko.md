@@ -34,6 +34,8 @@ Linux 호스트에서 Notepad2에 `sample.txt`만 넘겨 시작 실패를 재현
 
 Surface RT에서 런타임 `0067e23`으로 Notepad2 4.2.25를 안내된 인수로 실행했고 종료 코드는 0이었습니다. 저장한 파일의 내용과 다시 열기는 실기에서 확인이 남아 있습니다. SumatraPDF 3.1.2는 탭 표시줄을 제목 표시줄로 옮기던 중 두 차례 `USER32!SetParent`에 도달했습니다. 창 브리지가 이제 Windows 창과 게스트 창의 부모 관계를 함께 갱신합니다. 자동 열람 시험에도 탭을 켜서 런처와 같은 설정을 확인합니다. [창 대조 시험](tests/test_window_instances.c) · [열람 시험](tests/sumatra_test.cmd)
 
+탭을 켠 SumatraPDF 3.1.2는 Windows x64의 런타임 `2af088e`와 네이티브 x86에서 열람 시험 7단계를 모두 통과했습니다. 양쪽에서 샘플 PDF 3쪽을 확인하고 페이지 이동, 200% 확대, 닫기와 다시 열기를 완료했습니다. 탭을 켠 상태의 Surface RT 실기 검증은 남아 있습니다. [Windows 열람 결과](https://github.com/che5ya/Rift86/actions/runs/48781717420/job/149971568026)
+
 ## 기반 코드와 실행 엔진 교체
 
 Rift86은 **mamaich의 Win86emu**와 **satouhinata1이 제출한 미병합 PR #2**의 코드를 기반으로 개발합니다. PE 로딩, Win32 호출과 콜백은 Win86emu의 기존 코드에서 출발합니다. PR은 명령 처리기, 호스트 테스트, 빌드 절차를 개선했습니다. 두 리비전에서 파일을 가져올 때는 출처, 사용 조건, 의존성을 기록합니다. [Win86emu 기준 커밋 71c723f](https://github.com/MakiseKurisu/Win86emu/tree/71c723fcab44d5aae3b6b3c86c87154ad3c4abb5) · [PR #2](https://github.com/MakiseKurisu/Win86emu/pull/2) · [출처 기록](PROVENANCE.md)

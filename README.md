@@ -34,6 +34,8 @@ The Linux host reproduced Notepad2's ordinary startup failure with `sample.txt` 
 
 On Surface RT, Notepad2 4.2.25 launched with the documented arguments and exited with code 0 on runtime `0067e23`. The saved file and reopening checks are pending. SumatraPDF 3.1.2 reached `USER32!SetParent` twice while moving its tab bar into the title bar. The window bridge now updates the native and guest parent relationships, and the automated viewing trial enables tabs to cover the configuration used by the launcher. [Window tests](tests/test_window_instances.c) · [Viewing trial](tests/sumatra_test.cmd)
 
+With tabs enabled, SumatraPDF 3.1.2 passed all seven viewing steps on Windows x64 under runtime `2af088e` and on native x86. Both routes opened the three-page sample, navigated and zoomed to 200%, then closed and reopened it. Surface RT confirmation of the tabbed workflow is pending. [Windows viewing results](https://github.com/che5ya/Rift86/actions/runs/48781717420/job/149971568026)
+
 ## Starting code and engine replacement
 
 Rift86 starts from **mamaich’s Win86emu** and **satouhinata1’s unmerged PR #2**. Win86emu provides the starting code for PE loading, Win32 calls and callbacks. The PR adds instruction handlers, host tests and build changes. When incorporating a file from either revision, we record its origin, terms and dependencies. [Win86emu at 71c723f](https://github.com/MakiseKurisu/Win86emu/tree/71c723fcab44d5aae3b6b3c86c87154ad3c4abb5) · [PR #2](https://github.com/MakiseKurisu/Win86emu/pull/2) · [Provenance inventory](PROVENANCE.md)
