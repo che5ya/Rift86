@@ -1,0 +1,42 @@
+services:
+  gateway:
+    build: .
+    restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETGID
+      - SETUID
+    tmpfs:
+      - /tmp:mode=1777,size=16m
+    pids_limit: 32
+    mem_limit: 160m
+    environment:
+      GH_CONFIG_DIR: /tmp/rift86-gh
+      GH_PROMPT_DISABLED: "1"
+      RIFT86_BRANCH: ${RIFT86_BRANCH:-device-test/surface-rt-remote-tests}
+    volumes:
+      - type: volume
+        source: state
+        target: /state
+      - type: bind
+        source: ${RIFT86_LAB_DIR:?set RIFT86_LAB_DIR}/queue
+        target: /shares/queue
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${RIFT86_LAB_DIR:?set RIFT86_LAB_DIR}/results
+        target: /shares/results
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${RIFT86_LAB_DIR:?set RIFT86_LAB_DIR}/reports
+        target: /shares/reports
+        bind:
+          create_host_path: false
+volumes:
+  state:

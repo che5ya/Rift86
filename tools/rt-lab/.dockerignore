@@ -1,0 +1,5 @@
+.git
+.env
+operator
+__pycache__
+*.pyc
