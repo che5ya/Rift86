@@ -13,6 +13,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2
+$helper = Join-Path $PSScriptRoot 'Rift86RtLab.exe'
 $fixture = 'ccb68799e279a5eff7ea39204c0d48914b23a477a0aa83ed63589191920cd083'
 $reparsePoint = 1024  # FILE_ATTRIBUTE_REPARSE_POINT
 $names = @('rift86-run.exe', 'x86_emu.dll', 'return42.exe')
@@ -20,7 +21,9 @@ $jobPattern = '\A[1-9][0-9]{0,18}-[1-9][0-9]{0,5}\z'
 $hashPattern = '\A[0-9a-f]{64}\z'
 
 function Get-Sha256($Path) {
-    (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
+    $hash = & $helper hash $Path
+    if ($LASTEXITCODE -ne 0 -or $hash -cnotmatch $hashPattern) { throw 'SHA-256 helper failed.' }
+    $hash
 }
 
 function Get-BoundedText($Path, $Limit) {
@@ -32,21 +35,12 @@ function Get-BoundedText($Path, $Limit) {
     [string](Get-Content -LiteralPath $Path -Raw -Encoding UTF8)
 }
 
-function Start-FixedProcess($File, $Arguments, $Directory) {
-    $process = Start-Process -FilePath $File -ArgumentList $Arguments -WorkingDirectory $Directory `
-        -RedirectStandardOutput (Join-Path $Directory 'stdout.txt') `
-        -RedirectStandardError (Join-Path $Directory 'stderr.txt') -PassThru
-    try {
-        Wait-Process -InputObject $process -Timeout 20 -ErrorAction Stop
-    } catch {
-        if (!$process.HasExited) {
-            Stop-Process -InputObject $process -Force -ErrorAction Stop
-            Wait-Process -InputObject $process -Timeout 5 -ErrorAction Stop
-            return 'timeout'
-        }
-    }
-    if ($null -eq $process.ExitCode) { throw 'Process did not return an exit code.' }
-    [int]$process.ExitCode
+function Start-FixedProcess($Operation, $Directory) {
+    $result = & $helper $Operation $Directory
+    if ($LASTEXITCODE -ne 0) { throw 'Could not run the contained process.' }
+    if ($result -ceq 'timeout') { return 'timeout' }
+    if ($result -cmatch '\Aexit:([0-9]{1,10})\z') { return [long]$Matches[1] }
+    throw 'Process did not return an exit code.'
 }
 
 function Test-ApprovedJob($Folder) {
@@ -105,7 +99,7 @@ function Invoke-ApprovedJob($Folder, $Local, $Job, $Windows) {
     try {
         Copy-VerifiedFiles $Folder $Local $Job
         $report.detail = 'Process or output unavailable'
-        $exit = Start-FixedProcess (Join-Path $Local 'rift86-run.exe') 'return42.exe' $Local
+        $exit = Start-FixedProcess 'smoke' $Local
         if ($exit -eq 'timeout') {
             $report.status = 'timeout'
             $report.detail = 'Process exceeded 20 seconds'
@@ -139,8 +133,12 @@ if ($Probe) {
         $sample = Join-Path $temp 'sample.json'
         '{"test":"return42"}' | Set-Content -LiteralPath $sample -Encoding UTF8
         $parsed = Get-BoundedText $sample 4096 | ConvertFrom-Json
-        $exit = Start-FixedProcess (Join-Path $env:SystemRoot 'System32\where.exe') '/?' $temp
-        if ($parsed.test -cne 'return42' -or (Get-Sha256 $sample) -cnotmatch $hashPattern -or $exit -ne 0) {
+        $empty = Join-Path $temp 'empty'
+        New-Item -Path $empty -ItemType File | Out-Null
+        $expected = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
+        $exit = Start-FixedProcess 'probe' $temp
+        if ($parsed.test -cne 'return42' -or (Get-Sha256 $empty) -cne $expected -or $exit -ne 0 -or
+            !(Test-Path -LiteralPath (Join-Path $temp 'stdout.txt'))) {
             throw 'PowerShell capability probe failed.'
         }
         [ordered]@{

@@ -27,14 +27,35 @@ jobs:
           if ($LASTEXITCODE) { throw 'Could not create return42 fixture.' }
           $result = & ./build/rift86-run.exe ./build/return42.exe
           if ($LASTEXITCODE -ne 0 -or "$result" -cne '42') { throw 'Windows reference smoke failed.' }
+      - name: Build and exercise the device helper on Windows x64
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do call "%%i\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64
+          if errorlevel 1 exit /b 1
+          "%ProgramFiles%\LLVM\bin\clang-cl.exe" /nologo /std:c11 /O2 /W4 /WX tools\rt-lab\device-helper.c /Fo:build\device-helper.obj /Fe:build\Rift86RtLab.exe /link bcrypt.lib || exit /b 1
+      - name: Check contained execution and the native digest
+        shell: pwsh
+        run: |
+          $directory = (Resolve-Path build).Path
+          $fixture = Join-Path $directory 'return42.exe'
+          $sha = & ./build/Rift86RtLab.exe hash $fixture
+          if ($LASTEXITCODE -ne 0 -or $sha -cne 'ccb68799e279a5eff7ea39204c0d48914b23a477a0aa83ed63589191920cd083') {
+            throw 'Native SHA-256 check failed.'
+          }
+          $outcome = & ./build/Rift86RtLab.exe smoke $directory
+          if ($LASTEXITCODE -ne 0 -or $outcome -cne 'exit:0' -or
+              (Get-Content build/stdout.txt -Raw).Trim() -cne '42') {
+            throw 'Contained reference smoke failed.'
+          }
+          Copy-Item tools/rt-lab/Run-SurfaceRtSmoke.ps1 build/
       - name: Check runner primitives in Windows PowerShell
         shell: powershell
         run: |
           $ExecutionContext.SessionState.LanguageMode = 'ConstrainedLanguage'
-          ./tools/rt-lab/Run-SurfaceRtSmoke.ps1 -Probe
+          ./build/Run-SurfaceRtSmoke.ps1 -Probe
       - name: Check runner primitives in PowerShell 7
         shell: pwsh
-        run: ./tools/rt-lab/Run-SurfaceRtSmoke.ps1 -Probe
+        run: ./build/Run-SurfaceRtSmoke.ps1 -Probe
 
   arm32:
     needs: windows
@@ -56,12 +77,14 @@ jobs:
           mkdir "$RUNNER_TEMP/llvm-mingw"
           tar -xf "$RUNNER_TEMP/$asset" --strip-components=1 -C "$RUNNER_TEMP/llvm-mingw"
           echo "$RUNNER_TEMP/llvm-mingw/bin" >> "$GITHUB_PATH"
-      - name: Cross-build the Surface RT runner and report viewer
+      - name: Cross-build the Surface RT runtime and device tools
         run: |
           armv7-w64-mingw32-clang --version
           make -j2 runner-arm
           armv7-w64-mingw32-clang -std=c11 -Wall -Wextra -Werror -Os -municode \
             -Wl,--subsystem,windows:6.03 tools/rt-lab/report-viewer.c -lshell32 -lgdi32 -o build/Rift86RtReports.exe
+          armv7-w64-mingw32-clang -std=c11 -Wall -Wextra -Werror -Os -municode \
+            -Wl,--subsystem,console:6.03 tools/rt-lab/device-helper.c -lbcrypt -o build/Rift86RtLab.exe
           python3 -B tests/test_pe_cli.py --write-fixture build/return42.exe
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -74,7 +97,10 @@ jobs:
           retention-days: 7
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: rift86-rt-reports-${{ github.run_id }}-${{ github.run_attempt }}
-          path: build/Rift86RtReports.exe
+          name: rift86-rt-tools-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            build/Rift86RtLab.exe
+            build/Rift86RtReports.exe
+            tools/rt-lab/Run-SurfaceRtSmoke.ps1
           if-no-files-found: error
           retention-days: 7
