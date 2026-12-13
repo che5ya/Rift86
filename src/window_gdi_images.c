@@ -48,11 +48,15 @@ static const uint8_t *bitmap_resource(const R86PeImage *image, uint32_t id, R86B
     return data;
 }
 
+static uint32_t load_ddb(R86GdiBridge *gdi, const uint32_t *a);
+
 static uint32_t load_bitmap(R86GdiBridge *gdi, const uint32_t *a)
 {
     const R86PeImage *image = gdi->window->image;
     const uint32_t accepted_flags = 0x2000; /* LR_CREATEDIBSECTION */
-    if (a[0] != image->base || a[2] || a[3] || a[4] || a[5] != accepted_flags) return 0;
+    if (a[0] != image->base || a[2] || a[3] || a[4]) return 0;
+    if (!a[5]) return load_ddb(gdi, a);
+    if (a[5] != accepted_flags) return 0;
     R86BitmapInfo info;
     const uint8_t *data = bitmap_resource(image, a[1], &info);
     if (!data) return 0;
@@ -96,11 +100,34 @@ static uint32_t load_ddb(R86GdiBridge *gdi, const uint32_t *a)
     return handle;
 }
 
+static uint32_t resize_toolbar_bitmap(R86GdiBridge *gdi, R86GdiObject *original, const uint32_t *a)
+{
+    if (!a[2] || !a[3] || a[2] > 4096 || a[3] > 4096 || original->pixels_va) return 0;
+    uintptr_t native = 1;
+#ifdef _WIN32
+    native = (uintptr_t)CopyImage((HANDLE)original->native, IMAGE_BITMAP, (int)a[2], (int)a[3], 0);
+#endif
+    uint32_t id = r86_gdi_new_handle(gdi, GDI_BITMAP, native, 0);
+    R86GdiObject *copy = r86_gdi_find(gdi, id);
+    if (!copy) return 0;
+    copy->width = a[2];
+    copy->height = a[3];
+    copy->bits = original->bits;
+    copy->stride = ((copy->width * copy->bits + 31) / 32) * 4;
+    /* LR_COPYDELETEORG applies only after a replacement handle is available. */
+#ifdef _WIN32
+    if (!DeleteObject((HGDIOBJ)original->native)) return id;
+#endif
+    r86_gdi_forget(gdi, original);
+    return id;
+}
+
 static uint32_t copy_bitmap(R86GdiBridge *gdi, const uint32_t *a)
 {
     R86GdiObject *original = r86_gdi_find(gdi, a[0]);
-    if (!original || original->kind != GDI_BITMAP || !original->width ||
-        a[1] || a[2] || a[3] || a[4] != 0x2000) return 0;
+    if (!original || original->kind != GDI_BITMAP || !original->width || a[1]) return 0;
+    if (a[4] == 8) return resize_toolbar_bitmap(gdi, original, a); /* LR_COPYDELETEORG */
+    if (a[2] || a[3] || a[4] != 0x2000) return 0;
     const uint8_t *source = r86_gdi_bitmap_pixels(gdi, original);
     if (!source) return 0;
     const R86BitmapInfo info = {original->width, original->height, original->stride, original->bits, 0};

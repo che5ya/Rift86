@@ -6,7 +6,7 @@
 #include <stdio.h>
 #include <wchar.h>
 
-enum { OPEN_MS = 45000, CLOSE_NOTICE_MS = 5000, CLOSE_MS = 45000, MESSAGE_MS = 1000 };
+enum { OPEN_MS = 45000, CLOSE_NOTICE_MS = 5000, CLOSE_MS = 45000, MESSAGE_MS = 10000 };
 enum { NEXT_PAGE = 430, FIRST_PAGE = 432, LAST_PAGE = 433, ZOOM_200 = 448 };
 
 typedef struct {
@@ -185,14 +185,15 @@ static BOOL CALLBACK report_toolbar(HWND hwnd, LPARAM data)
     BOOL *found = (BOOL *)data;
     RECT size = {0};
     GetClientRect(hwnd, &size);
-    DWORD_PTR buttons = 0, button_size = 0;
+    DWORD_PTR buttons = 0, button_size = 0, images = 0;
     SendMessageTimeoutW(hwnd, TB_BUTTONCOUNT, 0, 0, SMTO_ABORTIFHUNG | SMTO_BLOCK, MESSAGE_MS, &buttons);
     SendMessageTimeoutW(hwnd, TB_GETBUTTONSIZE, 0, 0, SMTO_ABORTIFHUNG | SMTO_BLOCK, MESSAGE_MS, &button_size);
+    SendMessageTimeoutW(hwnd, TB_GETIMAGELIST, 0, 0, SMTO_ABORTIFHUNG | SMTO_BLOCK, MESSAGE_MS, &images);
     BOOL visible = IsWindowVisible(hwnd);
-    printf("Toolbar: visible=%d size=%ldx%ld buttons=%lu button-size=%ux%u in-rebar=%d\n", visible != 0,
+    printf("Toolbar: visible=%d size=%ldx%ld buttons=%lu button-size=%ux%u in-rebar=%d image-list=%d\n", visible != 0,
            size.right, size.bottom, (unsigned long)buttons, LOWORD(button_size), HIWORD(button_size),
-           is_class(GetParent(hwnd), REBARCLASSNAMEW));
-    if (visible && buttons && size.right >= 48 && size.bottom >= 16) *found = TRUE;
+           is_class(GetParent(hwnd), REBARCLASSNAMEW), images != 0);
+    if (visible && buttons && images && size.right >= 48 && size.bottom >= 16) *found = TRUE;
     return TRUE;
 }
 

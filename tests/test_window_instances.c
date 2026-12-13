@@ -550,7 +550,19 @@ static void test_bitmap(void)
     assert(!draw("COMCTL32.dll", "ImageList_Destroy", &list, 1));
     assert(draw("GDI32.dll", "DeleteObject", &copy, 1));
     assert(draw("GDI32.dll", "DeleteObject", &bitmap, 1));
+    load[5] = 0; /* LoadImageW defaults to a device-dependent toolbar bitmap. */
+    uint32_t toolbar_bitmap = draw("USER32.dll", "LoadImageW", load, 6);
+    assert(toolbar_bitmap);
+    uint32_t scaled = draw("USER32.dll", "CopyImage", (uint32_t[]){toolbar_bitmap,0,4,2,8}, 5);
+    assert(scaled && scaled != toolbar_bitmap);
+    info[0] = scaled;
+    assert(draw("GDI32.dll", "GetObjectW", info, 3) == 24);
+    assert(pe_u32(ram + object + 4) == 4 && pe_u32(ram + object + 8) == 2);
+    assert(!draw("GDI32.dll", "DeleteObject", &toolbar_bitmap, 1));
+    assert(draw("GDI32.dll", "DeleteObject", &scaled, 1));
     r86_put_u32(ram + dib + 8, 100); /* Pixel rows extend past the resource. */
+    assert(!draw("USER32.dll", "LoadImageW", load, 6));
+    load[5] = 0x2000;
     assert(!draw("USER32.dll", "LoadImageW", load, 6));
 }
 
