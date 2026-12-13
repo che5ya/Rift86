@@ -38,18 +38,22 @@ if (!$PdfResult) {
 }
 
 $runs = @(Read-UsabilityRuns)
+$archiveRuns = @(Find-UsabilityRuns $kit '7zip\7za.exe' $runs)
+$editorRuns = @(Find-UsabilityRuns $kit 'Notepad2\Notepad2.exe' $runs)
+$pdfRuns = @(Find-UsabilityRuns $kit 'SumatraPDF\SumatraPDF.exe' $runs)
+$skip = 'SKIPPED (no launcher run)'
 $visual = @{Y='PASS (user observation)'; N='FAIL (user observation)'; S='SKIPPED'}[$PdfResult.ToUpperInvariant()]
 $report = @(
     Get-Content -LiteralPath (Join-Path $kit 'build-info.txt')
     'OS: ' + [Environment]::OSVersion.Version
     'Architecture: ' + $env:PROCESSOR_ARCHITECTURE
-    '[7zip-launcher] ' + (Get-UsabilityRunStatus $kit '7zip\7za.exe' $runs)
-    '[7zip-create] ' + (Test-Archive)
-    '[7zip-extract-text] ' + (Test-Digest $checks.archiveText.path $checks.archiveText.sha256)
-    '[7zip-extract-nested] ' + (Test-Digest $checks.archiveNested.path $checks.archiveNested.sha256)
-    '[notepad2-launcher] ' + (Get-UsabilityRunStatus $kit 'Notepad2\Notepad2.exe' $runs)
-    '[notepad2-save] ' + (Test-Digest 'Notepad2\sample.txt' @($checks.editorSaved, $checks.editorSavedAscii))
-    '[sumatrapdf-launcher] ' + (Get-UsabilityRunStatus $kit 'SumatraPDF\SumatraPDF.exe' $runs)
+    '[7zip-launcher] ' + (Format-UsabilityRunStatus $archiveRuns)
+    '[7zip-create] ' + $(if ($archiveRuns.Count) { Test-Archive } else { $skip })
+    '[7zip-extract-text] ' + $(if ($archiveRuns.Count) { Test-Digest $checks.archiveText.path $checks.archiveText.sha256 } else { $skip })
+    '[7zip-extract-nested] ' + $(if ($archiveRuns.Count) { Test-Digest $checks.archiveNested.path $checks.archiveNested.sha256 } else { $skip })
+    '[notepad2-launcher] ' + (Format-UsabilityRunStatus $editorRuns)
+    '[notepad2-save] ' + $(if ($editorRuns.Count) { Test-Digest 'Notepad2\sample.txt' @($checks.editorSaved, $checks.editorSavedAscii) } else { $skip })
+    '[sumatrapdf-launcher] ' + (Format-UsabilityRunStatus $pdfRuns)
     '[sumatrapdf-visual] ' + $visual
     Get-UsabilityDiagnostics $kit $runs
 )

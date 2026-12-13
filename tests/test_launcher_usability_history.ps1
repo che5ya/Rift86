@@ -64,6 +64,27 @@ try {
         throw 'The regular usability report must keep its current-kit scope.'
     }
     Write-Output 'PASS: prior trial history from a new or standalone folder, current-kit scope, and path privacy'
+
+    $reportScript = Join-Path $fresh 'launcher_usability_report.ps1'
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'launcher_usability_report.ps1') -Destination $reportScript
+    '{}' | Set-Content -LiteralPath (Join-Path $fresh 'usability-inputs.json')
+    $editorFolder = Join-Path $fresh 'Notepad2'
+    [void] (New-Item -ItemType Directory -Path $editorFolder)
+    'An unedited sample' | Set-Content -LiteralPath (Join-Path $editorFolder 'sample.txt')
+    $results = @(& $reportScript -PdfResult S)
+    if ('[notepad2-save] SKIPPED (no launcher run)' -cnotin $results -or
+        '[7zip-create] SKIPPED (no launcher run)' -cnotin $results) {
+        throw 'The PDF-only trial must mark other applications as skipped.'
+    }
+    @{editorSaved = 'valid synthetic digest'; editorSavedAscii = 'alternate synthetic digest'} |
+        ConvertTo-Json | Set-Content -LiteralPath (Join-Path $fresh 'usability-inputs.json')
+    Add-RecordedRun $fresh 'Notepad2' $freshRuntime 'Guest execution: test marker'
+    $history.Save((Join-Path $historyRoot 'history.xml'))
+    $results = @(& $reportScript -PdfResult S)
+    if ('[notepad2-save] FAIL (content mismatch)' -cnotin $results) {
+        throw 'A recorded editor run must still report unsaved content.'
+    }
+    Write-Output 'PASS: PDF-only results skip apps without runs and still check recorded editor output'
 } finally {
     $env:LOCALAPPDATA = $previousProfile
     if (Test-Path -LiteralPath $trial) { Remove-Item -LiteralPath $trial -Recurse -Force }

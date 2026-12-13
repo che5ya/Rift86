@@ -44,8 +44,7 @@ function Format-UsabilityExit($record) {
     return 'unknown'
 }
 
-function Get-UsabilityRunStatus([string] $kit, [string] $relativePath, $runs) {
-    $matching = @(Find-UsabilityRuns $kit $relativePath $runs)
+function Format-UsabilityRunStatus($matching) {
     if ($matching.Count -eq 0) { return 'no launcher run recorded' }
     $latest = $matching[0]
     return "runs=$($matching.Count) last=$($latest.State) exit=$(Format-UsabilityExit $latest)"

@@ -10,6 +10,7 @@ on:
       - 'tests/package_launcher.py'
       - 'tests/run_launcher_ci.ps1'
       - 'tests/launcher_usability_history.ps1'
+      - 'tests/launcher_usability_report.ps1'
       - 'tests/test_launcher_usability_history.ps1'
 
 permissions:
