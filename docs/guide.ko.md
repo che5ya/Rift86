@@ -22,7 +22,7 @@ MSBuild와 .NET Framework 4.8 개발자 팩이 설치된 Windows에서 `msbuild 
 
 이전 시험을 진단하려면 수집기 ZIP을 아무 폴더에 풀고 `collect-existing-diagnostics.cmd`를 실행합니다. 런처에 저장된 기록에서 이전에 풀어둔 사용성 시험 패키지의 Notepad2와 SumatraPDF 실행도 찾습니다. 수집기 폴더에 생긴 `diagnostics.txt`를 공유합니다. `collect-results.cmd`는 자신이 들어 있는 시험 패키지의 결과를 기록합니다.
 
-`sumatra-driver.exe`가 포함된 패키지에서 `check-sumatra-ui.cmd`로 일반 데스크톱 화면을 시험합니다. File 메뉴를 열고 도구 모음으로 다음 쪽 이동과 확대를 수행한 뒤, 파일 선택 창을 열고 취소합니다. 이어 도구 모음의 열기 버튼으로 작업 폴더의 두 번째 PDF를 선택하고 파란색 표시를 확인합니다. 두 번째 창을 닫은 뒤 첫 문서에 2쪽이 그대로 표시되는지 확인합니다. 이어 Options를 열어 기본 확대율 변경을 취소할 수 있는지와 확인을 누르면 값이 반영되는지도 확인합니다. 기존 제한 모드로 세 차례 성능을 측정하려면 `check-sumatra-ui.cmd --performance`를 실행합니다. `sumatra-ui-check.txt`에 쪽 이동과 확대의 명령 처리 시간, 화면 검출 시간과 CPU 시간이 기록됩니다. 반복 측정은 운영체제 파일 캐시를 공유할 수 있습니다. [직접 사용 시험 안내](../tests/launcher_usability.ko.txt) · [시험 스크립트](../tests/launcher_usability_sumatra.cmd)
+`sumatra-driver.exe`가 포함된 패키지에서 `check-sumatra-ui.cmd`로 일반 데스크톱 화면을 시험합니다. File 메뉴를 열고 도구 모음으로 다음 쪽 이동과 확대를 수행한 뒤, 파일 선택 창을 열고 취소합니다. 이어 도구 모음의 열기 버튼으로 작업 폴더의 두 번째 PDF를 선택하고 파란색 표시를 확인합니다. 두 번째 창을 닫은 뒤 첫 문서에 2쪽이 그대로 표시되는지 확인합니다. Options 창만 별도로 확인하려면 `check-sumatra-ui.cmd --options`를 실행합니다. 기본 확대율을 바꿔 취소했을 때 원래 값이 유지되고, 확인을 누르면 새 값이 반영되는지 확인합니다. 기존 제한 모드로 세 차례 성능을 측정하려면 `check-sumatra-ui.cmd --performance`를 실행합니다. `sumatra-ui-check.txt`에 쪽 이동과 확대의 명령 처리 시간, 화면 검출 시간과 CPU 시간이 기록됩니다. 반복 측정은 운영체제 파일 캐시를 공유할 수 있습니다. [직접 사용 시험 안내](../tests/launcher_usability.ko.txt) · [시험 스크립트](../tests/launcher_usability_sumatra.cmd)
 
 ## Linux에서 게스트 PE32 파일 실행
 

@@ -165,6 +165,21 @@ jobs:
           Copy-Item -LiteralPath ($pdfs + (Join-Path $kit 'SumatraPDF.exe')) -Destination $desktopReference.FullName
           Push-Location $desktopReference.FullName
           try {
+            $nativeOptions = @(& (Join-Path $kit 'sumatra-driver.exe') --options --native (Join-Path $desktopReference.FullName 'SumatraPDF.exe'))
+            $nativeOptionsExit = $LASTEXITCODE
+            Copy-Item -Force -LiteralPath (Join-Path $kit 'SumatraPDF-desktop-settings.txt') -Destination (Join-Path $settings.FullName 'SumatraPDF-settings.txt')
+          } finally { Pop-Location }
+          Write-Output "::notice title=Native x86 Options dialog::$($nativeOptions -join '%0A')"
+          & $measurement --options --no-pause
+          $guestOptionsExit = $LASTEXITCODE
+          $optionsReport = @(Get-Content -LiteralPath (Join-Path $kit 'sumatra-ui-check.txt'))
+          $optionsSummary = ($optionsReport | Where-Object { $_ -cmatch '^\[|^Options dialog:|^stage=dialog|^Guest (setup|execution):' }) -join '%0A'
+          Write-Output "::notice title=Rift86 Options dialog::$optionsSummary"
+          if ($nativeOptionsExit -or $guestOptionsExit -or $optionsReport -cnotcontains 'Samples: passed=1 total=1') {
+            throw "Options dialog failed (native x86 $nativeOptionsExit, Rift86 $guestOptionsExit)."
+          }
+          Push-Location $desktopReference.FullName
+          try {
             $reference = @(& (Join-Path $kit 'sumatra-driver.exe') --desktop --native (Join-Path $desktopReference.FullName 'SumatraPDF.exe'))
             $referenceExit = $LASTEXITCODE
           } finally { Pop-Location }

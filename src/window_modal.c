@@ -5,6 +5,7 @@
 #include "pe_bytes.h"
 #include "win86_adapter.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -95,15 +96,24 @@ static int dialog_box(R86WindowBridge *b, const uint8_t *a, uint32_t *value)
     }
     R86PeResource resource;
     uint32_t error = r86_pe_resource(image, 5, (uint16_t)id, 0, &resource);
-    if (error) { *b->last_error = error; return 1; }
+    if (error) {
+        if (b->trace) fprintf(stderr, "stage=dialog status=missing id=%u error=%u\n", id, error);
+        *b->last_error = error;
+        return 1;
+    }
     const uint8_t *data = image->bytes + resource.data_rva;
     if (!r86_dialog_template_valid(data, resource.size)) {
+        if (b->trace) fprintf(stderr, "stage=dialog status=invalid id=%u bytes=%u\n", id, resource.size);
         *b->last_error = 13;
         return 1;
     }
 #ifdef _WIN32
     R86Modal dialog = {.bridge=b, .owner=owner, .proc=proc, .init=pe_u32(a + 16)};
-    return open_modal(&dialog, data, resource.size, value);
+    if (b->trace) fprintf(stderr, "stage=dialog status=begin id=%u bytes=%u\n", id, resource.size);
+    int status = open_modal(&dialog, data, resource.size, value);
+    if (b->trace) fprintf(stderr, "stage=dialog status=end id=%u result=0x%08x error=%u\n",
+                          id, *value, *b->last_error);
+    return status;
 #else
     *value = 2; /* On a headless host the user cancels. */
     return 1;

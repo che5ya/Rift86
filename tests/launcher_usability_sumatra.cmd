@@ -9,6 +9,10 @@ if /i "%~1"=="--performance" (
     set "samples=3"
     shift /1
 )
+if /i "%~1"=="--options" (
+    set "mode=--options"
+    shift /1
+)
 set "report=%~dp0sumatra-ui-check.txt"
 pushd "%~dp0" || exit /b 1
 type "build-info.txt" >"%report%"

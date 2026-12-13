@@ -422,12 +422,28 @@ static int desktop_workflow(const wchar_t *runner, const wchar_t *guest)
     if (opened.frame == v.frame || !close_document_window(&opened) || !wait_for_page(&v, 2, 64))
         goto blocked;
     puts("[file-close-selected] PASS (original document still displays page 2)");
-    stage = "settings-options";
-    if (!sumatra_check_options(v.frame)) goto blocked;
-    puts("[settings-options] PASS (opened, cancelled, applied and verified)");
     stage = "desktop-close";
     if (!close_viewer(&v)) goto blocked;
     puts("[desktop-close] PASS");
+    return 0;
+
+blocked:
+    printf("[%s] BLOCKED\n", stage);
+    close_viewer(&v);
+    return 2;
+}
+
+static int settings_workflow(const wchar_t *runner, const wchar_t *guest)
+{
+    Viewer v = {0};
+    const char *stage = "settings-open";
+    if (!open_page(&v, runner, guest, "open", 1)) goto blocked;
+    stage = "settings-options";
+    if (!sumatra_check_options(v.frame)) goto blocked;
+    puts("[settings-options] PASS (opened, cancelled, applied and verified)");
+    stage = "settings-close";
+    if (!close_viewer(&v)) goto blocked;
+    puts("[settings-close] PASS");
     return 0;
 
 blocked:
@@ -440,19 +456,22 @@ int wmain(int argc, wchar_t **argv)
 {
     setvbuf(stdout, NULL, _IONBF, 0);
     int desktop = argc > 1 && !wcscmp(argv[1], L"--desktop");
-    if (desktop) { --argc; ++argv; }
+    int options = argc > 1 && !wcscmp(argv[1], L"--options");
+    if (desktop || options) { --argc; ++argv; }
+    int (*trial)(const wchar_t *, const wchar_t *) =
+        options ? settings_workflow : desktop ? desktop_workflow : workflow;
     HRESULT com = desktop ? CoInitializeEx(NULL, COINIT_APARTMENTTHREADED) : S_FALSE;
     if (FAILED(com)) return 1;
     int result = 1;
 #if !defined(_M_ARM) && !defined(__arm__) && !defined(_M_ARM64) && !defined(__aarch64__)
     if (argc == 3 && !wcscmp(argv[1], L"--native"))
-        result = desktop ? desktop_workflow(NULL, argv[2]) : workflow(NULL, argv[2]);
+        result = trial(NULL, argv[2]);
     else
 #endif
     if (argc == 4 && !wcscmp(argv[1], L"--rift86"))
-        result = desktop ? desktop_workflow(argv[2], argv[3]) : workflow(argv[2], argv[3]);
+        result = trial(argv[2], argv[3]);
     else
-        fputs("Usage: sumatra-driver.exe [--desktop] (--native SUMATRAPDF.exe | --rift86 RUNNER.exe SUMATRAPDF.exe)\n", stderr);
+        fputs("Usage: sumatra-driver.exe [--desktop | --options] (--native SUMATRAPDF.exe | --rift86 RUNNER.exe SUMATRAPDF.exe)\n", stderr);
     if (desktop) CoUninitialize();
     return result;
 }
