@@ -14,7 +14,9 @@ Windows RT 8.1(ARM32, 빌드 6.3.9600)의 Surface RT에서 런처 `7043baa`와 �
 
 ### 세 앱 사용성 시험
 
-Windows RT 8.1(ARM32, 빌드 6.3.9600)의 Surface RT에서 `a728255` 통합 직접 사용 시험은 부분 통과였습니다. 7-Zip 25.01은 런처에서 두 번 모두 코드 1로 종료했고 압축 파일과 복원 파일이 생성되지 않았습니다. 당시 수집기에는 7-Zip 오류 원문을 기록하는 항목이 없었습니다. Notepad2 4.2.25는 두 번 모두 `USER32!OpenClipboard`에서 중단됐고, 저장 바이트가 기대한 수정 내용과 달랐습니다. SumatraPDF 3.1.2는 기본 열람을 통과했으나 두 번째 문서 시험은 실패했습니다. 한 실행은 `GDI32!SetLayout`에서 중단됐고 다른 실행은 코드 0으로 종료했습니다. 보고서 SHA-256은 `ae3e91b7be5621a18a479189b3bdda3fa9765b7404d26bd2ec88ed9d5d87bb02`입니다.
+`ac19d75`의 PE32 유니코드 클립보드와 GDI 레이아웃 시험은 Windows에서 네이티브 x86과 Rift86 모두 통과했습니다. Notepad2 편집 시험에는 편집 메뉴 초기화도 포함됐습니다. SumatraPDF 데스크톱 시험과 Windows 7-Zip 압축 시험도 통과했습니다. 같은 빌드의 Surface RT 통합 직접 사용 시험은 남아 있습니다. [Notepad2와 데스크톱 API](https://github.com/che5ya/Rift86/actions/runs/49095709134) · [SumatraPDF](https://github.com/che5ya/Rift86/actions/runs/49095709085) · [7-Zip](https://github.com/che5ya/Rift86/actions/runs/49095709117)
+
+Windows RT 8.1(ARM32, 빌드 6.3.9600)의 Surface RT에서 `a728255` 통합 직접 사용 시험은 부분 통과였습니다. 7-Zip 25.01은 런처에서 두 차례 실행됐습니다. 마지막 실행은 코드 1로 종료했고, 보고서에서 압축 파일과 복원 파일이 확인되지 않았습니다. 당시 수집기에는 7-Zip 실행별 오류 원문을 기록하는 항목이 없었습니다. Notepad2 4.2.25는 두 번 모두 `USER32!OpenClipboard`에서 중단됐고, 저장 바이트가 기대한 수정 내용과 달랐습니다. SumatraPDF 3.1.2는 기본 열람을 통과했으나 두 번째 문서 시험은 실패했습니다. 한 실행은 `GDI32!SetLayout`에서 중단됐고 다른 실행은 코드 0으로 종료했습니다. 보고서 SHA-256은 `ae3e91b7be5621a18a479189b3bdda3fa9765b7404d26bd2ec88ed9d5d87bb02`입니다.
 
 Windows RT 8.1(ARM32, 빌드 6.3.9600)의 Surface RT에서 `78f9588`로 SumatraPDF 3.1.2 데스크톱 시험 9단계를 모두 통과했습니다. 파일 메뉴에서 파일 선택 창을 열었다가 취소하고, 도구 모음에서 다시 열어 두 번째 문서의 파란 표시 5,270픽셀을 확인했습니다. 두 번째 창을 닫은 뒤 첫 문서에는 2쪽이 유지됐습니다. 뷰어와 시험 프로그램의 종료 코드는 모두 0이었고 보고서에는 `Samples: passed=1 total=1`이 기록됐습니다. 보고서 SHA-256은 `a5a46f7b7e8e512dbd680a41d5d7f85b9da2ce575d17a010062213e55a78d259`입니다. [Windows CI](https://github.com/che5ya/Rift86/actions/runs/49081958604)
 
