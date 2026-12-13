@@ -52,13 +52,14 @@ def viewer_settings(*, desktop=False):
     return (TESTS / "fixtures" / name).read_text(encoding="ascii").replace("\n", "\r\n").encode("ascii")
 
 
-def sample_pdf():
+def sample_pdf(colors=("1 0 0", "0 0.75 0", "0 0 1")):
+    kids = " ".join(f"{4 + 2 * index} 0 R" for index in range(len(colors)))
     objects = [
         b"<< /Type /Catalog /Pages 2 0 R >>",
-        b"<< /Type /Pages /Kids [4 0 R 6 0 R 8 0 R] /Count 3 >>",
+        f"<< /Type /Pages /Kids [{kids}] /Count {len(colors)} >>".encode("ascii"),
         b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
     ]
-    for index, color in enumerate(("1 0 0", "0 0.75 0", "0 0 1"), 1):
+    for index, color in enumerate(colors, 1):
         stream = (
             f"{color} rg 46 88 38 28 re f\n"
             f"0 0 0 rg BT /F1 12 Tf 46 128 Td (Rift86 PDF page {index}) Tj ET\n"
@@ -105,6 +106,7 @@ def main():
         files[name] = (ROOT / name).read_bytes()
     files["build-info.txt"] = ("\r\n".join(report) + "\r\n").encode("utf-8")
     files["Rift86-pages.pdf"] = sample_pdf()
+    files["Rift86-opened.pdf"] = sample_pdf(("0 0 1",))
     files["SumatraPDF-settings.txt"] = viewer_settings()
     files["SumatraPDF-desktop-settings.txt"] = viewer_settings(desktop=True)
     files["window-control.exe"] = window_fixture()

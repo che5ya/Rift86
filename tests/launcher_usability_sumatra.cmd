@@ -39,6 +39,7 @@ pushd "%sample%" || goto :sample_failed
 mkdir settings || goto :prepare_failed
 copy /y "%~dp0%settings%" settings\SumatraPDF-settings.txt >nul || goto :prepare_failed
 copy /y "%~dp0SumatraPDF\Rift86-pages.pdf" . >nul || goto :prepare_failed
+if defined mode copy /y "%~dp0SumatraPDF\Rift86-opened.pdf" . >nul || goto :prepare_failed
 copy /y "%~dp0SumatraPDF\SumatraPDF.exe" . >nul || goto :prepare_failed
 "%~dp0sumatra-driver.exe" %mode% --rift86 "%~dp0rift86-run.exe" "%CD%\SumatraPDF.exe" <nul >>"%report%" 2>&1
 set "driver_status=%ERRORLEVEL%"

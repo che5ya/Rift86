@@ -3,6 +3,7 @@
 #define COBJMACROS
 #include <windows.h>
 #include <commctrl.h>
+#include <dlgs.h>
 #include <oleacc.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -102,12 +103,52 @@ static HWND wait_for_dialog(HWND frame)
     return NULL;
 }
 
-int sumatra_open_dialog(HWND frame)
+static BOOL CALLBACK find_filename_edit(HWND child, LPARAM param)
+{
+    HWND *edit = (HWND *)param;
+    wchar_t name[16];
+    if (!IsWindowVisible(child) || !GetClassNameW(child, name, ARRAYSIZE(name)) || wcscmp(name, L"Edit"))
+        return TRUE;
+    if (GetDlgCtrlID(child) != edt1 && GetDlgCtrlID(GetParent(child)) != cmb13 &&
+        GetDlgCtrlID(GetParent(GetParent(child))) != cmb13)
+        return TRUE;
+    *edit = child;
+    return FALSE;
+}
+
+static int enter_filename(HWND dialog, const wchar_t *filename)
+{
+    wchar_t path[MAX_PATH];
+    DWORD length = GetFullPathNameW(filename, ARRAYSIZE(path), path, NULL);
+    if (!length || length >= ARRAYSIZE(path) || GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES)
+        return 0;
+    HWND edit = NULL;
+    EnumChildWindows(dialog, find_filename_edit, (LPARAM)&edit);
+    if (!edit) {
+        GUITHREADINFO gui = {.cbSize = sizeof gui};
+        wchar_t name[16];
+        if (GetGUIThreadInfo(GetWindowThreadProcessId(dialog, NULL), &gui) &&
+            IsChild(dialog, gui.hwndFocus) && GetClassNameW(gui.hwndFocus, name, ARRAYSIZE(name)) &&
+            !wcscmp(name, L"Edit"))
+            edit = gui.hwndFocus;
+    }
+    DWORD_PTR result;
+    return edit && SendMessageTimeoutW(edit, WM_SETTEXT, 0, (LPARAM)path,
+                                       SMTO_ABORTIFHUNG | SMTO_BLOCK, INPUT_WAIT_MS, &result) && result;
+}
+
+int sumatra_open_dialog(HWND frame, const wchar_t *filename)
 {
     HMENU file = open_file_menu(frame);
     if (!file || GetMenuItemID(file, 0) != SUMATRA_OPEN || !press_key(frame, VK_RETURN)) return 0;
     HWND dialog = wait_for_dialog(frame);
-    if (!dialog || !PostMessageW(dialog, WM_COMMAND, IDCANCEL, 0)) return 0;
+    if (!dialog) return 0;
+    if (filename && !enter_filename(dialog, filename)) {
+        printf("File dialog: unable to enter %ls\n", filename);
+        PostMessageW(dialog, WM_COMMAND, IDCANCEL, 0);
+        return 0;
+    }
+    if (!PostMessageW(dialog, WM_COMMAND, filename ? IDOK : IDCANCEL, 0)) return 0;
     ULONGLONG start = GetTickCount64();
     do {
         if (!IsWindow(dialog) || !IsWindowVisible(dialog)) return IsWindowEnabled(frame);

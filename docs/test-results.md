@@ -14,7 +14,9 @@ The `7043baa` launcher kit using runtime `284057b` passed on Surface RT running 
 
 ### Three-application usability trial
 
-With SumatraPDF 3.1.2 at `d5a2263`, Windows x64 Rift86 and the native x86 reference passed the desktop trial. The driver opened the File menu, used the toolbar to navigate and zoom, and opened and cancelled the file picker. Surface RT validation for this desktop configuration is pending. [Windows CI](https://github.com/che5ya/Rift86/actions/runs/49077234808)
+With SumatraPDF 3.1.2 at `d5a2263`, Windows x64 Rift86 and the native x86 reference passed the desktop trial. The driver opened the File menu, used the toolbar to navigate and zoom, and opened and cancelled the file picker. [Windows CI](https://github.com/che5ya/Rift86/actions/runs/49077234808)
+
+On Surface RT running Windows RT 8.1 (ARM32, build 6.3.9600), the same `d5a2263` kit passed all seven desktop stages. The menu bar was visible with seven entries. File Open and the toolbar's Open button were enabled. The toolbar rendered page 2 and enlarged its green marker from 1,850 to 2,961 pixels. The native file picker opened from File and accepted cancellation. The viewer and driver both exited with code 0. The report recorded `Samples: passed=1 total=1`. The SHA-256 of `sumatra-ui-check.txt` is `43149d6f325a32708f157e4e299c91f04349ca860c653b6e11adeea0c500afd7`.
 
 On Surface RT running Windows RT 8.1 (ARM32, build 6.3.9600), the `ee37bab` usability kit passed 7-Zip creation and extraction with matching hashes. Notepad2 and SumatraPDF both exited with code 1. The first report recorded the exit codes and file outcomes. The revised collector includes the latest guest diagnostics, instruction limits and whether each run used the guide's arguments. It can also read existing trial history without launching the applications again.
 

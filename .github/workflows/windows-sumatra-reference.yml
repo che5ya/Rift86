@@ -145,7 +145,8 @@ jobs:
           Report-ViewerTrial 'Rift86' $rift86
           if ($native -or $rift86) { throw "Native x86: $native; Rift86: $rift86." }
           $viewer = New-Item -ItemType Directory -Path (Join-Path $kit 'SumatraPDF')
-          Copy-Item -LiteralPath @((Join-Path $kit 'SumatraPDF.exe'), (Join-Path $kit 'Rift86-pages.pdf')) -Destination $viewer.FullName
+          $pdfs = @((Join-Path $kit 'Rift86-pages.pdf'), (Join-Path $kit 'Rift86-opened.pdf'))
+          Copy-Item -LiteralPath ($pdfs + (Join-Path $kit 'SumatraPDF.exe')) -Destination $viewer.FullName
           Copy-Item -LiteralPath (Join-Path $kit 'get-guest.ps1') -Destination (Join-Path $kit 'sumatra_release.ps1')
           $measurement = Join-Path $kit 'check-sumatra-ui.cmd'
           Copy-Item -LiteralPath 'tests/launcher_usability_sumatra.cmd' -Destination $measurement
@@ -161,7 +162,7 @@ jobs:
           $desktopReference = New-Item -ItemType Directory -Path (Join-Path $kit 'native-desktop')
           $settings = New-Item -ItemType Directory -Path (Join-Path $desktopReference.FullName 'settings')
           Copy-Item -LiteralPath (Join-Path $kit 'SumatraPDF-desktop-settings.txt') -Destination (Join-Path $settings.FullName 'SumatraPDF-settings.txt')
-          Copy-Item -LiteralPath @((Join-Path $kit 'SumatraPDF.exe'), (Join-Path $kit 'Rift86-pages.pdf')) -Destination $desktopReference.FullName
+          Copy-Item -LiteralPath ($pdfs + (Join-Path $kit 'SumatraPDF.exe')) -Destination $desktopReference.FullName
           Push-Location $desktopReference.FullName
           try {
             $reference = @(& (Join-Path $kit 'sumatra-driver.exe') --desktop --native (Join-Path $desktopReference.FullName 'SumatraPDF.exe'))

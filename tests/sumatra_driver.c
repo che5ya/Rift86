@@ -16,6 +16,7 @@ typedef struct {
     DWORD pid;
     HWND frame, canvas;
     ULONGLONG canvas_seen;
+    const wchar_t *document;
 } Viewer;
 
 typedef struct {
@@ -65,6 +66,11 @@ static BOOL CALLBACK find_frame(HWND window, LPARAM data)
     GetWindowThreadProcessId(window, &pid);
     if (pid != viewer->pid || !IsWindowVisible(window) ||
         !is_class(window, L"SUMATRA_PDF_FRAME")) return TRUE;
+    if (viewer->document) {
+        wchar_t title[MAX_PATH];
+        if (!GetWindowTextW(window, title, ARRAYSIZE(title)) || !wcsstr(title, viewer->document))
+            return TRUE;
+    }
     viewer->frame = window;
     viewer->canvas = FindWindowExW(window, NULL, L"SUMATRA_PDF_CANVAS", NULL);
     return FALSE;
@@ -215,6 +221,14 @@ static int request_close(const Viewer *viewer)
     }
     printf("Close request: posted to test PID %lu\n", (unsigned long)viewer->pid);
     return 1;
+}
+
+static int close_document_window(const Viewer *viewer)
+{
+    if (!request_close(viewer)) return 0;
+    ULONGLONG start = GetTickCount64();
+    while (IsWindow(viewer->frame) && GetTickCount64() - start < CLOSE_MS) Sleep(100);
+    return !IsWindow(viewer->frame);
 }
 
 static ULONGLONG time_ticks(FILETIME time)
@@ -397,8 +411,18 @@ static int desktop_workflow(const wchar_t *runner, const wchar_t *guest)
         !wait_for_page(&v, 2, baseline + baseline / 4)) goto blocked;
     puts("[toolbar-zoom-in] PASS (page 2 enlarged)");
     stage = "file-open-dialog";
-    if (!sumatra_open_dialog(v.frame)) goto blocked;
+    if (!sumatra_open_dialog(v.frame, NULL)) goto blocked;
     puts("[file-open-dialog] PASS (opened from File, then cancelled)");
+    stage = "file-open-selected";
+    const wchar_t *filename = L"Rift86-opened.pdf";
+    Viewer opened = {.process = v.process, .pid = v.pid, .document = filename};
+    if (!sumatra_open_dialog(v.frame, filename) || !wait_for_page(&opened, 3, 64)) goto blocked;
+    puts("[file-open-selected] PASS (second document rendered its blue marker)");
+    if (opened.frame != v.frame) {
+        stage = "file-close-selected";
+        if (!close_document_window(&opened) || !IsWindow(v.frame)) goto blocked;
+        puts("[file-close-selected] PASS (original window still open)");
+    }
     stage = "desktop-close";
     if (!close_viewer(&v)) goto blocked;
     puts("[desktop-close] PASS");

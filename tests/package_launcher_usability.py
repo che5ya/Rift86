@@ -120,6 +120,7 @@ def package(args):
         driver = args.sumatra_driver.read_bytes()
         assert_machine(driver, 0x1C4, "sumatra-driver.exe")
         files["sumatra-driver.exe"] = driver
+        files["SumatraPDF/Rift86-opened.pdf"] = sample_pdf(("0 0 1",))
         files["SumatraPDF-settings.txt"] = viewer_settings()
         files["SumatraPDF-desktop-settings.txt"] = viewer_settings(desktop=True)
         files["check-sumatra-ui.cmd"] = lines((TESTS / "launcher_usability_sumatra.cmd").read_text(encoding="ascii"), "ascii")
