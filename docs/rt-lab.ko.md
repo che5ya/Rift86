@@ -65,7 +65,7 @@ powershell.exe -NoProfile -File C:\Rift86Lab\Run-SurfaceRtSmoke.ps1 -Probe
 pwsh.exe -NoProfile -File C:\Rift86Lab\Run-SurfaceRtSmoke.ps1 -Probe
 ```
 
-정상 동작한 PowerShell과 실기 시험 계정으로 아래 명령을 처음 한 번 실행한 뒤, 같은 명령을 장치의 작업 스케줄러에 등록합니다. 동시 실행은 한 개로 제한합니다.
+예약 실행에 앞서 승인된 작업을 한 번 직접 시험합니다. 호환성을 확인한 PowerShell을 사용하고 공유 경로는 실제 UNC 경로로 바꿉니다.
 
 ```powershell
 powershell.exe -NoProfile -File C:\Rift86Lab\Run-SurfaceRtSmoke.ps1 `
@@ -73,6 +73,10 @@ powershell.exe -NoProfile -File C:\Rift86Lab\Run-SurfaceRtSmoke.ps1 `
 ```
 
 실행기는 승인된 파일을 로컬에 복사해 Windows CNG로 해시를 확인합니다. 보조 프로그램이 허용하는 런타임 프로세스는 한 개이며, Windows Job Object에서 최대 20초 실행합니다. 중간에 끊긴 경우 이미 저장된 결과의 전송은 다시 시도합니다. 시험 완료 전에 중단됐다면 프로세스 종료를 확인하고, 이전 실행 잠금을 정리한 뒤 새 Actions 시도를 승인합니다.
+
+Synology 공유를 쓰는 경우 검토된 `Install-SurfaceRtSchedule.ps1`과 `Rift86RtSmbCheck.exe`를 러너가 설치된 `%LOCALAPPDATA%\Rift86Lab`에 둡니다. 검증된 PowerShell 7.1.7 ARM32 창에서 설치 스크립트에 `-Share '\\NAS\archives' -CheckId ([Guid]::NewGuid().ToString('N'))`를 넘겨 실행합니다. Windows에서 비밀번호를 요청하면 시험용 `rift86-rt` 계정의 비밀번호를 입력합니다. NAS에 다른 SMB 계정으로 연결돼 있다면 동일 NAS에서 확인된 별도 주소나 별도 Windows 로그인 세션을 사용합니다.
+
+작업은 Windows에 로그인한 사용자의 최소 권한으로 2분마다 실행하며 동시 실행은 한 개로 제한합니다. 매번 실행 전에 SMB 접속 계정을 확인합니다. 해당 `results/scheduler-CHECK_ID.json`이 NAS에 생기면, 예약 작업이 `rift86-rt`로 대기열을 읽고 결과 파일을 만든 뒤 이름을 바꾼 것입니다. Windows CI는 모의 SMB 연결로 작업 정의와 보고서 로직을 검사합니다. 실제 등록과 SMB 권한은 Surface RT의 확인 파일로 검증합니다.
 
 ## 결과 수집과 ARM32 앱
 

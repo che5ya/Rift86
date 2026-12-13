@@ -68,6 +68,8 @@ jobs:
           Expand-Archive -LiteralPath $download -DestinationPath $destination
           & (Join-Path $destination 'pwsh.exe') -NoProfile -NonInteractive -File ./build/Run-SurfaceRtSmoke.ps1 -Probe
           if ($LASTEXITCODE -ne 0) { throw 'PowerShell 7.1.7 probe failed.' }
+          & (Join-Path $destination 'pwsh.exe') -NoProfile -NonInteractive -File ./tools/rt-lab/Test-SurfaceRtSchedule.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'PowerShell 7.1.7 scheduler checks failed.' }
 
   arm32:
     needs: windows
@@ -97,9 +99,12 @@ jobs:
             -Wl,--subsystem,windows:6.03 tools/rt-lab/report-viewer.c -lshell32 -lgdi32 -o build/Rift86RtReports.exe
           armv7-w64-mingw32-clang -std=c11 -Wall -Wextra -Werror -Os -municode \
             -Wl,--subsystem,console:6.03 tools/rt-lab/device-helper.c -lbcrypt -o build/Rift86RtLab.exe
+          armv7-w64-mingw32-clang -std=c11 -Wall -Wextra -Werror -Os -municode \
+            -Wl,--subsystem,console:6.03 tools/rt-lab/smb-check.c -lmpr -o build/Rift86RtSmbCheck.exe
           python3 -B tests/test_pe_cli.py --write-fixture build/return42.exe
           mkdir -p build/rt-tools
           cp build/Rift86RtLab.exe build/Rift86RtReports.exe tools/rt-lab/Run-SurfaceRtSmoke.ps1 build/rt-tools/
+          cp build/Rift86RtSmbCheck.exe tools/rt-lab/Install-SurfaceRtSchedule.ps1 build/rt-tools/
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: rift86-rt-${{ github.run_id }}-${{ github.run_attempt }}

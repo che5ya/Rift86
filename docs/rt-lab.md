@@ -82,7 +82,7 @@ powershell.exe -NoProfile -File C:\Rift86Lab\Run-SurfaceRtSmoke.ps1 -Probe
 pwsh.exe -NoProfile -File C:\Rift86Lab\Run-SurfaceRtSmoke.ps1 -Probe
 ```
 
-After a device probe passes, register a local scheduled task under that same standard account. Choose the tested executable and substitute the actual UNC paths. Configure one instance at a time. Verify the first approved job in an interactive run before relying on the schedule.
+Verify the first approved job in an interactive run before relying on a schedule. Use the PowerShell executable that passed the probe and substitute the actual UNC paths.
 
 ```powershell
 powershell.exe -NoProfile -File C:\Rift86Lab\Run-SurfaceRtSmoke.ps1 `
@@ -90,6 +90,10 @@ powershell.exe -NoProfile -File C:\Rift86Lab\Run-SurfaceRtSmoke.ps1 `
 ```
 
 One invocation runs at most one new job. An interrupted job keeps its local state so the tablet can retry publishing a completed result without executing the same binaries again. For an interruption before completion, confirm no process is active, resolve any stale `active` state, then approve a fresh Actions attempt. Retain captured output until it is collected, and archive old run directories and expired approvals during normal lab maintenance.
+
+For the Synology layout, copy the reviewed `Install-SurfaceRtSchedule.ps1` and `Rift86RtSmbCheck.exe` beside the installed runner in `%LOCALAPPDATA%\Rift86Lab`. Run the installer in the tested PowerShell 7.1.7 ARM32 session with `-Share '\\NAS\archives' -CheckId ([Guid]::NewGuid().ToString('N'))`. Use the Windows prompt for the `rift86-rt` password if needed. If an existing SMB session uses another account, use a verified alternate address for the same NAS or a separate Windows sign-in.
+
+The task runs every two minutes with the signed-in Windows user's least privileges and ignores overlapping starts. The native verifier checks the SMB account before each run. A matching `results/scheduler-CHECK_ID.json` records that a scheduled process read the queue and created and renamed a result file as `rift86-rt`. The Windows reference workflow checks the task definition and report logic with simulated SMB connections. Actual registration and SMB permissions require the Surface RT access proof.
 
 ## Returning results to Cloud
 
