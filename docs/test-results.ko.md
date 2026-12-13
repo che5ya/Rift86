@@ -14,6 +14,8 @@ Windows RT 8.1(ARM32, 빌드 6.3.9600)의 Surface RT에서 런처 `7043baa`와 �
 
 ### 세 앱 사용성 시험
 
+`c06b584`에서는 Windows x64의 Rift86과 네이티브 x86이 SumatraPDF 3.1.2 Options 시험을 통과했습니다. 설정 창에 페이지 배치 7개와 확대율 17개가 표시됐습니다. 취소하면 기존 확대율이 유지됐고, 100%를 적용한 뒤 창을 다시 열었을 때 새 값이 표시됐습니다. 데스크톱 파일 열기와 열람 시험도 통과했습니다. Options 창의 Surface RT 검증은 남아 있습니다. [Windows CI](https://github.com/che5ya/Rift86/actions/runs/49103066439)
+
 Windows RT 8.1(ARM32, 빌드 6.3.9600)의 Surface RT에서 `ac19d75`의 7-Zip 두 실행과 복원 파일 해시 검사가 통과했습니다. Notepad2 4.2.25는 자동 시험 8단계를 모두 통과했습니다. 별도의 직접 실행 두 건은 안내와 다른 인수를 사용했고 `USER32!MessageBoxExW`에서 중단됐습니다. SumatraPDF 3.1.2는 직접 열람과 두 번째 문서 확인을 통과했습니다. 설정 창을 열 때는 `USER32!DialogBoxParamW`에서 종료됐고, 자동 시험 로그에서도 2쪽을 표시한 뒤 같은 호출이 기록됐습니다. 통합 보고서 SHA-256은 `e51d2d750bea97d9b68c416cdb00e9ceca98b3147f12d2f275c84ef83beea381`입니다.
 
 `ac19d75`의 PE32 유니코드 클립보드와 GDI 레이아웃 시험은 Windows에서 네이티브 x86과 Rift86 모두 통과했습니다. Notepad2 편집 시험에는 편집 메뉴 초기화도 포함됐습니다. SumatraPDF 데스크톱 시험과 Windows 7-Zip 압축 시험도 통과했습니다. 같은 빌드의 Surface RT 통합 직접 사용 시험은 남아 있습니다. [Notepad2와 데스크톱 API](https://github.com/che5ya/Rift86/actions/runs/49095709134) · [SumatraPDF](https://github.com/che5ya/Rift86/actions/runs/49095709085) · [7-Zip](https://github.com/che5ya/Rift86/actions/runs/49095709117)

@@ -14,6 +14,8 @@ The `7043baa` launcher kit using runtime `284057b` passed on Surface RT running 
 
 ### Three-application usability trial
 
+With `c06b584`, Windows x64 Rift86 and native x86 passed the SumatraPDF 3.1.2 Options trial. The dialog populated seven layout choices and seventeen zoom choices. Cancelling preserved the original zoom selection, and applying 100% was visible after reopening Options. The desktop file-open and viewing trials also passed. Surface RT verification of Options is pending. [Windows CI](https://github.com/che5ya/Rift86/actions/runs/49103066439)
+
 The `ac19d75` hands-on kit on Surface RT (Windows RT 8.1 ARM32, build 6.3.9600) passed both 7-Zip runs and the restored-file hash checks. Notepad2 4.2.25 passed all eight automated stages. Its two separate launcher runs used different arguments from the guide and stopped at `USER32!MessageBoxExW`. SumatraPDF 3.1.2 passed the hands-on viewing and second-document checks. A separate attempt to open its settings stopped at `USER32!DialogBoxParamW`, and the automated log also reported that import after page 2. The combined report SHA-256 is `e51d2d750bea97d9b68c416cdb00e9ceca98b3147f12d2f275c84ef83beea381`.
 
 At `ac19d75`, Windows passed the PE32 Unicode clipboard and GDI layout controls on native x86 and in Rift86. The Notepad2 editing trial also exercised Edit menu initialization. The SumatraPDF desktop workflow and Windows 7-Zip archive workflow passed. The equivalent combined hands-on Surface RT test is pending. [Notepad2 and desktop APIs](https://github.com/che5ya/Rift86/actions/runs/49095709134) · [SumatraPDF](https://github.com/che5ya/Rift86/actions/runs/49095709085) · [7-Zip](https://github.com/che5ya/Rift86/actions/runs/49095709117)
