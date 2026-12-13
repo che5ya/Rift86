@@ -52,6 +52,19 @@ Surface RT에서 런타임 `45d87a2`로 SumatraPDF 3.1.2를 직접 실행한 결
 
 Windows RT 8.1(ARM32, 빌드 6.3.9600)의 Surface RT에서 `84251c2`로 SumatraPDF 3.1.2 직접 사용 시험을 통과했습니다. 게스트 스레드당 1억 6천만 명령 한도를 사용했습니다. 자동 시험도 최대화, 도구 모음 버튼 14개와 이미지 목록, Page Down, 키보드 확대, 200% 확대, 다시 열기 등 10단계를 통과했습니다. 첫 창은 9,453ms, 다시 연 창은 1,875ms에 종료했습니다. 종전 기본값인 2천만 명령으로 실행했을 때는 명령 한도에 도달했습니다. [직접 사용 시험 안내](tests/launcher_usability.ko.txt)
 
+Surface RT의 `76a87a1` 첫 성능 측정에서 두 실행 모두 GUI 기본 명령 한도로 10단계를 통과했습니다. SumatraPDF 3.1.2 실행 파일의 SHA-256은 `91808c30b4759fe95b5333ef19ed1657268eb4579850492133fa71c04a1deeb4`입니다. 사용자 모드와 커널 모드의 프로세스 CPU 시간은 첫 실행에서 각각 21,031ms와 1,359ms, 다시 열기에서 10,375ms와 437ms였습니다. Windows RT 8.1(ARM32, 빌드 6.3.9600)에서 한 차례 얻은 측정값입니다. [PDF 시험 프로그램](tests/sumatra_driver.c)
+
+| Surface RT에서 확인한 조작 | 응답 시간 |
+| --- | ---: |
+| 첫 페이지 열기 | 5,203ms |
+| 최대화와 문서 영역 확인 | 563ms |
+| Page Down으로 2쪽 표시 | 359ms |
+| 2쪽을 200%로 확대 | 578ms |
+| 200% 상태에서 3쪽 표시 | 9,313ms |
+| 닫은 뒤 다시 열어 첫 페이지 표시 | 9,719ms |
+
+`sumatra-driver.exe`가 포함된 패키지에서 `check-sumatra-ui.cmd`를 한 번 실행하면 새 시험 폴더를 만들어 세 차례 측정합니다. `sumatra-ui-check.txt`에는 문서 창이 처음 표시되기까지, 쪽 이동·확대 명령이 반환되기까지, 지정한 화면이 검출되기까지의 시간이 기록됩니다. 쪽 이동과 확대 구간의 프로세스 CPU 시간도 기록합니다. 각 시험은 운영체제 파일 캐시를 공유할 수 있습니다. [직접 사용 시험 안내](tests/launcher_usability.ko.txt) · [반복 측정 스크립트](tests/launcher_usability_sumatra.cmd)
+
 ## 기반 코드와 실행 엔진 교체
 
 Rift86은 **mamaich의 Win86emu**와 **satouhinata1이 제출한 미병합 PR #2**의 코드를 기반으로 개발합니다. PE 로딩, Win32 호출과 콜백은 Win86emu의 기존 코드에서 출발합니다. PR은 명령 처리기, 호스트 테스트, 빌드 절차를 개선했습니다. 두 리비전에서 파일을 가져올 때는 출처, 사용 조건, 의존성을 기록합니다. [Win86emu 기준 커밋 71c723f](https://github.com/MakiseKurisu/Win86emu/tree/71c723fcab44d5aae3b6b3c86c87154ad3c4abb5) · [PR #2](https://github.com/MakiseKurisu/Win86emu/pull/2) · [출처 기록](PROVENANCE.md)

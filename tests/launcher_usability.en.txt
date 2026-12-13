@@ -33,7 +33,7 @@ SumatraPDF 3.1.2
   -restrict -appdata settings -lang en -page 1 -view "single page" -zoom 100 "Rift86-pages.pdf"
 
 - Maximize the window and verify the grey document area widens. Check whether the toolbar is visible and use Page Down and + to verify keyboard navigation and zoom. Verify red, green and blue marks on pages 1, 2 and 3, then try the toolbar's zoom button. Close the window and wait for the run to end. In Recent runs, select the SumatraPDF run and choose Run again to reopen the PDF.
-- Close the viewer and run check-sumatra-ui.cmd if included. Keep its windows visible. It checks window sizing, drawing and keyboard input in a separate folder and records response times and process CPU time. Send sumatra-ui-check.txt along with result.txt.
+- Close the viewer and run check-sumatra-ui.cmd once if included. Keep its windows visible while it runs three passes with fresh viewer settings. It records response times, command handling and paint detection times, and process CPU time in sumatra-ui-check.txt.
 
 Collect results
 

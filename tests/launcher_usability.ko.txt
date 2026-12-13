@@ -33,7 +33,7 @@ SumatraPDF 3.1.2 (세 쪽 보기 → 확대)
   -restrict -appdata settings -lang en -page 1 -view "single page" -zoom 100 "Rift86-pages.pdf"
 
 - 창을 최대화해 회색 문서 영역도 넓어지는지 확인합니다. 도구 모음이 보이는지 확인하고 Page Down 키로 쪽을 이동하고 + 키로 확대합니다. 1~3쪽의 빨강·초록·파랑 표식을 확인한 뒤 도구 모음의 확대 버튼도 눌러 봅니다. 창을 닫고 실행이 끝날 때까지 기다린 뒤 최근 실행에서 SumatraPDF를 선택해 '다시 실행'을 누릅니다.
-- SumatraPDF를 닫고, 패키지에 포함된 check-sumatra-ui.cmd를 실행합니다. 시험 창이 바탕 화면에 보이게 둡니다. 새 시험 폴더에서 화면과 키 입력을 확인하면서 조작별 응답 시간과 프로세스 CPU 사용 시간을 기록합니다. sumatra-ui-check.txt를 result.txt와 함께 보냅니다.
+- SumatraPDF를 닫고, 패키지에 포함된 check-sumatra-ui.cmd를 한 번 실행합니다. 시험 창이 바탕 화면에 보이게 둡니다. 매번 새 설정으로 세 차례 실행해 조작별 응답 시간, 명령 처리와 화면 검출 시간, 프로세스 CPU 사용 시간을 sumatra-ui-check.txt에 기록합니다.
 
 결과 보내기
 

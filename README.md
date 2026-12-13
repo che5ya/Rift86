@@ -52,6 +52,19 @@ On Surface RT with runtime `45d87a2`, the hands-on SumatraPDF 3.1.2 trial opened
 
 On Surface RT with Windows RT 8.1 (ARM32, build 6.3.9600), runtime `84251c2` passed the hands-on SumatraPDF 3.1.2 trial with 160 million instructions per guest thread. The device check independently passed all ten stages, including maximum-window layout, a visible toolbar with 14 buttons and its image list, Page Down, keyboard zoom, 200% zoom, and reopening. The first window took 9,453 ms to close and the reopened window took 1,875 ms. A launcher run at the former 20-million default reached the instruction limit. [Hands-on guide](tests/launcher_usability.en.txt)
 
+The first Surface RT timing pass at `76a87a1` completed all ten stages with the default GUI limit on both launches. SumatraPDF 3.1.2 had SHA-256 `91808c30b4759fe95b5333ef19ed1657268eb4579850492133fa71c04a1deeb4`. The first and second process runs recorded 21,031/1,359 ms and 10,375/437 ms of user/kernel CPU time. These are process totals for a single pass on Windows RT 8.1 (ARM32, build 6.3.9600). [PDF test driver](tests/sumatra_driver.c)
+
+| Surface RT action | Elapsed time |
+| --- | ---: |
+| Open to the first rendered page | 5,203 ms |
+| Maximize and check the canvas | 563 ms |
+| Render page 2 after Page Down | 359 ms |
+| Render page 2 at 200% zoom | 578 ms |
+| Render page 3 at 200% zoom | 9,313 ms |
+| Reopen to the first rendered page | 9,719 ms |
+
+In a usability kit that includes `sumatra-driver.exe`, run `check-sumatra-ui.cmd` once to record three passes in fresh test folders. `sumatra-ui-check.txt` records the time until the canvas is first detected, the time from a navigation or zoom command until its handler returns, and the time until the expected pixels are detected. It also records process CPU time during the measured page and zoom stages. The samples may share the operating system's file cache. [Hands-on guide](tests/launcher_usability.en.txt) · [Repeat script](tests/launcher_usability_sumatra.cmd)
+
 ## Starting code and engine replacement
 
 Rift86 starts from **mamaich’s Win86emu** and **satouhinata1’s unmerged PR #2**. Win86emu provides the starting code for PE loading, Win32 calls and callbacks. The PR adds instruction handlers, host tests and build changes. When incorporating a file from either revision, we record its origin, terms and dependencies. [Win86emu at 71c723f](https://github.com/MakiseKurisu/Win86emu/tree/71c723fcab44d5aae3b6b3c86c87154ad3c4abb5) · [PR #2](https://github.com/MakiseKurisu/Win86emu/pull/2) · [Provenance inventory](PROVENANCE.md)

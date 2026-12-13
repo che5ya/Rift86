@@ -13,6 +13,7 @@ typedef struct {
     HANDLE process;
     DWORD pid;
     HWND frame, canvas;
+    ULONGLONG canvas_seen;
 } Viewer;
 
 typedef struct {
@@ -42,7 +43,7 @@ static int launch(Viewer *viewer, const wchar_t *runner, const wchar_t *guest,
         return 0;
     }
     CloseHandle(child.hThread);
-    *viewer = (Viewer){child.hProcess, child.dwProcessId, NULL, NULL};
+    *viewer = (Viewer){.process = child.hProcess, .pid = child.dwProcessId};
     printf("Launched %s PID %lu\n", runner ? "Rift86" : "native x86",
            (unsigned long)viewer->pid);
     return 1;
@@ -128,9 +129,11 @@ static unsigned wait_for_page(Viewer *viewer, unsigned page, unsigned minimum)
            GetTickCount64() - start < OPEN_MS) {
         if (!viewer->canvas) {
             EnumWindows(find_frame, (LPARAM)viewer);
-            if (viewer->canvas)
+            if (viewer->canvas) {
+                viewer->canvas_seen = GetTickCount64();
                 SetWindowPos(viewer->frame, HWND_TOPMOST, 0, 0, 0, 0,
                              SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+            }
         }
         if (viewer->canvas) {
             seen = read_canvas(viewer->canvas);
@@ -211,17 +214,25 @@ static int request_close(const Viewer *viewer)
     return 1;
 }
 
+static ULONGLONG time_ticks(FILETIME time)
+{
+    return (ULONGLONG)time.dwHighDateTime << 32 | time.dwLowDateTime;
+}
+
+static int cpu_time(HANDLE process, ULONGLONG *kernel, ULONGLONG *user)
+{
+    FILETIME created, finished, k, u;
+    if (!GetProcessTimes(process, &created, &finished, &k, &u)) return 0;
+    *kernel = time_ticks(k);
+    *user = time_ticks(u);
+    return 1;
+}
+
 static void report_cpu_time(HANDLE process)
 {
-    FILETIME created, finished, kernel, user;
-    if (!GetProcessTimes(process, &created, &finished, &kernel, &user)) return;
-    ULARGE_INTEGER kernel_ticks, user_ticks;
-    kernel_ticks.LowPart = kernel.dwLowDateTime;
-    kernel_ticks.HighPart = kernel.dwHighDateTime;
-    user_ticks.LowPart = user.dwLowDateTime;
-    user_ticks.HighPart = user.dwHighDateTime;
-    printf("Process CPU time: user_ms=%llu kernel_ms=%llu\n",
-           user_ticks.QuadPart / 10000, kernel_ticks.QuadPart / 10000);
+    ULONGLONG kernel, user;
+    if (cpu_time(process, &kernel, &user))
+        printf("Process CPU time: user_ms=%llu kernel_ms=%llu\n", user / 10000, kernel / 10000);
 }
 
 static int close_viewer(Viewer *viewer)
@@ -264,20 +275,57 @@ static void report_elapsed(const char *stage, ULONGLONG start)
     printf("Timing: stage=%s elapsed_ms=%llu\n", stage, GetTickCount64() - start);
 }
 
+static int open_page(Viewer *viewer, const wchar_t *runner, const wchar_t *guest, const char *stage)
+{
+    ULONGLONG start = GetTickCount64();
+    if (!launch(viewer, runner, guest, L"Rift86-pages.pdf")) return 0;
+    ULONGLONG launched = GetTickCount64();
+    if (!wait_for_page(viewer, 1, 64)) return 0;
+    ULONGLONG drawn = GetTickCount64();
+    printf("Timing: stage=%s elapsed_ms=%llu\n", stage, drawn - start);
+    printf("Timing detail: stage=%s launch_ms=%llu frame_ms=%llu paint_ms=%llu\n", stage,
+           launched - start, viewer->canvas_seen - launched, drawn - viewer->canvas_seen);
+    return 1;
+}
+
+typedef struct {
+    const char *stage;
+    unsigned page, minimum;
+    UINT message;
+    WPARAM wparam;
+    LPARAM lparam;
+} PageAction;
+
+static unsigned measure_page(Viewer *viewer, const PageAction *action)
+{
+    ULONGLONG old_kernel, old_user, kernel, user;
+    int measured = cpu_time(viewer->process, &old_kernel, &old_user);
+    ULONGLONG start = GetTickCount64();
+    if (!send(viewer->frame, action->message, action->wparam, action->lparam)) return 0;
+    ULONGLONG handled = GetTickCount64();
+    unsigned marks = wait_for_page(viewer, action->page, action->minimum);
+    if (!marks) return 0;
+    ULONGLONG drawn = GetTickCount64();
+    printf("Timing: stage=%s elapsed_ms=%llu\n", action->stage, drawn - start);
+    printf("Timing detail: stage=%s command_ms=%llu paint_ms=%llu", action->stage,
+           handled - start, drawn - handled);
+    if (measured && cpu_time(viewer->process, &kernel, &user))
+        printf(" user_ms=%llu kernel_ms=%llu", (user - old_user) / 10000, (kernel - old_kernel) / 10000);
+    putchar('\n');
+    return marks;
+}
+
 static int workflow(const wchar_t *runner, const wchar_t *guest)
 {
-    static const wchar_t pdf[] = L"Rift86-pages.pdf";
     static const char *const steps[] = {
         "open", "resize", "page-count", "page-2", "keyboard-zoom", "zoom", "page-3", "close", "reopen"
     };
     Viewer v = {0};
     unsigned completed = 0;
-    ULONGLONG start = GetTickCount64();
-    if (!launch(&v, runner, guest, pdf) || !wait_for_page(&v, 1, 64)) goto blocked;
-    report_elapsed("open", start);
+    if (!open_page(&v, runner, guest, "open")) goto blocked;
     puts("[open] PASS");
     ++completed;
-    start = GetTickCount64();
+    ULONGLONG start = GetTickCount64();
     if (!resize_viewer(&v) || !wait_for_page(&v, 1, 64)) goto blocked;
     report_elapsed("resize", start);
     puts("[resize] PASS");
@@ -289,34 +337,24 @@ static int workflow(const wchar_t *runner, const wchar_t *guest)
     puts("[page-count] PASS (3)");
     ++completed;
     if (!send(v.frame, WM_COMMAND, FIRST_PAGE, 0) || !wait_for_page(&v, 1, 64)) goto blocked;
-    start = GetTickCount64();
-    if (!send(v.frame, WM_KEYDOWN, VK_NEXT, 0x01510001)) goto blocked;
-    unsigned baseline = wait_for_page(&v, 2, 64);
+    unsigned baseline = measure_page(&v, &(PageAction){"page-2", 2, 64, WM_KEYDOWN, VK_NEXT, 0x01510001});
     if (!baseline) goto blocked;
-    report_elapsed("page-2", start);
     puts("[page-2] PASS (Page Down)");
     ++completed;
     if (!send(v.frame, WM_CHAR, '+', 1) || !wait_for_page(&v, 2, baseline + baseline / 4)) goto blocked;
     puts("[keyboard-zoom] PASS (+)");
     ++completed;
-    start = GetTickCount64();
-    if (!send(v.frame, WM_COMMAND, ZOOM_200, 0) ||
-        !wait_for_page(&v, 2, baseline * 3)) goto blocked;
-    report_elapsed("zoom", start);
+    if (!measure_page(&v, &(PageAction){"zoom", 2, baseline * 3, WM_COMMAND, ZOOM_200, 0})) goto blocked;
     puts("[zoom] PASS (200%)");
     ++completed;
-    start = GetTickCount64();
-    if (!send(v.frame, WM_COMMAND, NEXT_PAGE, 0) || !wait_for_page(&v, 3, 64))
+    if (!measure_page(&v, &(PageAction){"page-3", 3, 64, WM_COMMAND, NEXT_PAGE, 0}))
         goto blocked;
-    report_elapsed("page-3", start);
     puts("[page-3] PASS");
     ++completed;
     if (!close_viewer(&v)) goto blocked;
     puts("[close] PASS");
     ++completed;
-    start = GetTickCount64();
-    if (!launch(&v, runner, guest, pdf) || !wait_for_page(&v, 1, 64)) goto blocked;
-    report_elapsed("reopen", start);
+    if (!open_page(&v, runner, guest, "reopen")) goto blocked;
     if (!close_viewer(&v)) goto blocked;
     puts("[reopen] PASS");
     if (!toolbar) {

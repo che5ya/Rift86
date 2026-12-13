@@ -71,9 +71,12 @@ jobs:
             $label = if ($code) { 'error' } else { 'notice' }
             Write-Output "::${label} title=$route SumatraPDF (exit $code)::$note"
             $app = @((($lines -join "`n") -split '(?m)^\[environment-lookup-control\].*$', 2)[-1] -split "`n")
-            $timing = @($lines | Where-Object { $_ -cmatch '^(Timing:|Process CPU time:)' })
+            $timing = @($lines | Where-Object { $_ -cmatch '^(Timing:|Timing detail:|Process CPU time:)' })
             if (!$code -and @($timing | Where-Object { $_ -cmatch '^Timing:' }).Count -ne 6) {
               throw "$route did not report all six response times."
+            }
+            if (!$code -and @($timing | Where-Object { $_ -cmatch '^Timing detail:' }).Count -ne 5) {
+              throw "$route did not report all five timing breakdowns."
             }
             $limits = @($app | Where-Object { $_ -cmatch '^stage=process step_limit=' })
             if (!$code -and $route -eq 'Rift86' -and ($limits.Count -ne 2 -or @($limits -cne 'stage=process step_limit=160000000').Count)) {
@@ -140,3 +143,17 @@ jobs:
           $rift86 = $LASTEXITCODE
           Report-ViewerTrial 'Rift86' $rift86
           if ($native -or $rift86) { throw "Native x86: $native; Rift86: $rift86." }
+          $viewer = New-Item -ItemType Directory -Path (Join-Path $kit 'SumatraPDF')
+          Copy-Item -LiteralPath @((Join-Path $kit 'SumatraPDF.exe'), (Join-Path $kit 'Rift86-pages.pdf')) -Destination $viewer.FullName
+          Copy-Item -LiteralPath (Join-Path $kit 'get-guest.ps1') -Destination (Join-Path $kit 'sumatra_release.ps1')
+          $measurement = Join-Path $kit 'check-sumatra-ui.cmd'
+          Copy-Item -LiteralPath 'tests/launcher_usability_sumatra.cmd' -Destination $measurement
+          & $measurement --no-pause
+          $samples = $LASTEXITCODE
+          $measurements = @(Get-Content -LiteralPath (Join-Path $kit 'sumatra-ui-check.txt'))
+          $metrics = @($measurements | Where-Object { $_ -cmatch '^\[sample-|^Samples:|^Timing detail:|^Guest (setup|execution):|\] BLOCKED' })
+          Write-Output "::notice title=Repeated viewer measurements::$($metrics -join '%0A')"
+          if ($samples -or $measurements -cnotcontains 'Samples: passed=3 total=3' -or
+              @($measurements | Where-Object { $_ -cmatch '^Timing detail: stage=page-3 .* user_ms=\d+ kernel_ms=\d+$' }).Count -ne 3) {
+            throw "Repeated viewer measurements failed (exit $samples)."
+          }
