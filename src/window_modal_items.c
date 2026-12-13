@@ -110,12 +110,23 @@ static int item_operation(R86Modal *d, HWND dialog, unsigned op, const uint32_t 
     return 1;
 }
 
+static int send_message(R86Modal *d, HWND window, const uint32_t *a, uint32_t *value)
+{
+    R86Window view = {.bridge=d->bridge, .host={.window=window}};
+    switch (a[1]) {
+    case WM_SETTEXT: return r86_window_write_text(&view, a[3], value);
+    case WM_GETTEXT: return r86_window_read_text(&view, a[3], a[2], value);
+    case WM_GETTEXTLENGTH: *value = r86_window_text_length(&view); return 1;
+    default: return combo_message(d, window, a + 1, value);
+    }
+}
+
 static int window_operation(R86Modal *d, R86ModalHandle *handle, unsigned op, const uint32_t *a, uint32_t *value)
 {
     HWND w = handle->native;
     switch (op) {
     case END: if (w == d->root) *value = EndDialog(w, (int32_t)a[1]) != 0; break;
-    case SEND: return combo_message(d, w, a + 1, value);
+    case SEND: return send_message(d, w, a, value);
     case TEXT_LENGTH: *value = (uint32_t)GetWindowTextLengthW(w); break;
     case SET_LONG: case GET_LONG:
         if ((int32_t)a[1] == GWLP_USERDATA) {
