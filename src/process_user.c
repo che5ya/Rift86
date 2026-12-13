@@ -5,6 +5,7 @@
 #include "pe_bytes.h"
 
 #include <stdlib.h>
+#include <stdbool.h>
 #include <string.h>
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -22,10 +23,13 @@ static int fault(uint32_t *value, uint32_t address)
     return -1;
 }
 
-static uint32_t upper_character(uint32_t scalar)
+static uint32_t map_case(uint32_t scalar, bool upper)
 {
-    if (scalar < 128)
-        return scalar >= 'a' && scalar <= 'z' ? scalar - ('a' - 'A') : scalar;
+    if (scalar < 128) {
+        if (upper && scalar >= 'a' && scalar <= 'z') return scalar - ('a' - 'A');
+        if (!upper && scalar >= 'A' && scalar <= 'Z') return scalar + ('a' - 'A');
+        return scalar;
+    }
 #ifdef _WIN32
     WCHAR encoded[2];
     DWORD units = scalar > 0xffff ? 2 : 1;
@@ -35,7 +39,7 @@ static uint32_t upper_character(uint32_t scalar)
     } else {
         encoded[0] = (WCHAR)scalar;
     }
-    if (CharUpperBuffW(encoded, units) != units)
+    if ((upper ? CharUpperBuffW(encoded, units) : CharLowerBuffW(encoded, units)) != units)
         return scalar;
     if (units == 2)
         return 0x10000u + ((encoded[0] - 0xd800u) << 10) + (encoded[1] - 0xdc00u);
@@ -45,9 +49,22 @@ static uint32_t upper_character(uint32_t scalar)
     locale_t locale = newlocale(LC_CTYPE_MASK, "C.UTF-8", (locale_t)0);
     if (!locale)
         return scalar;
-    wint_t mapped = towupper_l((wint_t)scalar, locale);
+    wint_t mapped = upper ? towupper_l((wint_t)scalar, locale) : towlower_l((wint_t)scalar, locale);
     freelocale(locale);
     return (uint32_t)mapped;
+#endif
+}
+
+static bool is_upper(uint16_t ch)
+{
+#ifdef _WIN32
+    return IsCharUpperW(ch) != 0;
+#else
+    locale_t locale = newlocale(LC_CTYPE_MASK, "C.UTF-8", (locale_t)0);
+    if (!locale) return ch >= 'A' && ch <= 'Z';
+    bool result = iswupper_l(ch, locale) != 0;
+    freelocale(locale);
+    return result;
 #endif
 }
 
@@ -57,7 +74,7 @@ static void put_unit(uint8_t *out, uint32_t unit)
     out[1] = (uint8_t)(unit >> 8);
 }
 
-static void uppercase_buffer(uint8_t *buffer, size_t bytes)
+static void case_buffer(uint8_t *buffer, size_t bytes, bool upper)
 {
     for (size_t i = 0; i < bytes; i += 2) {
         uint32_t scalar = pe_u16(buffer + i);
@@ -65,18 +82,18 @@ static void uppercase_buffer(uint8_t *buffer, size_t bytes)
             uint32_t low = pe_u16(buffer + i + 2);
             if (low >= 0xdc00 && low <= 0xdfff) {
                 scalar = 0x10000 + ((scalar - 0xd800) << 10) + (low - 0xdc00);
-                uint32_t upper = upper_character(scalar);
-                if (upper >= 0x10000 && upper <= 0x10ffff) {
-                    put_unit(buffer + i, 0xd800 + ((upper - 0x10000) >> 10));
-                    put_unit(buffer + i + 2, 0xdc00 + ((upper - 0x10000) & 0x3ff));
+                uint32_t mapped = map_case(scalar, upper);
+                if (mapped >= 0x10000 && mapped <= 0x10ffff) {
+                    put_unit(buffer + i, 0xd800 + ((mapped - 0x10000) >> 10));
+                    put_unit(buffer + i + 2, 0xdc00 + ((mapped - 0x10000) & 0x3ff));
                 }
                 i += 2;
                 continue;
             }
         }
-        uint32_t upper = upper_character(scalar);
-        if (upper <= 0xffff)
-            put_unit(buffer + i, upper);
+        uint32_t mapped = map_case(scalar, upper);
+        if (mapped <= 0xffff)
+            put_unit(buffer + i, mapped);
     }
 }
 
@@ -96,10 +113,10 @@ static int wide_end(R86Process *process, uint32_t at, uint32_t *end, uint32_t *v
     return 1;
 }
 
-static int char_upper(R86Process *process, uint32_t address, uint32_t *value)
+static int char_case(R86Process *process, uint32_t address, bool upper, uint32_t *value)
 {
     if (address <= UINT16_MAX) {
-        *value = upper_character(address);
+        *value = map_case(address, upper);
         return 1;
     }
     uint32_t at;
@@ -109,7 +126,7 @@ static int char_upper(R86Process *process, uint32_t address, uint32_t *value)
         uint8_t *text = r86_process_span(process, address, bytes, 1);
         if (!text)
             return fault(value, address);
-        uppercase_buffer(text, bytes);
+        case_buffer(text, bytes, upper);
     }
     *value = address;
     return 1;
@@ -153,9 +170,10 @@ static int char_previous(R86Process *process, const uint8_t *args, uint32_t *val
     return 1;
 }
 
-typedef enum { UPPER, PREV_A, NEXT_W, PREV_W, UPPER_BUFFER } UserOp;
+typedef enum { UPPER, LOWER, IS_UPPER, PREV_A, NEXT_W, PREV_W, UPPER_BUFFER } UserOp;
 static const struct { const char *name; unsigned words; } exports[] = {
-    [UPPER] = {"CharUpperW", 1}, [PREV_A] = {"CharPrevExA", 4},
+    [UPPER] = {"CharUpperW", 1}, [LOWER] = {"CharLowerW", 1},
+    [IS_UPPER] = {"IsCharUpperW", 1}, [PREV_A] = {"CharPrevExA", 4},
     [NEXT_W] = {"CharNextW", 1}, [PREV_W] = {"CharPrevW", 2},
     [UPPER_BUFFER] = {"CharUpperBuffW", 2}
 };
@@ -227,7 +245,8 @@ int r86_user_dispatch(R86Process *process, const char *name, uint32_t args_va,
     if (!args)
         return fault(value, args_va);
     *argc = words;
-    if (op == UPPER) return char_upper(process, pe_u32(args), value);
+    if (op == UPPER || op == LOWER) return char_case(process, pe_u32(args), op == UPPER, value);
+    if (op == IS_UPPER) { *value = is_upper(pe_u16(args)); return 1; }
     if (op == PREV_A) return char_previous(process, args, value);
     if (op == UPPER_BUFFER) {
         uint32_t address = pe_u32(args), units = pe_u32(args + 4);
@@ -236,7 +255,7 @@ int r86_user_dispatch(R86Process *process, const char *name, uint32_t args_va,
         if (units > UINT32_MAX / 2) return fault(value, address);
         uint8_t *buffer = r86_process_span(process, address, units * 2, 1);
         if (!buffer) return fault(value, address);
-        uppercase_buffer(buffer, units * 2);
+        case_buffer(buffer, units * 2, true);
         *value = units;
         return 1;
     }

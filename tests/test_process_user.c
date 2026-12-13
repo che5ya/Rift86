@@ -43,6 +43,18 @@ static void test_upper(void)
     assert(invoke("CharUpperW", 1, -1) == base + 128 && memory[126] == 'a');
 }
 
+static void test_key_case(void)
+{
+    const uint16_t samples[] = {'+', 'A', 0xc9, 0xe9, 0xd55c};
+    const uint32_t upper[] = {0, 1, 1, 0, 0};
+    for (unsigned i = 0; i < sizeof samples / sizeof samples[0]; ++i) {
+        r86_put_u32(memory, samples[i]);
+        assert(invoke("IsCharUpperW", 1, 1) == upper[i]);
+    }
+    r86_put_u32(memory, 0xc9);
+    assert(invoke("CharLowerW", 1, 1) == 0xe9);
+}
+
 static void test_previous(void)
 {
     const uint8_t dbcs[] = {'x', 0x81, 0x81, 'z', 0};
@@ -103,6 +115,7 @@ static void test_wide_navigation(void)
 int main(void)
 {
     test_upper();
+    test_key_case();
     test_previous();
     test_wide_navigation();
     puts("PASS: process USER32 Unicode casing and multibyte navigation");
