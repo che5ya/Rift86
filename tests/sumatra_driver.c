@@ -173,15 +173,25 @@ static int resize_viewer(const Viewer *viewer)
 
 static BOOL CALLBACK report_toolbar(HWND hwnd, LPARAM data)
 {
+    if (is_class(hwnd, REBARCLASSNAMEW)) {
+        RECT size = {0};
+        DWORD_PTR bands = 0;
+        GetClientRect(hwnd, &size);
+        SendMessageTimeoutW(hwnd, RB_GETBANDCOUNT, 0, 0, SMTO_ABORTIFHUNG | SMTO_BLOCK, MESSAGE_MS, &bands);
+        printf("Rebar: size=%ldx%ld bands=%lu\n", size.right, size.bottom, (unsigned long)bands);
+        return TRUE;
+    }
     if (!is_class(hwnd, TOOLBARCLASSNAMEW)) return TRUE;
     BOOL *found = (BOOL *)data;
     RECT size = {0};
     GetClientRect(hwnd, &size);
-    DWORD_PTR buttons = 0;
+    DWORD_PTR buttons = 0, button_size = 0;
     SendMessageTimeoutW(hwnd, TB_BUTTONCOUNT, 0, 0, SMTO_ABORTIFHUNG | SMTO_BLOCK, MESSAGE_MS, &buttons);
+    SendMessageTimeoutW(hwnd, TB_GETBUTTONSIZE, 0, 0, SMTO_ABORTIFHUNG | SMTO_BLOCK, MESSAGE_MS, &button_size);
     BOOL visible = IsWindowVisible(hwnd);
-    printf("Toolbar: visible=%d size=%ldx%ld buttons=%lu\n", visible != 0,
-           size.right, size.bottom, (unsigned long)buttons);
+    printf("Toolbar: visible=%d size=%ldx%ld buttons=%lu button-size=%ux%u in-rebar=%d\n", visible != 0,
+           size.right, size.bottom, (unsigned long)buttons, LOWORD(button_size), HIWORD(button_size),
+           is_class(GetParent(hwnd), REBARCLASSNAMEW));
     if (visible && buttons && size.right >= 48 && size.bottom >= 16) *found = TRUE;
     return TRUE;
 }
@@ -239,7 +249,7 @@ static int workflow(const wchar_t *runner, const wchar_t *guest)
 {
     static const wchar_t pdf[] = L"Rift86-pages.pdf";
     static const char *const steps[] = {
-        "open", "resize", "toolbar", "page-count", "page-2", "keyboard-zoom", "zoom", "page-3", "close", "reopen"
+        "open", "resize", "page-count", "page-2", "keyboard-zoom", "zoom", "page-3", "close", "reopen"
     };
     Viewer v = {0};
     unsigned completed = 0;
@@ -251,9 +261,7 @@ static int workflow(const wchar_t *runner, const wchar_t *guest)
     ++completed;
     BOOL toolbar = FALSE;
     EnumChildWindows(v.frame, report_toolbar, (LPARAM)&toolbar);
-    if (!toolbar) goto blocked;
-    puts("[toolbar] PASS");
-    ++completed;
+    puts(toolbar ? "[toolbar] PASS" : "[toolbar] FAIL");
     if (!send(v.frame, WM_COMMAND, LAST_PAGE, 0) || !wait_for_page(&v, 3, 64)) goto blocked;
     puts("[page-count] PASS (3)");
     ++completed;
@@ -280,6 +288,10 @@ static int workflow(const wchar_t *runner, const wchar_t *guest)
     if (!launch(&v, runner, guest, pdf) || !wait_for_page(&v, 1, 64) ||
         !close_viewer(&v)) goto blocked;
     puts("[reopen] PASS");
+    if (!toolbar) {
+        puts("SumatraPDF viewer: BLOCKED");
+        return 2;
+    }
     puts("SumatraPDF viewer: PASS");
     return 0;
 

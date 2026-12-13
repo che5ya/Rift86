@@ -149,6 +149,10 @@ static int insert_band(R86Window *w, const uint32_t *a, uint32_t *value)
     info.cx = pe_u32(data + 40);
     set_toolbar_band_size(&info, child);
     *value = SendMessageW(w->host.window, RB_INSERTBANDW, (WPARAM)(INT_PTR)(int32_t)a[2], (LPARAM)&info) != 0;
+    if (w->bridge->trace)
+        fprintf(stderr, "stage=control action=rebar-insert result=%u mask=0x%x style=0x%x min=%ux%u width=%u bands=%ld\n",
+                (unsigned)*value, info.fMask, info.fStyle, info.cxMinChild, info.cyMinChild, info.cx,
+                (long)SendMessageW(w->host.window, RB_GETBANDCOUNT, 0, 0));
 #else
     if (a[2] == UINT32_MAX || a[2] <= w->rebar_bands) {
         ++w->rebar_bands;
