@@ -44,6 +44,8 @@ Surface RT(Windows RT 8.1, ARM32, 빌드 6.3.9600)의 `922d4cd` 패키지는 탭
 
 Windows RT 8.1(ARM32, 빌드 6.3.9600)의 Surface RT에서 런타임 `922d4cd`로 실행한 `check-notepad2.cmd`가 Notepad2 4.2.25 시험 8단계를 모두 통과했습니다. 시험 프로그램은 메뉴, 편집 영역 배치, 화면에 그려진 글자와 마우스·키보드에 따른 커서 이동을 확인했습니다. 편집, 실행 취소, 다시 실행, 저장, 닫기, 다시 열기가 완료됐으며 종료 코드는 0이었습니다. UTF-8 BOM과 CRLF를 포함해 저장 파일 27바이트가 기준과 일치했습니다. [Notepad2 시험](tests/notepad2_driver.c) · [Windows 대조 결과](https://github.com/che5ya/Rift86/actions/runs/48789019071/job/149996807983)
 
+Surface RT에서 런타임 `4210fe1`로 런처를 통해 직접 실행했을 때 Notepad2는 `USER32!GetIconInfo`, SumatraPDF는 `OLE32!CoCreateInstance`까지 도달한 뒤 코드 1로 종료했습니다. SumatraPDF에 전달한 인수는 안내서와 달랐습니다. 개정 런타임은 커서의 비트맵 핸들을 변환하고, 클래스가 등록되지 않은 게스트의 COM 활성화 요청에는 `REGDB_E_CLASSNOTREG`를 반환합니다. 패키지의 `SumatraPDF-arguments.txt`에는 검증에 사용한 인수가 들어 있습니다. [직접 사용 시험 안내](tests/launcher_usability.ko.txt)
+
 ## 기반 코드와 실행 엔진 교체
 
 Rift86은 **mamaich의 Win86emu**와 **satouhinata1이 제출한 미병합 PR #2**의 코드를 기반으로 개발합니다. PE 로딩, Win32 호출과 콜백은 Win86emu의 기존 코드에서 출발합니다. PR은 명령 처리기, 호스트 테스트, 빌드 절차를 개선했습니다. 두 리비전에서 파일을 가져올 때는 출처, 사용 조건, 의존성을 기록합니다. [Win86emu 기준 커밋 71c723f](https://github.com/MakiseKurisu/Win86emu/tree/71c723fcab44d5aae3b6b3c86c87154ad3c4abb5) · [PR #2](https://github.com/MakiseKurisu/Win86emu/pull/2) · [출처 기록](PROVENANCE.md)

@@ -44,6 +44,8 @@ In the same kit on Surface RT, Notepad2 4.2.25 displayed the document title and 
 
 On Surface RT running Windows RT 8.1 (ARM32, build 6.3.9600), `check-notepad2.cmd` passed all eight Notepad2 4.2.25 stages on runtime `922d4cd`. The driver checked the visible menu, editor layout, rendered text and caret movement using mouse and keyboard messages. Edit, undo, redo, save, close and reopen completed with driver exit code 0. All 27 saved bytes matched the UTF-8 BOM and CRLF reference. [Notepad2 driver](tests/notepad2_driver.c) · [Windows comparison](https://github.com/che5ya/Rift86/actions/runs/48789019071/job/149996807983)
 
+The `4210fe1` hands-on launcher trial on Surface RT reached `USER32!GetIconInfo` in Notepad2 and `OLE32!CoCreateInstance` in SumatraPDF. Both runs exited with code 1. The SumatraPDF arguments differed from the ones in the guide. The updated runtime translates the cursor's bitmap handles and returns `REGDB_E_CLASSNOTREG` for COM activation in the guest, where no class is registered. The kit includes `SumatraPDF-arguments.txt` with the tested command line. [Hands-on guide](tests/launcher_usability.en.txt)
+
 ## Starting code and engine replacement
 
 Rift86 starts from **mamaich’s Win86emu** and **satouhinata1’s unmerged PR #2**. Win86emu provides the starting code for PE loading, Win32 calls and callbacks. The PR adds instruction handlers, host tests and build changes. When incorporating a file from either revision, we record its origin, terms and dependencies. [Win86emu at 71c723f](https://github.com/MakiseKurisu/Win86emu/tree/71c723fcab44d5aae3b6b3c86c87154ad3c4abb5) · [PR #2](https://github.com/MakiseKurisu/Win86emu/pull/2) · [Provenance inventory](PROVENANCE.md)

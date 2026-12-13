@@ -15,6 +15,7 @@ from test_sevenzip_workflow import INPUTS
 
 TESTS = Path(__file__).resolve().parent
 ROOT = TESTS.parent
+PDF_ARGUMENTS = '-restrict -appdata settings -lang en -page 1 -view "single page" -zoom 100 "Rift86-pages.pdf"'
 
 
 def lines(text, encoding="utf-8"):
@@ -84,6 +85,7 @@ def trial_files():
     files = {name: lines((TESTS / source).read_text(encoding="ascii"), "ascii") for name, source in scripts.items()}
     files.update({
         "SumatraPDF/Rift86-pages.pdf": sample_pdf(),
+        "SumatraPDF-arguments.txt": PDF_ARGUMENTS.encode("ascii"),
         "usability-inputs.json": lines(json.dumps({
             "archiveText": {"path": "7zip/extracted/한글.txt", "sha256": sha(INPUTS["한글.txt"])},
             "archiveNested": {"path": "7zip/extracted/nested/payload.bin", "sha256": sha(INPUTS["nested/payload.bin"])},

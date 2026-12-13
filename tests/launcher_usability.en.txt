@@ -28,7 +28,7 @@ Notepad2 4.2.25
 SumatraPDF 3.1.2
 
 - Enable Preferences, Advanced, Debug mode. Open SumatraPDF\SumatraPDF.exe and enter 160000000 for the instruction limit. The earlier Surface RT viewing trial used this limit.
-- Run with these arguments:
+- Copy the entire line from SumatraPDF-arguments.txt into the run arguments field:
 
   -restrict -appdata settings -lang en -page 1 -view "single page" -zoom 100 "Rift86-pages.pdf"
 
