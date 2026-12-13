@@ -88,6 +88,22 @@ class GatewayTest(unittest.TestCase):
         (self.lab.results / f"{JOB}.json").write_text(json.dumps(result))
         return result
 
+    def test_external_smb_paths_keep_private_data_in_the_gateway_root(self):
+        base = self.lab.root.parent
+        paths = [base / name for name in ("Rift86Queue", "Rift86Results", "Rift86Reports")]
+        self.lab = gateway.Gateway(base / "private", BRANCH,
+                                   queue=paths[0], results=paths[1], reports=paths[2])
+        self.lab.initialize()
+        self.stage()
+        self.approve()
+        self.put_result()
+        self.lab.collect(JOB)
+        self.assertTrue((paths[0] / JOB / "job.json").is_file())
+        self.assertTrue((paths[2] / "latest-device.json").is_file())
+        self.assertTrue((base / "private" / "collected" / f"{JOB}.json").is_file())
+        with self.assertRaisesRegex(gateway.GatewayError, "must be separate"):
+            gateway.Gateway(base / "private", BRANCH, queue=paths[0], results=paths[0] / "results")
+
     def test_staging_matching_approval_and_collection(self):
         staged = self.stage()
         self.assertEqual(staged["revision"], REVISION)

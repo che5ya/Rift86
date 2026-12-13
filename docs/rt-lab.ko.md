@@ -32,6 +32,18 @@ python3 tools/rt-lab/gateway.py --root /srv/rift86 --branch device-test/surface-
 
 승인은 48시간 유효하며 재실행된 Actions 시도는 별도 승인이 필요합니다. GitHub 읽기와 결과 상태 쓰기 자격 증명은 Rift86에 한정합니다. [Actions 아티팩트 API](https://docs.github.com/en/rest/actions/artifacts) · [커밋 상태 API](https://docs.github.com/en/rest/commits/statuses)
 
+### Synology DSM 공유 폴더
+
+DSM에서 시험 전용 공유를 만들고 게스트 연결 제한을 유지합니다. RT는 전용 표준 사용자로 접속합니다. 게이트웨이의 비공개 디렉터리는 공유와 별도로 둡니다. DSM에서 실제 볼륨 위치를 확인하고, 아래처럼 각 공유의 경로를 직접 지정합니다. [Synology SMB 설정](https://kb.synology.com/en-global/DSM/help/SMBService/smbservice_smb_settings?version=7)
+
+```sh
+python3 tools/rt-lab/gateway.py --root /path/to/private/rift86 --branch device-test/surface-rt-remote-tests \
+  --queue-dir /volume1/Rift86Queue --results-dir /volume1/Rift86Results \
+  --reports-dir /volume1/Rift86Reports init
+```
+
+예약 작업에서는 같은 경로 옵션을 유지하고 `init`을 `sync`로 바꿉니다. `stage`, `approve`, `collect`를 호출할 때도 같은 경로를 사용합니다.
+
 ## Surface RT 8.1 실행
 
 별도 빌드 결과물 `rift86-rt-tools-*`에 있는 검토된 스크립트와 `Rift86RtLab.exe`를 같은 폴더에 한 번 설치하고 실행 프로세스에 수정 권한을 주지 않습니다. 시험 계정 전용 상태 폴더를 만듭니다. Windows RT 8.1에 포함된 Windows PowerShell 4.0은 `ConstrainedLanguage`를 사용합니다. PowerShell 7.1.7 공식 릴리스에는 Windows ARM32 ZIP이 있습니다. 기존에 설치한 두 환경에서 다음 시험을 각각 실행하여 실제 버전, ARM32 여부 및 언어 모드를 기록합니다. Windows Server에서는 Windows PowerShell 5.1 제한 언어 모드와 공식 PowerShell 7.1.7 x64를 사용해 호환성을 확인합니다. Windows RT의 4.0 및 7.1.7 ARM32 결과는 실기에서 확인합니다. [Windows RT PowerShell](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_windows_rt?view=powershell-5.1) · [PowerShell 7.1.7 릴리스](https://github.com/PowerShell/PowerShell/releases/tag/v7.1.7)

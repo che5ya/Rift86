@@ -126,14 +126,23 @@ def unpack(archive, destination):
 
 
 class Gateway:
-    def __init__(self, root, branch):
+    def __init__(self, root, branch, *, queue=None, results=None, reports=None):
         self.root = root
         self.branch = branch
         self.staged = root / "staged"
-        self.queue = root / "queue"
-        self.results = root / "results"
+        self.queue = queue or root / "queue"
+        self.results = results or root / "results"
         self.collected = root / "collected"
-        self.reports = root / "reports"
+        self.reports = reports or root / "reports"
+        locations = [path.resolve() for path in (
+            self.staged, self.collected, self.queue, self.results, self.reports,
+        )]
+        for index, folder in enumerate(locations):
+            for other in locations[index + 1:]:
+                if folder == other or folder in other.parents or other in folder.parents:
+                    raise GatewayError("The staging, collection and SMB directories must be separate.")
+        if any(folder == root.resolve() or folder in root.resolve().parents for folder in locations):
+            raise GatewayError("The gateway root must sit outside each shared directory.")
 
     def initialize(self):
         self.root.mkdir(mode=0o750, parents=True, exist_ok=True)
@@ -299,6 +308,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--branch", required=True, help="exact Git branch trusted for staging")
+    parser.add_argument("--queue-dir", type=Path, help="existing DSM approved bundles share")
+    parser.add_argument("--results-dir", type=Path, help="existing DSM device results share")
+    parser.add_argument("--reports-dir", type=Path, help="existing DSM read-only viewer share")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("init")
     commands.add_parser("stage").add_argument("run_id")
@@ -312,8 +324,9 @@ def main():
         command.add_argument("--publish", action="store_true", help="post a GitHub commit status")
     args = parser.parse_args()
     os.umask(0o027)
-    gateway = Gateway(args.root, args.branch)
     try:
+        gateway = Gateway(args.root, args.branch, queue=args.queue_dir, results=args.results_dir,
+                          reports=args.reports_dir)
         if args.command == "init":
             gateway.initialize()
             return 0

@@ -47,6 +47,18 @@ python3 tools/rt-lab/gateway.py --root /srv/rift86 --branch device-test/surface-
 
 Approval makes an immutable job available for 48 hours. Each retry of an Actions run has a separate attempt and requires its own approval. GitHub's artifact and commit-status APIs define the outbound integration. A read credential needs access only to Actions for this repository. Add repository-specific Commit statuses write permission only to the credential used for optional publishing. [Artifact API](https://docs.github.com/en/rest/actions/artifacts) · [Commit status API](https://docs.github.com/en/rest/commits/statuses)
 
+### Synology DSM shared folders
+
+In DSM, create dedicated shared folders for the queue, results and optional reports using the permissions table. Use an authenticated standard user from the tablet. Keep the gateway root in the NAS account's private directory. DSM creates shared folders at volume-specific locations. Pass their actual local paths to each gateway invocation, including its scheduled invocation. These example paths use `/volume1`. [Synology SMB settings](https://kb.synology.com/en-global/DSM/help/SMBService/smbservice_smb_settings?version=7)
+
+```sh
+python3 tools/rt-lab/gateway.py --root /path/to/private/rift86 --branch device-test/surface-rt-remote-tests \
+  --queue-dir /volume1/Rift86Queue --results-dir /volume1/Rift86Results \
+  --reports-dir /volume1/Rift86Reports init
+```
+
+Substitute `sync` for `init` in the scheduled invocation. Keep the same directory arguments for `stage`, `approve` and `collect`.
+
 ## Surface RT 8.1
 
 Install the reviewed script and `Rift86RtLab.exe` side by side from the separate `rift86-rt-tools-*` artifact once. Protect both against modification by the test process. Create a private local state directory owned by the standard test account. Use the device's existing third-party desktop execution setup. The script selects the one supported test and calls the local helper to verify payload SHA-256 with Windows CNG. The helper starts the windowless runtime in a Windows Job Object with a single-process limit and a 20-second timeout. The network and account isolation further constrain the runtime. Keep executable data and logs in the private state directory.
