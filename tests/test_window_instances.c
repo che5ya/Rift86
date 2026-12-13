@@ -164,7 +164,7 @@ static void test_toolbar(void)
     r86_put_u32(ram+0x5e4, 0);
     r86_put_u32(ram+0x5e8, 0);
     assert(send_control(rebar, 0x404, 0, BASE+0x5e0));
-    const uint32_t band[14] = {56,0x31,2,0,0,0,0,toolbar,20,24,0};
+    const uint32_t band[14] = {56,0x31,2,0,0,0,0,UINT32_MAX,toolbar,20,24,0};
     for (unsigned i = 0; i < 14; ++i) r86_put_u32(ram + 0x600 + i*4, band[i]);
     assert(send_control(rebar, 0x40a, UINT32_MAX, BASE+0x600));
 

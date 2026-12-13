@@ -68,7 +68,8 @@ def toolbar_image(code, *, invalid=False):
     struct.pack_into('<10I', data, BUTTON, 0xfffffffe, 502, 4, 37, 0x300000 if invalid else va(LABEL),
                      20, 503, 0x100, 0, 0xffffffff)
     struct.pack_into('<4IBBH3I', data, INFO, 32, 0x80000002, 0, 0, 0, 0, 0, 0, va(NEW_LABEL), 0)
-    struct.pack_into('<11I', data, BAND, 56, 0x31, 2, 0, 0, 0, 0, 0, 20, 24, 0)
+    # PE32 REBARBANDINFOW has iImage at +28 even when RBBIM_IMAGE is clear.
+    struct.pack_into('<12I', data, BAND, 56, 0x31, 2, 0, 0, 0, 0, 0xffffffff, 0, 20, 24, 0)
     struct.pack_into('<I', data, BAR_INFO, 12)
     struct.pack_into('<II', pe, OPTIONAL + 104, DATA_RVA, 60)
     struct.pack_into('<II', pe, OPTIONAL + 192, DATA_RVA + IAT, 0x1c)
@@ -112,7 +113,7 @@ def toolbar_fixture(*, invalid=False):
     code += call('CreateWindowExW', 0, va(BAR_CLASS), 0, 0x40000000, 0, 0, 150, 26, parent, 102, BASE, 0)
     code += guard(0, 18, nonzero=True) + store_eax(REBAR)
     code += send(REBAR, 0x404, 0, va(BAR_INFO)) + guard(1, 19)
-    code += load_eax(TOOLBAR) + store_eax(BAND + 28)
+    code += load_eax(TOOLBAR) + store_eax(BAND + 32)
     code += send(REBAR, 0x40a, 0xffffffff, va(BAND)) + guard(1, 20)
     code += send(REBAR, 0x40c) + guard(1, 21)
     code += call('CreateWindowExW', 0, va(EDIT_CLASS), 0, 0x40000000, 0, 1, 70, 20,

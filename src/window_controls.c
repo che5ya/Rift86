@@ -109,22 +109,6 @@ static int rebar_info(R86Window *w, uint32_t address, uint32_t *value)
     return 1;
 }
 
-#ifdef _WIN32
-static void set_toolbar_band_size(REBARBANDINFOW *info, const R86Window *child)
-{
-    if (!child || child->host.control != R86_CONTROL_TOOLBAR ||
-        !(info->fStyle & RBBS_FIXEDSIZE) || (info->fMask & RBBIM_SIZE)) return;
-    SIZE preferred;
-    if (!SendMessageW(child->host.window, TB_GETMAXSIZE, 0, (LPARAM)&preferred) ||
-        preferred.cx <= 0 || preferred.cy <= 0) return;
-    /* Legacy comctl32 can leave a fixed band with an initially zero-width toolbar. */
-    info->fMask |= RBBIM_CHILDSIZE | RBBIM_SIZE;
-    if (info->cxMinChild < (UINT)preferred.cx) info->cxMinChild = (UINT)preferred.cx;
-    if (info->cyMinChild < (UINT)preferred.cy) info->cyMinChild = (UINT)preferred.cy;
-    info->cx = info->cxMinChild;
-}
-#endif
-
 static int insert_band(R86Window *w, const uint32_t *a, uint32_t *value)
 {
     const uint8_t *data = r86_process_span(w->bridge->process, a[3], 48, 0);
@@ -133,7 +117,8 @@ static int insert_band(R86Window *w, const uint32_t *a, uint32_t *value)
     enum { STYLE = 1, CHILD = 0x10, CHILD_SIZE = 0x20, SIZE = 0x40 };
     if (bytes < 48 || bytes > 128 || (mask & ~(STYLE | CHILD | CHILD_SIZE | SIZE))) return 1;
     if (!r86_process_span(w->bridge->process, a[3], bytes, 0)) return fault(value, a[3]);
-    R86Window *child = (mask & CHILD) ? r86_window_lookup(w->bridge, pe_u32(data + 28)) : NULL;
+    /* The optional iImage field still occupies offset 28 in PE32. */
+    R86Window *child = (mask & CHILD) ? r86_window_lookup(w->bridge, pe_u32(data + 32)) : NULL;
     if ((mask & CHILD) && (!child || child == w || (child->parent != w->parent && child->parent != w->hwnd)))
         return 1;
 #ifdef _WIN32
@@ -142,12 +127,13 @@ static int insert_band(R86Window *w, const uint32_t *a, uint32_t *value)
      * accepted by the system COMCTL32 version used without a v6 manifest. */
     info.cbSize = offsetof(REBARBANDINFOW, wID) + sizeof info.wID;
     info.fMask = mask;
-    info.fStyle = pe_u32(data + 8);
+    if (mask & STYLE) info.fStyle = pe_u32(data + 8);
     info.hwndChild = child ? child->host.window : NULL;
-    info.cxMinChild = pe_u32(data + 32);
-    info.cyMinChild = pe_u32(data + 36);
-    info.cx = pe_u32(data + 40);
-    set_toolbar_band_size(&info, child);
+    if (mask & CHILD_SIZE) {
+        info.cxMinChild = pe_u32(data + 36);
+        info.cyMinChild = pe_u32(data + 40);
+    }
+    if (mask & SIZE) info.cx = pe_u32(data + 44);
     *value = SendMessageW(w->host.window, RB_INSERTBANDW, (WPARAM)(INT_PTR)(int32_t)a[2], (LPARAM)&info) != 0;
     if (w->bridge->trace)
         fprintf(stderr, "stage=control action=rebar-insert result=%u mask=0x%x style=0x%x min=%ux%u width=%u bands=%ld\n",
@@ -156,8 +142,8 @@ static int insert_band(R86Window *w, const uint32_t *a, uint32_t *value)
 #else
     if (a[2] == UINT32_MAX || a[2] <= w->rebar_bands) {
         ++w->rebar_bands;
-        if ((mask & CHILD_SIZE) && pe_u32(data + 36) <= INT32_MAX)
-            w->height = (int32_t)pe_u32(data + 36);
+        if ((mask & CHILD_SIZE) && pe_u32(data + 40) <= INT32_MAX)
+            w->height = (int32_t)pe_u32(data + 40);
         *value = 1;
     }
 #endif
