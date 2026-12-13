@@ -70,7 +70,17 @@ jobs:
             $note = ($key -join "`n").Replace('%','%25').Replace("`r",'%0D').Replace("`n",'%0A')
             $label = if ($code) { 'error' } else { 'notice' }
             Write-Output "::${label} title=$route SumatraPDF (exit $code)::$note"
-            $app = @($lines | Select-String -Pattern '^\[environment-lookup-control\]' -Context 0,600 | ForEach-Object { $_.Context.PostContext })
+            $app = @((($lines -join "`n") -split '(?m)^\[environment-lookup-control\].*$', 2)[-1] -split "`n")
+            $timing = @($lines | Where-Object { $_ -cmatch '^(Timing:|Process CPU time:)' })
+            if (!$code -and @($timing | Where-Object { $_ -cmatch '^Timing:' }).Count -ne 6) {
+              throw "$route did not report all six response times."
+            }
+            $limits = @($app | Where-Object { $_ -cmatch '^stage=process step_limit=' })
+            if (!$code -and $route -eq 'Rift86' -and ($limits.Count -ne 2 -or @($limits -cne 'stage=process step_limit=160000000').Count)) {
+              throw 'The viewer must use the default GUI instruction budget on both launches.'
+            }
+            $metrics = @(($limits + $timing)) -join '%0A'
+            if ($metrics) { Write-Output "::notice title=$route SumatraPDF measurements::$metrics" }
             $trace = @($app | Where-Object { $_ -cmatch '^stage=thread|^stage=entry|^stage=import|^stage=window|^stage=control|^stage=queue' } | Select-Object -Last 24)
             if ($trace.Count) {
               $note = ($trace -join "`n").Replace('%','%25').Replace("`r",'%0D').Replace("`n",'%0A')

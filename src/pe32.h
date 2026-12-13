@@ -31,6 +31,7 @@ typedef enum {
 } R86PeStatus;
 
 enum { R86_PE_TLS_MAX_CALLBACKS = 128 };
+enum { R86_PE_SUBSYSTEM_GUI = 2, R86_PE_SUBSYSTEM_CONSOLE = 3 };
 typedef struct {
     uint32_t index_rva, template_rva, template_size, zero_fill, alignment;
     unsigned callback_count;
@@ -47,6 +48,7 @@ typedef struct {
     unsigned import_count;
     uint32_t base;        /* Preferred guest image base. */
     uint32_t entry;       /* Absolute guest entry address. */
+    uint16_t subsystem;   /* Validated Windows GUI or console subsystem. */
     uint32_t code_rva;    /* Executable section containing entry. */
     uint32_t code_size;   /* Initialized bytes, excluding file padding. */
     R86PeTls tls;

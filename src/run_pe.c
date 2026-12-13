@@ -10,7 +10,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { MAX_FILE_BYTES = 64 * 1024 * 1024, DEFAULT_PROCESS_STEPS = 20000000 };
+enum { MAX_FILE_BYTES = 64 * 1024 * 1024,
+       DEFAULT_CONSOLE_STEPS = 20000000, DEFAULT_GUI_STEPS = 160000000 };
 
 /* Keep host file access outside the PE parser and the guest interpreter. */
 static int load_file(const char *path, R86PeImage *image, int process)
@@ -295,8 +296,10 @@ int r86_run_cli(int argc, char **argv)
         return 1;
     }
     if (trace) fprintf(stderr, "stage=load status=pass imports=%u\n", image.import_count);
-    int status = run_entry(&image, process ? argc - i : 0, argv + i, trace,
-                           step_limit ? step_limit : DEFAULT_PROCESS_STEPS);
+    if (!step_limit)
+        step_limit = image.subsystem == R86_PE_SUBSYSTEM_GUI ? DEFAULT_GUI_STEPS : DEFAULT_CONSOLE_STEPS;
+    if (trace && process) fprintf(stderr, "stage=process step_limit=%" PRIu32 "\n", step_limit);
+    int status = run_entry(&image, process ? argc - i : 0, argv + i, trace, step_limit);
     free(image.bytes);
     return status;
 }

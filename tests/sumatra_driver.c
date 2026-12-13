@@ -26,7 +26,7 @@ static int launch(Viewer *viewer, const wchar_t *runner, const wchar_t *guest,
                            L"-view \"single page\" -zoom 100";
     wchar_t line[32768];
     int len = runner
-        ? swprintf(line, ARRAYSIZE(line), L"\"%ls\" --trace --process --max-steps 160000000 \"%ls\" %ls \"%ls\"",
+        ? swprintf(line, ARRAYSIZE(line), L"\"%ls\" --trace --process \"%ls\" %ls \"%ls\"",
                    runner, guest, args, pdf)
         : swprintf(line, ARRAYSIZE(line), L"\"%ls\" %ls \"%ls\"", guest, args, pdf);
     STARTUPINFOW startup = {0};
@@ -45,7 +45,6 @@ static int launch(Viewer *viewer, const wchar_t *runner, const wchar_t *guest,
     *viewer = (Viewer){child.hProcess, child.dwProcessId, NULL, NULL};
     printf("Launched %s PID %lu\n", runner ? "Rift86" : "native x86",
            (unsigned long)viewer->pid);
-    if (runner) puts("Guest instruction limit per thread: 160000000");
     return 1;
 }
 
@@ -212,6 +211,19 @@ static int request_close(const Viewer *viewer)
     return 1;
 }
 
+static void report_cpu_time(HANDLE process)
+{
+    FILETIME created, finished, kernel, user;
+    if (!GetProcessTimes(process, &created, &finished, &kernel, &user)) return;
+    ULARGE_INTEGER kernel_ticks, user_ticks;
+    kernel_ticks.LowPart = kernel.dwLowDateTime;
+    kernel_ticks.HighPart = kernel.dwHighDateTime;
+    user_ticks.LowPart = user.dwLowDateTime;
+    user_ticks.HighPart = user.dwHighDateTime;
+    printf("Process CPU time: user_ms=%llu kernel_ms=%llu\n",
+           user_ticks.QuadPart / 10000, kernel_ticks.QuadPart / 10000);
+}
+
 static int close_viewer(Viewer *viewer)
 {
     if (!viewer->process) return 0;
@@ -240,10 +252,16 @@ static int close_viewer(Viewer *viewer)
             printf("Viewer exit: %lu after %lu ms\n", (unsigned long)code, (unsigned long)(GetTickCount64() - start));
         else
             printf("Close exit query failed, Win32 error %lu\n", (unsigned long)GetLastError());
+        report_cpu_time(viewer->process);
     }
     CloseHandle(viewer->process);
     *viewer = (Viewer){0};
     return wait == WAIT_OBJECT_0 && code == 0;
+}
+
+static void report_elapsed(const char *stage, ULONGLONG start)
+{
+    printf("Timing: stage=%s elapsed_ms=%llu\n", stage, GetTickCount64() - start);
 }
 
 static int workflow(const wchar_t *runner, const wchar_t *guest)
@@ -254,10 +272,14 @@ static int workflow(const wchar_t *runner, const wchar_t *guest)
     };
     Viewer v = {0};
     unsigned completed = 0;
+    ULONGLONG start = GetTickCount64();
     if (!launch(&v, runner, guest, pdf) || !wait_for_page(&v, 1, 64)) goto blocked;
+    report_elapsed("open", start);
     puts("[open] PASS");
     ++completed;
+    start = GetTickCount64();
     if (!resize_viewer(&v) || !wait_for_page(&v, 1, 64)) goto blocked;
+    report_elapsed("resize", start);
     puts("[resize] PASS");
     ++completed;
     BOOL toolbar = FALSE;
@@ -266,28 +288,36 @@ static int workflow(const wchar_t *runner, const wchar_t *guest)
     if (!send(v.frame, WM_COMMAND, LAST_PAGE, 0) || !wait_for_page(&v, 3, 64)) goto blocked;
     puts("[page-count] PASS (3)");
     ++completed;
-    if (!send(v.frame, WM_COMMAND, FIRST_PAGE, 0) || !wait_for_page(&v, 1, 64) ||
-        !send(v.frame, WM_KEYDOWN, VK_NEXT, 0x01510001)) goto blocked;
+    if (!send(v.frame, WM_COMMAND, FIRST_PAGE, 0) || !wait_for_page(&v, 1, 64)) goto blocked;
+    start = GetTickCount64();
+    if (!send(v.frame, WM_KEYDOWN, VK_NEXT, 0x01510001)) goto blocked;
     unsigned baseline = wait_for_page(&v, 2, 64);
     if (!baseline) goto blocked;
+    report_elapsed("page-2", start);
     puts("[page-2] PASS (Page Down)");
     ++completed;
     if (!send(v.frame, WM_CHAR, '+', 1) || !wait_for_page(&v, 2, baseline + baseline / 4)) goto blocked;
     puts("[keyboard-zoom] PASS (+)");
     ++completed;
+    start = GetTickCount64();
     if (!send(v.frame, WM_COMMAND, ZOOM_200, 0) ||
         !wait_for_page(&v, 2, baseline * 3)) goto blocked;
+    report_elapsed("zoom", start);
     puts("[zoom] PASS (200%)");
     ++completed;
+    start = GetTickCount64();
     if (!send(v.frame, WM_COMMAND, NEXT_PAGE, 0) || !wait_for_page(&v, 3, 64))
         goto blocked;
+    report_elapsed("page-3", start);
     puts("[page-3] PASS");
     ++completed;
     if (!close_viewer(&v)) goto blocked;
     puts("[close] PASS");
     ++completed;
-    if (!launch(&v, runner, guest, pdf) || !wait_for_page(&v, 1, 64) ||
-        !close_viewer(&v)) goto blocked;
+    start = GetTickCount64();
+    if (!launch(&v, runner, guest, pdf) || !wait_for_page(&v, 1, 64)) goto blocked;
+    report_elapsed("reopen", start);
+    if (!close_viewer(&v)) goto blocked;
     puts("[reopen] PASS");
     if (!toolbar) {
         puts("SumatraPDF viewer: BLOCKED");

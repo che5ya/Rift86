@@ -50,6 +50,8 @@ Surface RT에서 런타임 `4210fe1`로 런처를 통해 직접 실행했을 때
 
 Surface RT에서 런타임 `45d87a2`로 SumatraPDF 3.1.2를 직접 실행한 결과, 첫 페이지가 표시되고 종료 코드 0이 기록됐습니다. 도구 모음 영역은 비어 있었고, 창을 최대화해도 문서 영역은 처음 너비를 유지했습니다. 개정 런타임은 창 크기 변경, 키보드·마우스 입력과 소유한 도구 모음의 명령을 전달합니다. 개정 시험은 최대화와 키 입력을 검증하며, `check-sumatra-ui.cmd`는 실기 도구 모음의 표시 여부, 크기와 버튼 수를 기록합니다. [직접 사용 시험 안내](tests/launcher_usability.ko.txt) · [PDF 시험 프로그램](tests/sumatra_driver.c)
 
+Windows RT 8.1(ARM32, 빌드 6.3.9600)의 Surface RT에서 `84251c2`로 SumatraPDF 3.1.2 직접 사용 시험을 통과했습니다. 게스트 스레드당 1억 6천만 명령 한도를 사용했습니다. 자동 시험도 최대화, 도구 모음 버튼 14개와 이미지 목록, Page Down, 키보드 확대, 200% 확대, 다시 열기 등 10단계를 통과했습니다. 첫 창은 9,453ms, 다시 연 창은 1,875ms에 종료했습니다. 종전 기본값인 2천만 명령으로 실행했을 때는 명령 한도에 도달했습니다. [직접 사용 시험 안내](tests/launcher_usability.ko.txt)
+
 ## 기반 코드와 실행 엔진 교체
 
 Rift86은 **mamaich의 Win86emu**와 **satouhinata1이 제출한 미병합 PR #2**의 코드를 기반으로 개발합니다. PE 로딩, Win32 호출과 콜백은 Win86emu의 기존 코드에서 출발합니다. PR은 명령 처리기, 호스트 테스트, 빌드 절차를 개선했습니다. 두 리비전에서 파일을 가져올 때는 출처, 사용 조건, 의존성을 기록합니다. [Win86emu 기준 커밋 71c723f](https://github.com/MakiseKurisu/Win86emu/tree/71c723fcab44d5aae3b6b3c86c87154ad3c4abb5) · [PR #2](https://github.com/MakiseKurisu/Win86emu/pull/2) · [출처 기록](PROVENANCE.md)
@@ -158,7 +160,7 @@ Surface RT에서 `build/Rift86-SurfaceRT-Notepad2.zip`을 풀고 그 폴더의 `
 
 ## SumatraPDF 3.1.2 열람 시험
 
-아래 ARM32 도구 체인으로 `make device-sumatra-test`를 실행해 Surface RT용 ZIP을 빌드합니다. `build/Rift86-SurfaceRT-SumatraPDF.zip`을 새 폴더에 풀고 데스크톱이 표시된 상태에서 `run-test.cmd`를 실행합니다. 대조 시험 55건을 수행한 뒤 공식 i386 포터블 배포본으로 SumatraPDF를 실행합니다. 스크립트 옆에 `SumatraPDF-3.1.2.zip`이 없으면 자동으로 내려받고 고정된 해시와 대조합니다. 매번 새 작업 폴더를 만들고 뷰어 설정에서 탭을 켭니다. 시험 프로그램은 `--process --max-steps 160000000`으로 스레드당 명령 한도를 지정하고 로그에 기록합니다. 이 옵션 없이 프로세스 모드를 시작하면 기본 한도는 스레드당 2천만 명령입니다.
+아래 ARM32 도구 체인으로 `make device-sumatra-test`를 실행해 Surface RT용 ZIP을 빌드합니다. `build/Rift86-SurfaceRT-SumatraPDF.zip`을 새 폴더에 풀고 데스크톱이 표시된 상태에서 `run-test.cmd`를 실행합니다. 대조 시험을 수행한 뒤 공식 i386 포터블 배포본으로 SumatraPDF를 실행합니다. 스크립트 옆에 `SumatraPDF-3.1.2.zip`이 없으면 자동으로 내려받고 고정된 해시와 대조합니다. 매번 새 작업 폴더를 만들고 뷰어 설정에서 탭을 켭니다. 프로세스 모드의 기본값은 게스트 스레드당 Windows GUI 앱 1억 6천만 명령, 콘솔 앱 2천만 명령입니다. `--max-steps N`으로 기본값을 덮어쓸 수 있습니다. 시험 프로그램은 기본값을 사용하면서 조작별 응답 시간과 프로세스 CPU 사용 시간을 기록합니다. 문서 화면을 250ms마다 확인하므로 응답 시간에는 화면을 감지하기까지의 대기 시간도 포함됩니다.
 
 자동 시험은 생성한 PDF를 열고 마지막 쪽으로 이동해 3쪽의 표식이 표시되는지 확인합니다. 2쪽과 3쪽으로 이동하고 200% 확대에서 색 표식이 화면에 차지하는 면적이 커지는지 확인합니다. 종료 후 새 프로세스에서 1쪽을 다시 엽니다. `result.txt`에 단계별 결과, 생략한 시험과 Rift86 진단 로그가 기록됩니다. [시험 프로그램](tests/sumatra_driver.c) · [Windows 기준 시험](.github/workflows/windows-sumatra-reference.yml)
 

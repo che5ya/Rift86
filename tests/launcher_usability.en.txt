@@ -27,13 +27,13 @@ Notepad2 4.2.25
 
 SumatraPDF 3.1.2
 
-- Enable Preferences, Advanced, Debug mode. Open SumatraPDF\SumatraPDF.exe and enter 160000000 for the instruction limit. The earlier Surface RT viewing trial used this limit.
+- Open SumatraPDF\SumatraPDF.exe. If Debug mode is enabled, leave the instruction limit blank to use the Windows GUI default of 160 million instructions per guest thread.
 - Open SumatraPDF-arguments.txt in Notepad and use Ctrl+A, Ctrl+C. In the launcher, select all in the run arguments field and paste. Keep the working folder at SumatraPDF. The kit supplies the same viewer settings as the automated trial.
 
   -restrict -appdata settings -lang en -page 1 -view "single page" -zoom 100 "Rift86-pages.pdf"
 
 - Maximize the window and verify the grey document area widens. Check whether the toolbar is visible and use Page Down and + to verify keyboard navigation and zoom. Verify red, green and blue marks on pages 1, 2 and 3, then try the toolbar's zoom button. Close the window and wait for the run to end. In Recent runs, select the SumatraPDF run and choose Run again to reopen the PDF.
-- If any control stays blank or does not respond, close SumatraPDF and run check-sumatra-ui.cmd if included. Send sumatra-ui-check.txt along with result.txt. This checks window sizing, drawing and keyboard input in a separate test folder and logs the size and button count of the native toolbar.
+- Close the viewer and run check-sumatra-ui.cmd if included. Keep its windows visible. It checks window sizing, drawing and keyboard input in a separate folder and records response times and process CPU time. Send sumatra-ui-check.txt along with result.txt.
 
 Collect results
 

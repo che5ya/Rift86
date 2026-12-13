@@ -28,7 +28,7 @@ typedef struct {
     uint32_t directory_count;
     uint32_t headers, file_align, section_align, base, image_size, entry_rva;
     R86PeDirectories dirs;
-    uint16_t flags;
+    uint16_t flags, subsystem;
     R86PeRange mapped[MAX_SECTIONS + 1];
     unsigned mapped_count;
 } Layout;
@@ -88,7 +88,7 @@ static R86PeStatus read_headers(const uint8_t *file, size_t length, Layout *layo
         return R86_PE_HEADER;
     const uint8_t *opt = coff + 20;
     uint16_t subsystem = pe_u16(opt + 68);
-    if (pe_u16(opt) != 0x010b || (subsystem != 2 && subsystem != 3))
+    if (pe_u16(opt) != 0x010b || (subsystem != R86_PE_SUBSYSTEM_GUI && subsystem != R86_PE_SUBSYSTEM_CONSOLE))
         return R86_PE_TARGET;
     size_t table_offset = pe + 24 + opt_size;
     unsigned count = pe_u16(coff + 2);
@@ -98,7 +98,7 @@ static R86PeStatus read_headers(const uint8_t *file, size_t length, Layout *layo
     uint32_t dir_count = pe_u32(opt + 92);
     if (dir_count > (opt_size - 96) / 8)
         return R86_PE_HEADER;
-    *layout = (Layout){.table = file + table_offset, .sections = count, .flags = flags,
+    *layout = (Layout){.table = file + table_offset, .sections = count, .flags = flags, .subsystem = subsystem,
                        .directory_table = opt + 96, .directory_count = dir_count,
                        .entry_rva = pe_u32(opt + 16), .base = pe_u32(opt + 28),
                        .section_align = pe_u32(opt + 32), .file_align = pe_u32(opt + 36),
@@ -314,7 +314,8 @@ static R86PeStatus load(const uint8_t *file, size_t length, R86PeImage *out,
     uint32_t spare = R86_API_CREATE_FILE_W - layout.base - layout.image_size - STACK_BYTES;
     uint32_t heap_size = spare < MAX_HEAP_BYTES ? spare & ~UINT32_C(3) : MAX_HEAP_BYTES;
     R86PeImage image = {.size = (size_t)layout.image_size + heap_size + STACK_BYTES,
-                        .image_size = layout.image_size, .heap_size = heap_size, .base = layout.base};
+                        .image_size = layout.image_size, .heap_size = heap_size, .base = layout.base,
+                        .subsystem = layout.subsystem};
     if (process) {
         /* Bounded general heap, CRT data and a separate 1 MiB guest stack. */
         image.process_rva = image.image_size + heap_size;

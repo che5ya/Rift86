@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 from test_file_cli import DATA_RAW, DATA_RVA, IAT, LIBRARY, LOOKUP_TABLE, call_import, dword, file_fixture, load_eax, push, store_eax, va
-from test_pe_cli import SECTIONS, return_value
+from test_pe_cli import OPTIONAL, SECTIONS, fixture, return_value
 from test_window_cli import guard
 
 CRT_STRING = "?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@"
@@ -225,6 +225,22 @@ class ProcessLookupTests(unittest.TestCase):
                                  stdin=stdin, capture_output=True, timeout=5)
         self.assertEqual(run.returncode, PASS, run.stderr)
         self.assertEqual((run.stdout, run.stderr), (b'', b''))
+
+    def test_process_instruction_budget_follows_the_pe_subsystem(self):
+        code = b'\xb9' + dword(11_000_000) + b'\x49\x75\xfd' + return_value(PASS)
+        data = fixture(code)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory, 'budget.exe')
+            for subsystem, override, expected in ((2, None, PASS), (3, None, 1), (2, 500, 1)):
+                with self.subTest(subsystem=subsystem, override=override):
+                    struct.pack_into('<H', data, OPTIONAL + 68, subsystem)
+                    path.write_bytes(data)
+                    options = [] if override is None else ['--max-steps', str(override)]
+                    run = subprocess.run([runner, '--process', *options, str(path)], cwd=directory,
+                                         capture_output=True, timeout=15)
+                    self.assertEqual(run.returncode, expected, run.stderr)
+                    if expected == 1:
+                        self.assertIn(b'instruction limit reached', run.stderr)
 
     def test_callable_and_missing_exports(self):
         # Call the address returned for GetCurrentProcess; failure is not a
