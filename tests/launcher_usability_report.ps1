@@ -1,4 +1,7 @@
-param([ValidateSet('Y', 'N', 'S')][string] $PdfResult)
+param(
+    [ValidateSet('Y', 'N', 'S')][string] $PdfResult,
+    [ValidateSet('Y', 'N', 'S')][string] $PdfFileOpenResult
+)
 
 $ErrorActionPreference = 'Stop'
 $kit = $PSScriptRoot
@@ -30,19 +33,27 @@ function Test-Archive {
     } finally { $reader.Dispose() }
 }
 
-if (!$PdfResult) {
+function Read-ObservedResult([string] $question) {
     do {
-        $answer = (Read-Host 'PDF: pages 1-3, 200% zoom, close and reopen all worked? Y=pass N=problem S=not tried').Trim()
+        $answer = (Read-Host "$question Y=pass N=problem S=not tried").Trim()
     } until ($answer -in @('Y', 'N', 'S'))
-    $PdfResult = $answer
+    return $answer
 }
+
+if (!$PdfResult) {
+    $PdfResult = Read-ObservedResult 'PDF: pages 1-3, 200% zoom, close and reopen all worked?'
+    if (!$PdfFileOpenResult) {
+        $PdfFileOpenResult = Read-ObservedResult 'PDF: opened a second PDF and returned to page 2 of the first?'
+    }
+}
+if (!$PdfFileOpenResult) { $PdfFileOpenResult = 'S' }
 
 $runs = @(Read-UsabilityRuns)
 $archiveRuns = @(Find-UsabilityRuns $kit '7zip\7za.exe' $runs)
 $editorRuns = @(Find-UsabilityRuns $kit 'Notepad2\Notepad2.exe' $runs)
 $pdfRuns = @(Find-UsabilityRuns $kit 'SumatraPDF\SumatraPDF.exe' $runs)
 $skip = 'SKIPPED (no launcher run)'
-$visual = @{Y='PASS (user observation)'; N='FAIL (user observation)'; S='SKIPPED'}[$PdfResult.ToUpperInvariant()]
+$observed = @{Y='PASS (user observation)'; N='FAIL (user observation)'; S='SKIPPED'}
 $report = @(
     Get-Content -LiteralPath (Join-Path $kit 'build-info.txt')
     'OS: ' + [Environment]::OSVersion.Version
@@ -54,7 +65,8 @@ $report = @(
     '[notepad2-launcher] ' + (Format-UsabilityRunStatus $editorRuns)
     '[notepad2-save] ' + $(if ($editorRuns.Count) { Test-Digest 'Notepad2\sample.txt' @($checks.editorSaved, $checks.editorSavedAscii) } else { $skip })
     '[sumatrapdf-launcher] ' + (Format-UsabilityRunStatus $pdfRuns)
-    '[sumatrapdf-visual] ' + $visual
+    '[sumatrapdf-visual] ' + $observed[$PdfResult]
+    '[sumatrapdf-file-open] ' + $observed[$PdfFileOpenResult]
     Get-UsabilityDiagnostics $kit $runs
 )
 $report | Set-Content -LiteralPath (Join-Path $kit 'result.txt') -Encoding UTF8

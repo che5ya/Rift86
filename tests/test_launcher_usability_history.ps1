@@ -73,18 +73,23 @@ try {
     'An unedited sample' | Set-Content -LiteralPath (Join-Path $editorFolder 'sample.txt')
     $results = @(& $reportScript -PdfResult S)
     if ('[notepad2-save] SKIPPED (no launcher run)' -cnotin $results -or
-        '[7zip-create] SKIPPED (no launcher run)' -cnotin $results) {
-        throw 'The PDF-only trial must mark other applications as skipped.'
+        '[7zip-create] SKIPPED (no launcher run)' -cnotin $results -or
+        '[sumatrapdf-file-open] SKIPPED' -cnotin $results) {
+        throw 'The collector must mark untested workflows as skipped.'
     }
     @{editorSaved = 'valid synthetic digest'; editorSavedAscii = 'alternate synthetic digest'} |
         ConvertTo-Json | Set-Content -LiteralPath (Join-Path $fresh 'usability-inputs.json')
     Add-RecordedRun $fresh 'Notepad2' $freshRuntime 'Guest execution: test marker'
     $history.Save((Join-Path $historyRoot 'history.xml'))
-    $results = @(& $reportScript -PdfResult S)
+    $results = @(& $reportScript -PdfResult y -PdfFileOpenResult n)
     if ('[notepad2-save] FAIL (content mismatch)' -cnotin $results) {
         throw 'A recorded editor run must still report unsaved content.'
     }
-    Write-Output 'PASS: PDF-only results skip apps without runs and still check recorded editor output'
+    if ('[sumatrapdf-visual] PASS (user observation)' -cnotin $results -or
+        '[sumatrapdf-file-open] FAIL (user observation)' -cnotin $results) {
+        throw 'PDF viewing and file opening must report separate user observations.'
+    }
+    Write-Output 'PASS: skipped workflows, editor output mismatch, and independent PDF observations'
 } finally {
     $env:LOCALAPPDATA = $previousProfile
     if (Test-Path -LiteralPath $trial) { Remove-Item -LiteralPath $trial -Recurse -Force }

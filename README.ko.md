@@ -16,7 +16,7 @@ ARM32 런처 패키지의 압축을 풀고 `Rift86.exe`를 연 뒤, 32비트 x86
 | Notepad2 4.2.25 | 한글 텍스트 파일 열기·편집·저장·다시 열기. |
 | SumatraPDF 3.1.2 | PDF 열기·페이지 이동·확대·다시 열기. |
 
-Surface RT에서 SumatraPDF의 파일 메뉴, 도구 모음으로 페이지 이동·확대, 파일 선택 창 열기·취소도 확인했습니다.
+Surface RT에서 SumatraPDF의 파일 메뉴, 도구 모음으로 페이지 이동·확대, 파일 선택 창을 통한 두 번째 PDF 열기도 확인했습니다.
 
 [시험 기록](docs/test-results.ko.md) · [로드맵](ROADMAP.ko.md)
 

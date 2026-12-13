@@ -6,7 +6,7 @@ Setup
 2. Run start-usability-test.cmd. It verifies the original SumatraPDF 3.1.2 release and opens Rift86. You can reuse a SumatraPDF-3.1.2.zip from an earlier trial by placing it beside the start script. The two other apps are ready to try even if the PDF viewer download fails.
 3. Under Preferences, General, keep Show run settings before launching a new file enabled. Use the directory containing the selected executable as the working folder for every test.
 
-7-Zip 25.01 (optional if archive creation and extraction already passed)
+7-Zip 25.01 (create and extract an archive)
 
 - Open 7zip\7za.exe in Rift86. Run with these arguments (the Korean filename is included in the kit):
 
@@ -20,7 +20,6 @@ Setup
 
 Notepad2 4.2.25
 
-- If the kit includes check-notepad2.cmd, run it to check the editor layout, menus, painted text, mouse placement and saving. Keep the Notepad2 window visible while it runs. The report is notepad2-check.txt.
 - Open Notepad2\Notepad2.exe in Rift86 with sample.txt as its argument.
 - Change only the second line, 둘째 줄, to Rift86 saved. The original Korean replacement 수정한 줄 is also accepted. Save with Ctrl+S and close Notepad2.
 - Select the run in Recent runs and choose Run again to check the saved line.
@@ -32,12 +31,17 @@ SumatraPDF 3.1.2
 
   -appdata settings -lang en -page 1 -view "single page" -zoom 100 "Rift86-pages.pdf"
 
-- Maximize the window and verify the grey document area widens. Check whether the toolbar is visible and use Page Down and + to verify keyboard navigation and zoom. Verify red, green and blue marks on pages 1, 2 and 3, then try the toolbar's zoom button. Close the window and wait for the run to end. In Recent runs, select the SumatraPDF run and choose Run again to reopen the PDF.
-- Close the viewer and run check-sumatra-ui.cmd once if included. Keep the window visible and leave the mouse and keyboard free. The driver opens File and verifies that Open is enabled. It clicks the next-page and zoom-in buttons and checks the rendered page. It cancels the file picker opened from the menu, then opens the second sample from the toolbar and checks its blue marker. It closes the second window and checks that the original still shows page 2. Results appear in sumatra-ui-check.txt.
-- Run check-sumatra-ui.cmd --performance for the three-pass restricted-mode timing test.
+- Maximize the window and verify the grey document area widens. Use the toolbar arrows to verify red, green and blue marks on pages 1, 2 and 3. Return to page 2 and choose Zoom > 200%.
+- Choose File > Open and cancel the dialog. Then click the toolbar Open button and select Rift86-opened.pdf from the SumatraPDF folder in this kit. Check that the second window displays a blue mark. Close it and verify that the first window still shows page 2.
+- Close the first window and wait for the run to end. In Recent runs, select the SumatraPDF run and choose Run again to reopen the first PDF.
 
 Collect results
 
-- Run collect-results.cmd. Enter Y if page navigation, zoom, closing and reopening all worked, N if a PDF step failed, or S if you did not try the PDF steps. The script checks the restored files and saved text by hash and writes the trial applications' run statuses to result.txt.
+- Run collect-results.cmd. The first PDF question covers page navigation, 200% zoom, closing and reopening. The second covers opening and closing the second document and returning to page 2. For each, enter Y if it worked, N if it failed or S if skipped. The script checks the restored files and saved text by hash and writes the three apps' run statuses to result.txt.
 - Share result.txt along with any problems using the launcher. If the PDF viewer could not be prepared, share setup-result.txt too.
 - To recover diagnostics from an earlier trial, run collect-existing-diagnostics.cmd. It reads saved usability runs and writes diagnostics.txt.
+
+Optional automated checks
+
+- check-notepad2.cmd writes notepad2-check.txt. check-sumatra-ui.cmd writes sumatra-ui-check.txt. Keep the tested window visible and let the driver handle input.
+- Run check-sumatra-ui.cmd --performance for the three-pass restricted-mode timing test.

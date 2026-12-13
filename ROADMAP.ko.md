@@ -39,3 +39,5 @@ Windows RT 데스크톱 런처는 Windows 기본 파일 선택 창에서 설치�
 Surface RT에서 런처 패키지 `7043baa`가 통과했습니다. 통합 사용성 패키지에서 7-Zip·Notepad2·SumatraPDF를 런처를 통해 시험합니다. [Surface RT 결과와 사용성 시험](docs/test-results.ko.md#windows-rt-데스크톱-런처)
 
 Surface RT에서 7-Zip 압축·해제와 `7157f78`의 Notepad2 편집·저장·재실행을 직접 확인했습니다. `84251c2`는 높인 명령 한도로 SumatraPDF 직접 사용과 자동 시험 10단계를 통과했습니다. 5단계의 첫 PDF 성능 측정은 `76a87a1`로 완료했습니다. 같은 기기에서 다음 시험을 반복 실행해 명령 처리 시간과 화면 표시 대기 시간을 각각 확인합니다. [사용성 시험과 성능 측정 결과](docs/test-results.ko.md#세-앱-사용성-시험)
+
+Surface RT에서 `78f9588`의 SumatraPDF 일반 데스크톱 시험을 완료했습니다. 두 번째 PDF를 열고 닫은 뒤 첫 문서의 2쪽이 유지됐습니다. 다음 확인은 같은 런처 패키지에서 세 앱을 직접 사용한 뒤 보고서 하나로 결과를 모으는 것입니다. [직접 사용 시험](tests/launcher_usability.ko.txt)

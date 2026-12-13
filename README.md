@@ -16,7 +16,7 @@ Open `Rift86.exe` from the extracted ARM32 launcher package, then select a 32-bi
 | Notepad2 4.2.25 | Open, edit, save and reopen a Korean text file. |
 | SumatraPDF 3.1.2 | Open a PDF, navigate, zoom and reopen it. |
 
-The Surface RT desktop trial also verified the SumatraPDF File menu, toolbar navigation and zoom, and opening and cancelling the file picker.
+The Surface RT desktop trial also verified the SumatraPDF File menu, toolbar navigation and zoom, and opening a second PDF through the file picker.
 
 [Detailed test results](docs/test-results.md) · [Roadmap](ROADMAP.md)
 

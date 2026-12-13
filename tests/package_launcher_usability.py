@@ -85,6 +85,7 @@ def trial_files():
     files = {name: lines((TESTS / source).read_text(encoding="ascii"), "ascii") for name, source in scripts.items()}
     files.update({
         "SumatraPDF/Rift86-pages.pdf": sample_pdf(),
+        "SumatraPDF/Rift86-opened.pdf": sample_pdf(("0 0 1",)),
         "SumatraPDF/settings/SumatraPDF-settings.txt": viewer_settings(desktop=True),
         "SumatraPDF-arguments.txt": PDF_ARGUMENTS.encode("ascii"),
         "usability-inputs.json": lines(json.dumps({
@@ -120,7 +121,6 @@ def package(args):
         driver = args.sumatra_driver.read_bytes()
         assert_machine(driver, 0x1C4, "sumatra-driver.exe")
         files["sumatra-driver.exe"] = driver
-        files["SumatraPDF/Rift86-opened.pdf"] = sample_pdf(("0 0 1",))
         files["SumatraPDF-settings.txt"] = viewer_settings()
         files["SumatraPDF-desktop-settings.txt"] = viewer_settings(desktop=True)
         files["check-sumatra-ui.cmd"] = lines((TESTS / "launcher_usability_sumatra.cmd").read_text(encoding="ascii"), "ascii")

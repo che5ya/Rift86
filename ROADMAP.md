@@ -39,3 +39,5 @@ The Windows RT desktop launcher opens installed x86 executable files with the Wi
 The launcher package passed on Surface RT at `7043baa`. The combined usability package exercises 7-Zip, Notepad2 and SumatraPDF through the launcher. [Surface RT result and usability trial](docs/test-results.md#windows-rt-desktop-launcher)
 
 The hands-on 7-Zip archive creation and extraction passed on Surface RT. Runtime `7157f78` passed the Notepad2 edit, save and second launcher run, and `84251c2` passed the SumatraPDF hands-on and ten-stage automated trials with the higher instruction limit. Milestone 5 has a first SumatraPDF timing pass at `76a87a1`. The repeat trial measures time spent in command handling and the wait for rendered pixels on the same device. [Hands-on results and timings](docs/test-results.md#three-application-usability-trial)
+
+Surface RT completed the SumatraPDF standard desktop trial at `78f9588`, including opening a second PDF and returning to page 2 of the original. The next checkpoint is one hands-on launcher session with all three applications and a single collected report. [Hands-on trial](tests/launcher_usability.en.txt)

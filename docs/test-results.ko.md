@@ -14,6 +14,8 @@ Windows RT 8.1(ARM32, 빌드 6.3.9600)의 Surface RT에서 런처 `7043baa`와 �
 
 ### 세 앱 사용성 시험
 
+Windows RT 8.1(ARM32, 빌드 6.3.9600)의 Surface RT에서 `78f9588`로 SumatraPDF 3.1.2 데스크톱 시험 9단계를 모두 통과했습니다. 파일 메뉴에서 파일 선택 창을 열었다가 취소하고, 도구 모음에서 다시 열어 두 번째 문서의 파란 표시 5,270픽셀을 확인했습니다. 두 번째 창을 닫은 뒤 첫 문서에는 2쪽이 유지됐습니다. 뷰어와 시험 프로그램의 종료 코드는 모두 0이었고 보고서에는 `Samples: passed=1 total=1`이 기록됐습니다. 보고서 SHA-256은 `a5a46f7b7e8e512dbd680a41d5d7f85b9da2ce575d17a010062213e55a78d259`입니다. [Windows CI](https://github.com/che5ya/Rift86/actions/runs/49081958604)
+
 Windows x64의 Rift86과 네이티브 x86에서는 `00c5009`로 파일 메뉴에서 두 번째 PDF를 선택해 표시했습니다. Windows RT 8.1(ARM32, 빌드 6.3.9600)의 Surface RT에서는 SumatraPDF 3.1.2에서 2쪽을 표시하고 도구 모음으로 확대한 뒤 첫 파일 선택 창을 열었다가 취소했습니다. 두 번째 파일 메뉴 단축키로는 메뉴가 열리지 않았습니다. 시험 프로그램은 두 번째 PDF를 선택하기 전에 `[file-open-selected] BLOCKED`를 기록하고 코드 2로 종료했습니다. 뷰어 종료 코드는 0이었습니다. 보고서 SHA-256은 `1443c0dca4f30cb45fe9f4166085bb8cb7b1f6a229db88b4c060f321c4a2171d`입니다. [Windows CI](https://github.com/che5ya/Rift86/actions/runs/49078968682)
 
 SumatraPDF 3.1.2의 `d5a2263` 데스크톱 시험은 Windows x64의 Rift86과 네이티브 x86에서 모두 통과했습니다. 시험 프로그램은 파일 메뉴를 열고 도구 모음으로 페이지를 이동하고 확대했으며, 파일 선택 창을 열었다가 취소했습니다. [Windows CI](https://github.com/che5ya/Rift86/actions/runs/49077234808)
