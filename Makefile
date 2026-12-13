@@ -24,7 +24,7 @@ process_sources := src/process.c src/process_args.c src/process_user.c src/crt_b
                    src/process_format.c src/process_lstring.c src/process_locale.c src/process_nls.c src/process_ini.c src/process_ini_file.c \
                    src/process_monitor.c src/process_icons.c src/process_folder.c src/process_text_unicode.c \
                    src/process_thread.c src/process_thread_api.c src/thread_host.c src/thread_memory.c src/process_registry.c src/process_snapshot.c
-runner_sources := src/runner_cli.c src/run_pe.c src/runner_imports.c $(process_sources) $(pe_sources) src/file_bridge.c src/file_host.c src/window_file_dialog.c \
+runner_sources := src/runner_cli.c src/run_pe.c src/runner_imports.c $(process_sources) $(pe_sources) src/file_bridge.c src/file_host.c src/window_file_dialog.c src/window_modal.c src/window_modal_items.c src/window_dialog_template.c \
                   src/window_bridge.c src/window_menu.c src/window_menu_items.c src/window_menu_info.c src/window_host.c src/window_instance.c src/window_input.c src/window_default.c src/window_controls.c src/window_toolbar.c src/window_toolbar_button.c src/window_edit.c src/window_tab.c src/window_dialog_item.c src/window_geometry.c src/window_layout.c src/window_queue.c src/window_post.c src/window_timer.c src/window_gdi.c src/window_gdi_paint.c src/window_paint_dc.c src/window_gdi_font.c src/window_font_enum.c src/window_gdi_images.c src/window_gdi_icons.c src/window_dib.c src/variant_bridge.c src/bstr_bridge.c
 process_headers := src/process.h src/process_user.h src/crt_bridge.h src/crt_internal.h src/msvcp60_string.h src/platform_bridge.h \
                    src/platform_internal.h src/platform_disk_internal.h src/process_system.h src/process_token.h src/process_kernel.h src/process_console.h src/process_gui.h src/process_resource.h src/process_startup.h src/process_shell.h src/process_shell_string.h src/process_shell_disk.h src/process_local.h src/process_format.h src/process_lstring.h src/process_locale.h src/process_ini.h src/process_ini_file.h src/process_icons.h src/process_monitor.h src/process_folder.h src/process_text_unicode.h src/process_find.h src/process_find_host.h \
@@ -32,7 +32,7 @@ process_headers := src/process.h src/process_user.h src/crt_bridge.h src/crt_int
 runner_headers := $(process_headers) $(pe_headers) src/process_nls.h src/file_bridge.h src/file_host.h src/window_bridge.h \
                   src/process_thread.h src/process_thread_internal.h src/thread_host.h src/thread_memory.h src/process_registry.h src/process_snapshot.h \
                   src/window_internal.h src/window_toolbar.h src/window_menu.h src/window_gdi.h src/window_gdi_internal.h src/window_host.h src/window_input_policy.h src/variant_bridge.h src/bstr_bridge.h \
-                  src/process_gdiplus.h src/process_clipboard.h src/gdiplus_internal.h $(adapter_headers)
+                  src/process_gdiplus.h src/process_clipboard.h src/window_modal_internal.h src/window_dialog_template.h src/gdiplus_internal.h $(adapter_headers)
 
 .PHONY: test test-native adapter adapter-arm runner runner-arm device-file-test windows-file-reference
 .PHONY: device-window-test windows-window-reference device-sevenzip-test device-notepad2-test device-sumatra-test
@@ -84,6 +84,7 @@ test: build/test_engine build/test_win86_adapter build/test_callbacks build/rift
 	$(PYTHON) -B tests/test_pe_gdiplus.py build/rift86-run
 	$(PYTHON) -B tests/test_pe_gdi_pattern.py build/rift86-run
 	$(PYTHON) -B tests/test_pe_desktop_apis.py build/rift86-run
+	$(PYTHON) -B tests/test_pe_modal.py build/rift86-run
 	$(PYTHON) -B tests/test_pe_window_assets.py build/rift86-run
 	$(PYTHON) -B tests/test_pe_scrollbar.py build/rift86-run
 	$(PYTHON) -B tests/test_pe_menu.py build/rift86-run

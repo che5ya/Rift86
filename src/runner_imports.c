@@ -69,6 +69,8 @@ static int process_import(RunnerImports *imports, const R86ProcessImport *symbol
     if (r86_same_dll(symbol->dll, "MSVCP60.dll"))
         return r86_msvcp60_dispatch(&imports->crt, symbol->name, args_va, argc, value);
     if (r86_same_dll(symbol->dll, "USER32.dll")) {
+        int modal = r86_window_modal(&imports->window, symbol->name, args_va, argc, value);
+        if (modal) return modal;
         int clipboard = r86_clipboard_dispatch(&imports->clipboard, symbol->name, args_va, argc, value);
         if (clipboard) return clipboard;
         int monitor = r86_monitor_dispatch(&imports->monitor, symbol->name, args_va, argc, value);

@@ -141,6 +141,17 @@ static int enter_filename(HWND dialog, const wchar_t *filename)
                                        SMTO_ABORTIFHUNG | SMTO_BLOCK, INPUT_WAIT_MS, &result) && result;
 }
 
+static int dismiss_dialog(HWND frame, HWND dialog, UINT command)
+{
+    if (!PostMessageW(dialog, WM_COMMAND, command, 0)) return 0;
+    ULONGLONG start = GetTickCount64();
+    do {
+        if ((!IsWindow(dialog) || !IsWindowVisible(dialog)) && IsWindowEnabled(frame)) return 1;
+        Sleep(100);
+    } while (GetTickCount64() - start < INPUT_WAIT_MS);
+    return 0;
+}
+
 static int finish_open_dialog(HWND frame, const wchar_t *filename)
 {
     HWND dialog = wait_for_dialog(frame);
@@ -153,13 +164,7 @@ static int finish_open_dialog(HWND frame, const wchar_t *filename)
         PostMessageW(dialog, WM_COMMAND, IDCANCEL, 0);
         return 0;
     }
-    if (!PostMessageW(dialog, WM_COMMAND, filename ? IDOK : IDCANCEL, 0)) return 0;
-    ULONGLONG start = GetTickCount64();
-    do {
-        if ((!IsWindow(dialog) || !IsWindowVisible(dialog)) && IsWindowEnabled(frame)) return 1;
-        Sleep(100);
-    } while (GetTickCount64() - start < INPUT_WAIT_MS);
-    return 0;
+    return dismiss_dialog(frame, dialog, filename ? IDOK : IDCANCEL);
 }
 
 int sumatra_cancel_file_open(HWND frame)
@@ -229,4 +234,55 @@ int sumatra_open_from_toolbar(HWND frame, const wchar_t *filename)
 {
     return sumatra_toolbar_button(frame, SUMATRA_OPEN, L"Open", 1) &&
            finish_open_dialog(frame, filename);
+}
+
+enum { SUMATRA_OPTIONS = 552, DEFAULT_LAYOUT = 1023, DEFAULT_ZOOM = 1025 };
+
+static HWND open_options(HWND frame)
+{
+    if (!PostMessageW(frame, WM_COMMAND, SUMATRA_OPTIONS, 0)) return NULL;
+    HWND dialog = wait_for_dialog(frame);
+    wchar_t title[80] = {0};
+    if (dialog) GetWindowTextW(dialog, title, ARRAYSIZE(title));
+    printf("Options dialog: visible=%d title=\"%ls\"\n", dialog != NULL, title);
+    if (wcscmp(title, L"SumatraPDF Options")) {
+        if (dialog) dismiss_dialog(frame, dialog, IDCANCEL);
+        return NULL;
+    }
+    return dialog;
+}
+
+static int combo_value(HWND dialog, int id, UINT message, WPARAM selection)
+{
+    DWORD_PTR result;
+    HWND combo = GetDlgItem(dialog, id);
+    if (!combo || !SendMessageTimeoutW(combo, message, selection, 0, SMTO_ABORTIFHUNG | SMTO_BLOCK,
+                                        INPUT_WAIT_MS, &result)) return -1;
+    return (int)result;
+}
+
+int sumatra_check_options(HWND frame)
+{
+    HWND dialog = open_options(frame);
+    if (!dialog) return 0;
+    int layouts = combo_value(dialog, DEFAULT_LAYOUT, CB_GETCOUNT, 0);
+    int zooms = combo_value(dialog, DEFAULT_ZOOM, CB_GETCOUNT, 0);
+    int initial = combo_value(dialog, DEFAULT_ZOOM, CB_GETCURSEL, 0);
+    int alternate = initial == 12 ? 11 : 12;  /* 125% and 100%. */
+    printf("Options dialog: layouts=%d zooms=%d selected=%d\n", layouts, zooms, initial);
+    int changed = layouts == 7 && zooms == 17 &&
+                  combo_value(dialog, DEFAULT_ZOOM, CB_SETCURSEL, alternate) == alternate;
+    if (!dismiss_dialog(frame, dialog, IDCANCEL) || !changed) return 0;
+
+    dialog = open_options(frame);
+    if (!dialog) return 0;
+    int cancelled = combo_value(dialog, DEFAULT_ZOOM, CB_GETCURSEL, 0) == initial;
+    changed = cancelled && combo_value(dialog, DEFAULT_ZOOM, CB_SETCURSEL, alternate) == alternate;
+    if (!dismiss_dialog(frame, dialog, changed ? IDOK : IDCANCEL) || !changed) return 0;
+
+    dialog = open_options(frame);
+    if (!dialog) return 0;
+    int selected = combo_value(dialog, DEFAULT_ZOOM, CB_GETCURSEL, 0);
+    printf("Options dialog: after-apply=%d expected=%d\n", selected, alternate);
+    return dismiss_dialog(frame, dialog, IDCANCEL) && selected == alternate;
 }

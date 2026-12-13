@@ -43,5 +43,5 @@ Collect results
 
 Optional automated checks
 
-- check-notepad2.cmd writes notepad2-check.txt. check-sumatra-ui.cmd writes sumatra-ui-check.txt. Keep the tested window visible and let the driver handle input.
+- check-notepad2.cmd writes notepad2-check.txt. check-sumatra-ui.cmd checks the viewer, second document and Options dialog and writes sumatra-ui-check.txt. Keep the tested window visible and let the driver handle input.
 - Run check-sumatra-ui.cmd --performance for the three-pass restricted-mode timing test.

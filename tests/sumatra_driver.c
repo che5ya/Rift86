@@ -422,6 +422,9 @@ static int desktop_workflow(const wchar_t *runner, const wchar_t *guest)
     if (opened.frame == v.frame || !close_document_window(&opened) || !wait_for_page(&v, 2, 64))
         goto blocked;
     puts("[file-close-selected] PASS (original document still displays page 2)");
+    stage = "settings-options";
+    if (!sumatra_check_options(v.frame)) goto blocked;
+    puts("[settings-options] PASS (opened, cancelled, applied and verified)");
     stage = "desktop-close";
     if (!close_viewer(&v)) goto blocked;
     puts("[desktop-close] PASS");

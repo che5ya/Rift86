@@ -18,7 +18,7 @@ typedef struct {
     uint32_t *last_error;
     int (*idle)(void *, uint32_t);
     void *idle_context;
-    uint32_t next_atom, next_hwnd, next_menu, next_layout, next_timer;
+    uint32_t next_atom, next_hwnd, next_menu, next_layout, next_timer, next_dialog;
 #ifndef _WIN32
     uint32_t focused_window;
 #endif
@@ -34,5 +34,7 @@ int r86_window_named_dispatch(R86WindowBridge *bridge, const char *name, uint32_
                               uint32_t *argc, uint32_t *value);
 int r86_window_file_dialog(R86WindowBridge *bridge, const char *name, uint32_t args_va,
                            uint32_t *argc, uint32_t *value);
+int r86_window_modal(R86WindowBridge *bridge, const char *name, uint32_t args_va,
+                    uint32_t *argc, uint32_t *value);
 
 #endif

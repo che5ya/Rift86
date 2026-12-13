@@ -43,5 +43,5 @@ SumatraPDF 3.1.2 (세 쪽 보기 → 확대)
 
 자동 시험이 필요한 경우
 
-- check-notepad2.cmd는 notepad2-check.txt를, check-sumatra-ui.cmd는 sumatra-ui-check.txt를 만듭니다. 시험 창을 보이게 두고 입력은 시험 프로그램에 맡깁니다.
+- check-notepad2.cmd는 notepad2-check.txt를, check-sumatra-ui.cmd는 PDF 조작과 Options 창을 확인하고 sumatra-ui-check.txt를 만듭니다. 시험 창을 보이게 두고 입력은 시험 프로그램에 맡깁니다.
 - 제한 모드에서 세 번 반복하는 성능 측정은 명령 프롬프트에서 check-sumatra-ui.cmd --performance를 실행합니다.
