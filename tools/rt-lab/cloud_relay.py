@@ -69,16 +69,22 @@ def export_list(environment, path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--env", required=True, help="full ID of the operator-selected Rift86 Cloud environment")
+    parser.add_argument("--env", help="full ID of the operator-selected Rift86 Cloud environment")
     commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("console", help="open the official interactive Cloud-capable CLI")
     commands.add_parser("list").add_argument("--reports", type=Path)
     probe = commands.add_parser("submit-probe")
     probe.add_argument("--branch", required=True)
     probe.add_argument("--approve", action="store_true", required=True)
     args = parser.parse_args()
     try:
-        environment = checked(ENVIRONMENT, args.env, "environment ID")
         require_chatgpt_login()
+        if args.command == "console":
+            if not sys.stdin.isatty() or not sys.stdout.isatty():
+                raise GatewayError("The interactive console requires an operator terminal.")
+            return subprocess.call(["codex", "--no-daemon", "-c", "features.tui_multi_backend=true",
+                                    "--sandbox", "read-only", "--ask-for-approval", "never"])
+        environment = checked(ENVIRONMENT, args.env, "environment ID")
         if args.command == "list":
             print(json.dumps(export_list(environment, args.reports), indent=2))
         else:

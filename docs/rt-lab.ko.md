@@ -6,9 +6,9 @@
 
 ## Cloud와 연결 방식
 
-계정에 실행 가능한 저장 환경 `Rift86`이 있고, `Rift86 main`과 `Win86emu master`가 연결되어 있습니다. 실제 Cloud 작업의 OS와 도구 버전, 이 환경의 VPN 설정은 별도 확인이 필요합니다. 저장소의 Windows 참조 작업은 GitHub Actions `windows-2022`에서 실행됩니다.
+계정에 실행 가능한 저장 환경 `Rift86`이 있고, `Rift86 main`과 `Win86emu master`가 연결되어 있습니다. CLI의 대화형 Cloud 작업에서 Debian 13.7 x86-64, Make 4.4.1, Python 3.12.14, HTTP/HTTPS 프록시 설정을 확인했습니다. 조사한 시점의 실제 작업 사본은 `work` 브랜치의 `78f9588`이었습니다. Clang, clang-cl, ARM32 LLVM-MinGW, Wine, PowerShell, Windows SDK는 확인되지 않았습니다. 비교 시험마다 커밋을 확인합니다. Windows 참조 작업은 별도의 GitHub Actions `windows-2022`에서 실행됩니다.
 
-현재 Codex Cloud 공식 문서는 Tailscale 연결을 지원합니다. 직접 연결을 검증할 때는 전용 환경과 태그가 지정된 임시 VPN 장치에 NAS의 인증된 읽기 전용 HTTPS 상태 확인 주소만 허용합니다. 설정을 검토해 게시한 뒤 새 작업에서 공식 프록시와 인증된 TLS 요청으로 확인합니다. SMB는 실기 시험용 LAN 내부에서 사용합니다. [Cloud 환경 공식 문서](https://learn.chatgpt.com/docs/environments/cloud-environments#private-networking-vpn)
+현재 Codex Cloud 공식 문서는 Tailscale 연결을 지원합니다. 직접 연결을 검증할 때는 전용 환경과 태그가 지정된 임시 VPN 장치에 NAS의 인증된 읽기 전용 HTTPS 상태 확인 주소만 허용합니다. 설정을 검토해 게시한 뒤 새 작업에서 공식 프록시와 인증된 TLS 요청으로 확인합니다. 이 계정에 적용된 VPN 설정과 NAS에 실제로 연결되는지는 확인 대기입니다. SMB는 실기 시험용 LAN 내부에서 사용합니다. [Cloud 환경 공식 문서](https://learn.chatgpt.com/docs/environments/cloud-environments#private-networking-vpn)
 
 이번 경로는 NAS의 GitHub HTTPS 조회와 RT의 NAS SMB 조회를 사용합니다. 인터넷이나 Cloud에서 들어오는 공개 포트가 필요하지 않습니다. GitHub에 올라간 브랜치의 빌드를 시험할 수 있습니다.
 
@@ -34,7 +34,7 @@ python3 tools/rt-lab/gateway.py --root /srv/rift86 --branch device-test/surface-
 
 ## Surface RT 8.1 실행
 
-검토한 스크립트를 기기에 한 번 설치하고 시험 계정 전용 상태 폴더를 만듭니다. Windows RT 8.1에 포함된 Windows PowerShell 4.0은 `ConstrainedLanguage`를 사용합니다. PowerShell 7.1.7 공식 릴리스에는 Windows ARM32 ZIP이 있습니다. 기존에 설치한 두 환경에서 다음 시험을 각각 실행하여 실제 버전, ARM32 여부 및 언어 모드를 기록합니다. Windows Server의 PowerShell 호환성 검사와 RT 실기 결과는 별도입니다. [Windows RT PowerShell](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_windows_rt?view=powershell-5.1) · [PowerShell 7.1.7 릴리스](https://github.com/PowerShell/PowerShell/releases/tag/v7.1.7)
+별도 빌드 결과물 `rift86-rt-tools-*`에 있는 검토된 스크립트와 `Rift86RtLab.exe`를 같은 폴더에 한 번 설치하고 실행 프로세스에 수정 권한을 주지 않습니다. 시험 계정 전용 상태 폴더를 만듭니다. Windows RT 8.1에 포함된 Windows PowerShell 4.0은 `ConstrainedLanguage`를 사용합니다. PowerShell 7.1.7 공식 릴리스에는 Windows ARM32 ZIP이 있습니다. 기존에 설치한 두 환경에서 다음 시험을 각각 실행하여 실제 버전, ARM32 여부 및 언어 모드를 기록합니다. Windows Server에서는 Windows PowerShell 5.1 제한 언어 모드와 공식 PowerShell 7.1.7 x64를 사용해 호환성을 확인합니다. Windows RT의 4.0 및 7.1.7 ARM32 결과는 실기에서 확인합니다. [Windows RT PowerShell](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_windows_rt?view=powershell-5.1) · [PowerShell 7.1.7 릴리스](https://github.com/PowerShell/PowerShell/releases/tag/v7.1.7)
 
 ```powershell
 powershell.exe -NoProfile -File C:\Rift86Lab\Run-SurfaceRtSmoke.ps1 -Probe
@@ -48,15 +48,16 @@ powershell.exe -NoProfile -File C:\Rift86Lab\Run-SurfaceRtSmoke.ps1 `
   -Queue '\\NAS\Rift86Queue' -Results '\\NAS\Rift86Results' -State 'C:\Rift86LabState'
 ```
 
-실행기는 승인된 파일을 로컬에 복사해 다시 해시를 확인하고, 정해진 시험을 최대 20초 실행합니다. 중간에 끊긴 경우 이미 저장된 결과의 전송은 다시 시도합니다. 시험 완료 전에 중단됐다면 프로세스 종료를 확인하고, 이전 실행 잠금을 정리한 뒤 새 Actions 시도를 승인합니다.
+실행기는 승인된 파일을 로컬에 복사해 Windows CNG로 해시를 확인합니다. 보조 프로그램이 허용하는 런타임 프로세스는 한 개이며, Windows Job Object에서 최대 20초 실행합니다. 중간에 끊긴 경우 이미 저장된 결과의 전송은 다시 시도합니다. 시험 완료 전에 중단됐다면 프로세스 종료를 확인하고, 이전 실행 잠금을 정리한 뒤 새 Actions 시도를 승인합니다.
 
 ## 결과 수집과 ARM32 앱
 
 NAS에서 `collect RUN_ID-ATTEMPT` 또는 `sync`로 결과를 확인합니다. 전체 로그는 LAN 공유에 남고, 명시적으로 `--publish`를 사용할 때 결과와 빌드 링크만 공개 GitHub 커밋 상태 `Surface RT / return42`에 게시됩니다. Codex는 해당 커밋의 GitHub 상태로 결과를 읽을 수 있습니다.
 
-설치된 공식 CLI에 실험적 `codex cloud list`, `codex cloud exec`가 있으며 ChatGPT 로그인도 확인했습니다. 현재 CLI의 대상 환경 조회 및 제출은 모두 사용 가능한 환경이 없다고 응답했습니다. 중계 도구는 같은 공식 CLI만 호출하고, 제출 시 고정된 OS/도구 확인 요청과 명시적 승인을 사용합니다.
+설치된 공식 CLI에 실험적 `codex cloud list`, `codex cloud exec`가 있으며 ChatGPT 로그인도 확인했습니다. 현재 CLI의 대상 환경 조회 및 제출은 모두 사용 가능한 환경이 없다고 응답했습니다. 새 대화형 CLI 연결은 같은 ChatGPT 로그인으로 Rift86 환경을 선택해 실제 진단을 실행했습니다. `console`을 실행한 뒤 화면의 단축키로 Cloud와 Rift86 환경을 선택합니다. 자동 목록 내보내기 및 제출은 비대화형 CLI에 해당 환경이 표시되어야 가능합니다. [Codex CLI 명령](https://learn.chatgpt.com/docs/developer-commands?surface=cli)
 
 ```sh
+python3 tools/rt-lab/cloud_relay.py console
 python3 tools/rt-lab/cloud_relay.py --env ENV_ID list --reports /srv/rift86/reports
 python3 tools/rt-lab/cloud_relay.py --env ENV_ID submit-probe --branch main --approve
 ```

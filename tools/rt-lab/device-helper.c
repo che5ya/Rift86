@@ -2,7 +2,6 @@
 #include <windows.h>
 #include <bcrypt.h>
 #include <stdio.h>
-#include <string.h>
 #include <wchar.h>
 
 enum { FILE_LIMIT = 8 * 1024 * 1024, WAIT_MS = 20000 };
@@ -126,13 +125,11 @@ static BOOL fixed_test(const wchar_t *operation, const wchar_t *directory)
         return FALSE;
     }
     if (wcscmp(operation, L"probe") == 0) {
-        UINT length = GetSystemDirectoryW(path, MAX_PATH);
-        if (!length || length >= MAX_PATH - 16) {
+        DWORD length = GetModuleFileNameW(NULL, path, MAX_PATH);
+        if (!length || length >= MAX_PATH) {
             return FALSE;
         }
-        const wchar_t name[] = L"\\where.exe";
-        memcpy(path + length, name, sizeof(name));
-        wchar_t command[] = L"where.exe /?";
+        wchar_t command[] = L"Rift86RtLab.exe probe-child";
         return run_child(directory, path, command);
     }
     if (wcscmp(operation, L"smoke") == 0 &&
@@ -145,6 +142,10 @@ static BOOL fixed_test(const wchar_t *operation, const wchar_t *directory)
 
 int wmain(int argc, wchar_t **argv)
 {
+    if (argc == 2 && wcscmp(argv[1], L"probe-child") == 0) {
+        puts("Rift86 probe");
+        return 0;
+    }
     if (argc != 3) {
         return 2;
     }

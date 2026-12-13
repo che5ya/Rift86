@@ -53,9 +53,21 @@ jobs:
         run: |
           $ExecutionContext.SessionState.LanguageMode = 'ConstrainedLanguage'
           ./build/Run-SurfaceRtSmoke.ps1 -Probe
-      - name: Check runner primitives in PowerShell 7
+      - name: Check runner primitives in PowerShell 7.1.7 x64
         shell: pwsh
-        run: ./build/Run-SurfaceRtSmoke.ps1 -Probe
+        timeout-minutes: 4
+        run: |
+          $asset = 'PowerShell-7.1.7-win-x64.zip'
+          $download = Join-Path $env:RUNNER_TEMP $asset
+          $destination = Join-Path $env:RUNNER_TEMP 'pwsh-7.1.7'
+          curl.exe --fail --silent --show-error --location --retry 2 --max-time 120 -o $download "https://github.com/PowerShell/PowerShell/releases/download/v7.1.7/$asset"
+          if ($LASTEXITCODE -ne 0) { throw 'PowerShell 7.1.7 download failed.' }
+          if ((Get-FileHash -LiteralPath $download -Algorithm SHA256).Hash -cne '09F1E851F8B2DCC660440AAB5E83BB84A082C5CD44A3958B533555580EF80F23') {
+            throw 'Unexpected SHA-256 for PowerShell 7.1.7.'
+          }
+          Expand-Archive -LiteralPath $download -DestinationPath $destination
+          & (Join-Path $destination 'pwsh.exe') -NoProfile -NonInteractive -File ./build/Run-SurfaceRtSmoke.ps1 -Probe
+          if ($LASTEXITCODE -ne 0) { throw 'PowerShell 7.1.7 probe failed.' }
 
   arm32:
     needs: windows
@@ -86,6 +98,8 @@ jobs:
           armv7-w64-mingw32-clang -std=c11 -Wall -Wextra -Werror -Os -municode \
             -Wl,--subsystem,console:6.03 tools/rt-lab/device-helper.c -lbcrypt -o build/Rift86RtLab.exe
           python3 -B tests/test_pe_cli.py --write-fixture build/return42.exe
+          mkdir -p build/rt-tools
+          cp build/Rift86RtLab.exe build/Rift86RtReports.exe tools/rt-lab/Run-SurfaceRtSmoke.ps1 build/rt-tools/
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: rift86-rt-${{ github.run_id }}-${{ github.run_attempt }}
@@ -98,9 +112,6 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: rift86-rt-tools-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            build/Rift86RtLab.exe
-            build/Rift86RtReports.exe
-            tools/rt-lab/Run-SurfaceRtSmoke.ps1
+          path: build/rt-tools/
           if-no-files-found: error
           retention-days: 7

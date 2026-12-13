@@ -6,9 +6,15 @@ The first device check is the original Rift86 `return42.exe` guest. Windows x64 
 
 ## Cloud and transport
 
-The `Rift86` saved environment was visible and runnable in the desktop account, with Rift86 `main` and Win86emu `master` mounted. Its actual task OS, installed toolchain and VPN settings require an in-environment check. The Windows reference jobs in this repository explicitly use GitHub Actions `windows-2022`. They provide separate Windows execution evidence.
+The `Rift86` saved environment was visible and runnable in the desktop account, with Rift86 `main` and Win86emu `master` mounted. A read-only task started through the interactive Codex CLI observed Debian 13.7 x86-64 with Make 4.4.1 and Python 3.12.14. It found HTTP/HTTPS proxy variables and a `work` checkout at `78f9588`. Clang, clang-cl, LLVM-MinGW for ARM32, Wine, PowerShell and a Windows SDK were absent from the tools checked. Check the revision in each Cloud task before comparing results. The Windows reference jobs explicitly use the separate GitHub Actions `windows-2022` workers.
 
-The current Codex Cloud documentation supports Tailscale. For a direct path, use a dedicated environment and a tagged ephemeral VPN identity with access only to an authenticated, read-only HTTPS health endpoint on the NAS. Verify the endpoint and its certificate in a newly started environment after reviewing and publishing any network settings. Use the configured HTTPS proxy and an HTTP secret or a scope-limited health credential. A successful health check proves reachability only. Keep SMB on the lab LAN. [Cloud environments](https://learn.chatgpt.com/docs/environments/cloud-environments#private-networking-vpn)
+The current Codex Cloud documentation supports Tailscale. For a direct path, use a dedicated environment and a tagged ephemeral VPN identity with access only to an authenticated, read-only HTTPS health endpoint on the NAS. Verify the endpoint and its certificate in a newly started environment after reviewing and publishing any network settings. Use the configured HTTPS proxy and an HTTP secret or a scope-limited health credential. Use the operator-provided HTTPS URL for the optional probe below. A successful health check proves reachability only. The account's VPN configuration and actual NAS reachability are pending. Keep SMB on the lab LAN. [Cloud environments](https://learn.chatgpt.com/docs/environments/cloud-environments#private-networking-vpn)
+
+```sh
+status=$(curl --proto '=https' --fail --silent --show-error --head --connect-timeout 5 \
+  --max-time 12 --output /dev/null --write-out '%{http_code}' -- "$RIFT86_NAS_HEALTH_URL") &&
+  test "$status" = 200
+```
 
 The first implementation uses the alternative outbound path. GitHub Actions builds the artifact, the NAS polls GitHub over HTTPS, and Surface RT polls the NAS over authenticated SMB. This fits a stock RT installation and requires zero inbound traffic from the internet or Codex Cloud. It requires a pushed, reviewable Git ref. The direct path would make unpublished builds easier and needs private routing, a service and separate credentials.
 
@@ -43,9 +49,9 @@ Approval makes an immutable job available for 48 hours. Each retry of an Actions
 
 ## Surface RT 8.1
 
-Install the reviewed script locally once and create a private local state directory owned by the standard test account. Use the device's existing third-party desktop execution setup. The script selects the one supported test, verifies locally copied payloads, and limits process execution to 20 seconds. The fixed test starts a single runtime process. The network and account isolation constrain that process. Keep executable data and logs in the private state directory.
+Install the reviewed script and `Rift86RtLab.exe` side by side from the separate `rift86-rt-tools-*` artifact once. Protect both against modification by the test process. Create a private local state directory owned by the standard test account. Use the device's existing third-party desktop execution setup. The script selects the one supported test and calls the local helper to verify payload SHA-256 with Windows CNG. The helper starts the windowless runtime in a Windows Job Object with a single-process limit and a 20-second timeout. The network and account isolation further constrain the runtime. Keep executable data and logs in the private state directory.
 
-Run the local capability check with Windows PowerShell 4.0 and, if installed, the existing PowerShell 7.1.7 ARM32. Capture the reported version, architecture and language mode. Microsoft documents Windows RT 8.1 PowerShell 4.0 as ConstrainedLanguage. The official 7.1.7 release includes a Windows ARM32 ZIP. Actual Windows RT compatibility requires the device check. Windows Server CI checks the relevant Windows PowerShell primitives in ConstrainedLanguage and PowerShell 7 separately. [PowerShell on Windows RT](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_windows_rt?view=powershell-5.1) · [PowerShell 7.1.7 release](https://github.com/PowerShell/PowerShell/releases/tag/v7.1.7)
+Run the local capability check with Windows PowerShell 4.0 and, if installed, the existing PowerShell 7.1.7 ARM32. Capture the reported version, architecture and language mode. Microsoft documents Windows RT 8.1 PowerShell 4.0 as ConstrainedLanguage. The official 7.1.7 release includes a Windows ARM32 ZIP. Actual Windows RT compatibility requires the device check. Windows Server CI checks Windows PowerShell 5.1 in ConstrainedLanguage and the official PowerShell 7.1.7 x64 release separately. [PowerShell on Windows RT](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_windows_rt?view=powershell-5.1) · [PowerShell 7.1.7 release](https://github.com/PowerShell/PowerShell/releases/tag/v7.1.7)
 
 ```powershell
 powershell.exe -NoProfile -File C:\Rift86Lab\Run-SurfaceRtSmoke.ps1 -Probe
@@ -67,9 +73,10 @@ Run `collect RUN_ID-ATTEMPT` or `sync` to validate the tablet report and update 
 
 ## Codex CLI and ARM32 viewer
 
-The installed CLI advertised experimental `codex cloud list` and `codex cloud exec` and reported ChatGPT sign-in. Its scoped list and submission both reported that the workspace had zero available environments, despite the desktop account showing the saved Rift86 environment. The implementation uses only the official CLI and requires an explicitly selected environment. The operator can verify an environment or submit the fixed read-only OS/toolchain probe if the CLI exposes it. Treat an unconfirmed submission as ambiguous and check Cloud before reattempting.
+The installed CLI advertised experimental `codex cloud list` and `codex cloud exec` and reported ChatGPT sign-in. Its scoped list and submission both reported that the workspace had zero available environments, despite the desktop account showing the saved Rift86 environment. The newer, experimental interactive backend reached the saved environment and ran the read-only probe using the same ChatGPT login. Run the interactive console, use the host shortcut to choose Cloud, then use the environment shortcut to choose Rift86. The list export and automatic probe submission require the noninteractive CLI to expose the chosen environment. Treat an unconfirmed submission as ambiguous and check Cloud before reattempting. [Codex CLI commands](https://learn.chatgpt.com/docs/developer-commands?surface=cli)
 
 ```sh
+python3 tools/rt-lab/cloud_relay.py console
 python3 tools/rt-lab/cloud_relay.py --env ENV_ID list --reports /srv/rift86/reports
 python3 tools/rt-lab/cloud_relay.py --env ENV_ID submit-probe --branch main --approve
 ```
@@ -89,4 +96,6 @@ python3 -B -m unittest discover -s tools/rt-lab -p 'test_*.py'
 make runner-arm
 armv7-w64-mingw32-clang -std=c11 -Wall -Wextra -Werror -Os -municode \
   -Wl,--subsystem,windows:6.03 tools/rt-lab/report-viewer.c -lshell32 -lgdi32 -o build/Rift86RtReports.exe
+armv7-w64-mingw32-clang -std=c11 -Wall -Wextra -Werror -Os -municode \
+  -Wl,--subsystem,console:6.03 tools/rt-lab/device-helper.c -lbcrypt -o build/Rift86RtLab.exe
 ```

@@ -138,7 +138,8 @@ if ($Probe) {
         $expected = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
         $exit = Start-FixedProcess 'probe' $temp
         if ($parsed.test -cne 'return42' -or (Get-Sha256 $empty) -cne $expected -or $exit -ne 0 -or
-            !(Test-Path -LiteralPath (Join-Path $temp 'stdout.txt'))) {
+            (Get-BoundedText (Join-Path $temp 'stdout.txt') 1000).Trim() -cne 'Rift86 probe' -or
+            (Get-BoundedText (Join-Path $temp 'stderr.txt') 1000) -cne '') {
             throw 'PowerShell capability probe failed.'
         }
         [ordered]@{
