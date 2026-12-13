@@ -235,6 +235,7 @@ static uint32_t drawing_mode(R86GdiBridge *gdi, R86GdiOp op, const uint32_t *a)
     case TEXT_COLOR: return SetTextColor((HDC)dc->native, a[1]);
     case BACKGROUND_COLOR: return SetBkColor((HDC)dc->native, a[1]);
     case MAP_MODE: return (uint32_t)SetMapMode((HDC)dc->native, (int)a[1]);
+    case SET_LAYOUT: return SetLayout((HDC)dc->native, a[1]);
     default: return (uint32_t)SetBkMode((HDC)dc->native, (int)a[1]);
     }
 #else
@@ -243,6 +244,10 @@ static uint32_t drawing_mode(R86GdiBridge *gdi, R86GdiOp op, const uint32_t *a)
     case TEXT_ALIGN: if (a[1] & ~UINT32_C(0x11f)) return UINT32_MAX; slot = &dc->text_align; break;
     case TEXT_COLOR: slot = &dc->text_color; break;
     case BACKGROUND_COLOR: slot = &dc->background_color; break;
+    case SET_LAYOUT:
+        if (a[1] & ~UINT32_C(9)) return UINT32_MAX; /* LAYOUT_RTL | LAYOUT_BITMAPORIENTATIONPRESERVED. */
+        slot = &dc->layout;
+        break;
     case MAP_MODE:
         if (!a[1] || a[1] > 8) return 0;
         slot = &dc->map_mode;
@@ -370,6 +375,7 @@ int r86_gdi_dispatch(R86GdiBridge *gdi, const R86ProcessImport *symbol, uint32_t
         [TEXT_EXTENT_A] = {"GetTextExtentExPointA", 7}, [TEXT_EXTENT_W] = {"GetTextExtentExPointW", 7},
         [TEXT_ALIGN] = {"SetTextAlign", 2}, [TEXT_COLOR] = {"SetTextColor", 2},
         [BACKGROUND_COLOR] = {"SetBkColor", 2}, [BACKGROUND_MODE] = {"SetBkMode", 2}, [MAP_MODE] = {"SetMapMode", 2},
+        [SET_LAYOUT] = {"SetLayout", 2},
         [ENUM_FONT] = {"EnumFontsW", 4}, [LOAD_BITMAP] = {"LoadImageW", 6}, [COPY_BITMAP] = {"CopyImage", 5},
         [LOAD_BITMAP_RESOURCE] = {"LoadBitmapW", 2},
         [OBJECT_INFO] = {"GetObjectW", 3}, [CREATE_LIST] = {"ImageList_Create", 5},
@@ -393,7 +399,7 @@ int r86_gdi_dispatch(R86GdiBridge *gdi, const R86ProcessImport *symbol, uint32_t
     case RELEASE_DC: case DELETE_DC: case DELETE_OBJECT: *value = release(gdi, a, op); break;
     case STOCK: *value = stock(gdi, a[0]); break;
     case SELECT: *value = select_object(gdi, a); break;
-    case TEXT_ALIGN: case TEXT_COLOR: case BACKGROUND_COLOR: case BACKGROUND_MODE: case MAP_MODE:
+    case TEXT_ALIGN: case TEXT_COLOR: case BACKGROUND_COLOR: case BACKGROUND_MODE: case MAP_MODE: case SET_LAYOUT:
         *value = drawing_mode(gdi, op, a); break;
     case ENUM_FONT: return r86_gdi_enum_fonts(gdi, a, value);
     case DRAW_TEXT: return r86_gdi_font(gdi, op, a, value);

@@ -10,7 +10,7 @@
 struct R86LocalBlock {
     R86LocalBlock *next;
     uint32_t base, handle, data, size, locks;
-    bool global, moveable;
+    bool global, moveable, clipboard_owned;
 };
 
 typedef enum { ALLOCATE, RELEASE, SIZE, LOCK, UNLOCK } Operation;
@@ -81,6 +81,45 @@ static void release(R86LocalBridge *b, R86LocalBlock **slot)
     free(block);
 }
 
+static R86LocalBlock **find_block(R86LocalBridge *b, uint32_t handle, bool global)
+{
+    R86LocalBlock **slot = &b->blocks;
+    while (*slot && ((*slot)->handle != handle || (*slot)->global != global)) slot = &(*slot)->next;
+    return slot;
+}
+
+uint8_t *r86_local_clipboard_span(R86LocalBridge *b, uint32_t handle, uint32_t *bytes)
+{
+    R86LocalBlock *block = *find_block(b, handle, true);
+    if (!block || !block->moveable || !block->data) return NULL;
+    *bytes = block->size;
+    return r86_process_span(b->platform->process, block->data, block->size, 1);
+}
+
+uint32_t r86_local_clipboard_copy(R86LocalBridge *b, const void *data, uint32_t bytes)
+{
+    uint32_t handle = allocate(b, true, 0x42, bytes);
+    if (!handle) return 0;
+    R86LocalBlock **slot = find_block(b, handle, true);
+    void *out = r86_process_span(b->platform->process, (*slot)->data, bytes, 1);
+    if (!out) { release(b, slot); return failed(b, 8); }
+    memcpy(out, data, bytes);
+    (*slot)->clipboard_owned = true;
+    return handle;
+}
+
+void r86_local_clipboard_adopt(R86LocalBridge *b, uint32_t handle)
+{
+    R86LocalBlock *block = *find_block(b, handle, true);
+    if (block) block->clipboard_owned = true;
+}
+
+void r86_local_clipboard_release(R86LocalBridge *b, uint32_t handle)
+{
+    R86LocalBlock **slot = find_block(b, handle, true);
+    if (*slot && (*slot)->clipboard_owned) release(b, slot);
+}
+
 void r86_local_close(R86LocalBridge *b)
 {
     while (b->blocks) release(b, &b->blocks);
@@ -108,8 +147,7 @@ static uint32_t unlock_block(R86LocalBridge *b, R86LocalBlock *block)
 static uint32_t existing(R86LocalBridge *b, const Export *api, uint32_t handle)
 {
     if (!handle && api->op == RELEASE) return 0;
-    R86LocalBlock **slot = &b->blocks;
-    while (*slot && ((*slot)->handle != handle || (*slot)->global != api->global)) slot = &(*slot)->next;
+    R86LocalBlock **slot = find_block(b, handle, api->global);
     if (!*slot) {
         b->platform->last_error = 6;
         return api->op == RELEASE ? handle : 0;
@@ -119,6 +157,7 @@ static uint32_t existing(R86LocalBridge *b, const Export *api, uint32_t handle)
     case LOCK: return lock_block(b, *slot);
     case UNLOCK: return unlock_block(b, *slot);
     default: /* LocalFree and GlobalFree can both free locked blocks. */
+        if ((*slot)->clipboard_owned) { b->platform->last_error = 6; return handle; }
         release(b, slot);
         return 0;
     }

@@ -5,6 +5,7 @@
 #include "crt_bridge.h"
 #include "file_bridge.h"
 #include "platform_bridge.h"
+#include "process_clipboard.h"
 #include "process_console.h"
 #include "process_event.h"
 #include "process_find.h"
@@ -40,6 +41,7 @@ typedef struct {
     R86MonitorBridge monitor;
     R86IconBridge icons;
     R86LocalBridge local;
+    R86Clipboard clipboard;
     R86MappingBridge mapping;
     R86Console console;
     R86FindBridge find;

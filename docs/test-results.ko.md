@@ -14,6 +14,8 @@ Windows RT 8.1(ARM32, 빌드 6.3.9600)의 Surface RT에서 런처 `7043baa`와 �
 
 ### 세 앱 사용성 시험
 
+Windows RT 8.1(ARM32, 빌드 6.3.9600)의 Surface RT에서 `a728255` 통합 직접 사용 시험은 부분 통과였습니다. 7-Zip 25.01은 런처에서 두 번 모두 코드 1로 종료했고 압축 파일과 복원 파일이 생성되지 않았습니다. 당시 수집기에는 7-Zip 오류 원문을 기록하는 항목이 없었습니다. Notepad2 4.2.25는 두 번 모두 `USER32!OpenClipboard`에서 중단됐고, 저장 바이트가 기대한 수정 내용과 달랐습니다. SumatraPDF 3.1.2는 기본 열람을 통과했으나 두 번째 문서 시험은 실패했습니다. 한 실행은 `GDI32!SetLayout`에서 중단됐고 다른 실행은 코드 0으로 종료했습니다. 보고서 SHA-256은 `ae3e91b7be5621a18a479189b3bdda3fa9765b7404d26bd2ec88ed9d5d87bb02`입니다.
+
 Windows RT 8.1(ARM32, 빌드 6.3.9600)의 Surface RT에서 `78f9588`로 SumatraPDF 3.1.2 데스크톱 시험 9단계를 모두 통과했습니다. 파일 메뉴에서 파일 선택 창을 열었다가 취소하고, 도구 모음에서 다시 열어 두 번째 문서의 파란 표시 5,270픽셀을 확인했습니다. 두 번째 창을 닫은 뒤 첫 문서에는 2쪽이 유지됐습니다. 뷰어와 시험 프로그램의 종료 코드는 모두 0이었고 보고서에는 `Samples: passed=1 total=1`이 기록됐습니다. 보고서 SHA-256은 `a5a46f7b7e8e512dbd680a41d5d7f85b9da2ce575d17a010062213e55a78d259`입니다. [Windows CI](https://github.com/che5ya/Rift86/actions/runs/49081958604)
 
 Windows x64의 Rift86과 네이티브 x86에서는 `00c5009`로 파일 메뉴에서 두 번째 PDF를 선택해 표시했습니다. Windows RT 8.1(ARM32, 빌드 6.3.9600)의 Surface RT에서는 SumatraPDF 3.1.2에서 2쪽을 표시하고 도구 모음으로 확대한 뒤 첫 파일 선택 창을 열었다가 취소했습니다. 두 번째 파일 메뉴 단축키로는 메뉴가 열리지 않았습니다. 시험 프로그램은 두 번째 PDF를 선택하기 전에 `[file-open-selected] BLOCKED`를 기록하고 코드 2로 종료했습니다. 뷰어 종료 코드는 0이었습니다. 보고서 SHA-256은 `1443c0dca4f30cb45fe9f4166085bb8cb7b1f6a229db88b4c060f321c4a2171d`입니다. [Windows CI](https://github.com/che5ya/Rift86/actions/runs/49078968682)

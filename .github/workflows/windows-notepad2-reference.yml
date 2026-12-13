@@ -10,6 +10,7 @@ on:
       - 'tests/build_windows_x64.cmd'
       - 'tests/test_window_instances.c'
       - 'tests/test_process_lookup_cli.py'
+      - 'tests/test_pe_desktop_apis.py'
       - 'tests/notepad2_driver.c'
       - 'tests/notepad2_release.json'
       - 'tests/licenses/**'
@@ -70,6 +71,10 @@ jobs:
         id: build
         shell: cmd
         run: call tests\build_windows_x64.cmd notepad2
+
+      - name: Compare native and guest Unicode clipboard and GDI layout
+        shell: cmd
+        run: python -B tests\test_pe_desktop_apis.py build\rift86-run.exe --host-clipboard
 
       - name: Verify scalar messages across two Windows threads
         shell: cmd

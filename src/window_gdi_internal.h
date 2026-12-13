@@ -25,14 +25,14 @@ struct R86GdiObject {
 #ifndef _WIN32
     uint32_t font_height, stock, selected_font, text_align, text_color, background_color, background_mode, map_mode;
     uint32_t selected_brush, brush_x, brush_y;
-    uint32_t selected_pen, pen_x, pen_y;
+    uint32_t selected_pen, pen_x, pen_y, layout;
 #endif
 };
 
 typedef enum {
     GET_DC, GET_WINDOW_DC, RELEASE_DC, CREATE_DC, DELETE_DC, CREATE_BITMAP, CREATE_FONT_A, CREATE_FONT_W,
     DEVICE_CAPS, STOCK, SELECT, DELETE_OBJECT, FONT_METRICS, TEXT_SIZE_A, TEXT_SIZE_W, TEXT_EXTENT_A, TEXT_EXTENT_W, TEXT_ALIGN, TEXT_COLOR, BACKGROUND_COLOR, BACKGROUND_MODE,
-    MAP_MODE, ENUM_FONT, LOAD_BITMAP, LOAD_BITMAP_RESOURCE, COPY_BITMAP, OBJECT_INFO,
+    MAP_MODE, SET_LAYOUT, ENUM_FONT, LOAD_BITMAP, LOAD_BITMAP_RESOURCE, COPY_BITMAP, OBJECT_INFO,
     CREATE_LIST, ADD_LIST_MASKED, DESTROY_LIST, DRAW_TEXT, CREATE_DIB, ICON_INFO, CREATE_ICON_INDIRECT
 } R86GdiOp;
 

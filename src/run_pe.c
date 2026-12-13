@@ -184,6 +184,7 @@ static int run_entry(const R86PeImage *image, int argc, char **argv, int trace, 
     imports.monitor.platform = &imports.platform;
     imports.icons.platform = &imports.platform;
     imports.local.platform = &imports.platform;
+    imports.clipboard = (R86Clipboard){.local=&imports.local, .window=&imports.window};
     imports.mapping.platform = &imports.platform;
     imports.gui.platform = &imports.platform;
     imports.tokens.platform = &imports.platform;
@@ -240,6 +241,7 @@ static int run_entry(const R86PeImage *image, int argc, char **argv, int trace, 
 done:
     r86_threads_close(&imports.threads);
     r86_gdiplus_close(&imports.gdiplus);
+    r86_clipboard_close(&imports.clipboard);
     r86_local_close(&imports.local);
     r86_resource_close(&imports.platform);
     r86_gui_close(&imports.gui);

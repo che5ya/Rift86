@@ -62,7 +62,11 @@ function Get-UsabilityError($record) {
 }
 
 function Get-UsabilityDiagnostics([string] $kit, $runs, [switch] $AcrossPackages) {
+    $archiveText = [string][char]0xd55c + [char]0xae00 + '.txt'
     $trials = @(
+        @{Name='7-Zip'; Exe='7zip\7za.exe'; Arguments=@(
+            ('a -t7z -y -bd -mmt=1 -mx=1 trial.7z "{0}" nested' -f $archiveText),
+            'x -y -bd -oextracted trial.7z')}
         @{Name='Notepad2'; Exe='Notepad2\Notepad2.exe'; Arguments=@('sample.txt', '"sample.txt"')}
         @{Name='SumatraPDF'; Exe='SumatraPDF\SumatraPDF.exe'; Arguments=@('-appdata settings -lang en -page 1 -view "single page" -zoom 100 "Rift86-pages.pdf"', '-restrict -appdata settings -lang en -page 1 -view "single page" -zoom 100 "Rift86-pages.pdf"')}
     )

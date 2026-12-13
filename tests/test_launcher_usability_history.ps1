@@ -20,9 +20,10 @@ function Add-XmlValue($parent, [string] $name, [string] $value) {
     return $node
 }
 
-function Add-RecordedRun([string] $kit, [string] $app, [string] $runtime, [string] $reason) {
+function Add-RecordedRun([string] $kit, [string] $app, [string] $runtime, [string] $reason,
+                         [string] $executable = "$app.exe") {
     $options = Add-XmlValue (Add-XmlValue $history.DocumentElement 'RunRecord' '') 'Options' ''
-    $exe = Join-Path $kit "$app/$app.exe"
+    $exe = Join-Path $kit "$app/$executable"
     [void] (Add-XmlValue $options 'Executable' $exe)
     [void] (Add-XmlValue $options 'WorkingFolder' (Split-Path -Parent $exe))
     [void] (Add-XmlValue $options 'StepLimit' '20000000')
@@ -42,6 +43,7 @@ try {
     Add-RecordedRun (Join-Path $trial 'Personal application') 'SumatraPDF' $oldRuntime 'Guest execution: private history marker'
     Add-RecordedRun $historical 'Notepad2' $oldRuntime 'Guest execution: unsupported call KERNEL32.dll!SearchPathW'
     Add-RecordedRun $removedKit 'SumatraPDF' $oldRuntime 'Guest execution: instruction limit reached'
+    Add-RecordedRun $removedKit '7zip' $oldRuntime 'Guest execution: archive test marker' '7za.exe'
     $history.Save((Join-Path $historyRoot 'history.xml'))
 
     foreach ($location in @($fresh, $standalone)) {
@@ -50,7 +52,8 @@ try {
         & $script -DiagnosticsOnly | Out-Null
         $report = Get-Content -LiteralPath (Join-Path $location 'diagnostics.txt') -Raw
         if ($report -cnotmatch 'unsupported call KERNEL32.dll!SearchPathW' -or
-            $report -cnotmatch 'instruction limit reached' -or $report -cnotmatch 'runtime=284057b') {
+            $report -cnotmatch 'instruction limit reached' -or $report -cnotmatch 'runtime=284057b' -or
+            $report -cnotmatch '(?s)\[7-Zip-diagnostic 1\].*archive test marker') {
             throw 'Missing earlier trial diagnostics when collecting from a new folder.'
         }
         if ($report -match 'private history marker|Personal application|Renamed first kit') {
@@ -60,7 +63,7 @@ try {
 
     . $Collector
     $current = Get-UsabilityDiagnostics $fresh @(Read-UsabilityRuns)
-    if (@($current | Where-Object { $_ -match 'no run in this folder' }).Count -ne 2) {
+    if (@($current | Where-Object { $_ -match 'no run in this folder' }).Count -ne 3) {
         throw 'The regular usability report must keep its current-kit scope.'
     }
     Write-Output 'PASS: prior trial history from a new or standalone folder, current-kit scope, and path privacy'

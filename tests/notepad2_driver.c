@@ -233,10 +233,14 @@ static int editor_interface(const Child *child)
         }
         Sleep(50);
     }
+    HMENU edit = GetSubMenu(GetMenu(child->window), 1);
+    DWORD_PTR observed;
+    if (!edit || !SendMessageTimeoutW(child->window, WM_INITMENUPOPUP, (WPARAM)edit, 1,
+                                     SMTO_ABORTIFHUNG | SMTO_BLOCK | SMTO_ERRORONEXIT, SAVE_MS, &observed) ||
+        !owns(child, child->window)) return 0;
     RECT box;
     if (!GetClientRect(child->editor, &box)) return 0;
     LPARAM point = MAKELPARAM(box.right - 18, 6); /* End of the first line, inside the editor. */
-    DWORD_PTR observed;
     if (!SendMessageTimeoutW(child->editor, WM_LBUTTONDOWN, MK_LBUTTON, point, SMTO_ABORTIFHUNG,
                              MESSAGE_MS, &observed) ||
         !SendMessageTimeoutW(child->editor, WM_LBUTTONUP, 0, point, SMTO_ABORTIFHUNG,
