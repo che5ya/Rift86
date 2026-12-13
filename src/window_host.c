@@ -134,6 +134,19 @@ static bool apply_client_cursor(const R86WindowHost *host, HWND window, UINT msg
     return true;
 }
 
+static int deliver_input(R86WindowHost *host, uint32_t message, uint32_t wp, uint32_t lp,
+                         uint32_t *result);
+
+static int toolbar_command(R86WindowHost *frame, WPARAM wp, LPARAM lp, uint32_t *result)
+{
+    if (frame->cls->input_class != INPUT_SUMATRA_FRAME || frame->parent ||
+        !wp || wp > UINT16_MAX || !lp) return 0;
+    R86WindowHost *toolbar = *attached((HWND)lp);
+    if (!r86_window_host_live(toolbar) || toolbar->control != R86_CONTROL_TOOLBAR ||
+        !toolbar->guest_hwnd || !IsChild(frame->window, toolbar->window)) return 0;
+    return deliver_input(frame, WM_COMMAND, (uint32_t)wp, toolbar->guest_hwnd, result);
+}
+
 static LRESULT CALLBACK control_proc(HWND window, UINT message, WPARAM wp, LPARAM lp,
                                      UINT_PTR id, DWORD_PTR data)
 {
@@ -169,6 +182,8 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wp, LPARAM
         } else {
             if (apply_client_cursor(host, window, message, wp, lp)) return TRUE;
             uint32_t value;
+            if (message == WM_COMMAND && toolbar_command(host, wp, lp, &value))
+                return (LRESULT)(int32_t)value;
             /* The focus peer is a native HWND. The editor treats it as external. */
             uintptr_t field = message == WM_SETFOCUS || message == WM_KILLFOCUS ? 0 : (uintptr_t)wp;
             if (r86_window_host_input(host, message, field, (uintptr_t)lp, &value))
@@ -356,6 +371,19 @@ static bool editor_owner(R86WindowHost *host)
     return !host->parent && host->cls->input_class == INPUT_NOTEPAD2;
 }
 
+static int deliver_input(R86WindowHost *host, uint32_t message, uint32_t wp, uint32_t lp,
+                         uint32_t *result)
+{
+    if (!host->accept_input || !host->input_ready || !host->input_ready()) return 0;
+    *result = 0;
+    if (!host->dispatching) {
+        host->dispatching = 1;
+        *result = host->callback(host->context, message, wp, lp);
+        host->dispatching = 0;
+    }
+    return 1;
+}
+
 static int viewer_input(R86WindowHost *host, uint32_t message, uintptr_t wp, uintptr_t lp,
                         uint32_t *result)
 {
@@ -365,14 +393,7 @@ static int viewer_input(R86WindowHost *host, uint32_t message, uintptr_t wp, uin
             parent->cls->input_class != INPUT_SUMATRA_FRAME || !viewer_canvas_message(message, wp, lp))
             return 0;
     } else if (parent || !viewer_frame_message(message, wp, lp)) return 0;
-    if (!host->input_ready || !host->input_ready()) return 0;
-    *result = 0;
-    if (!host->dispatching) {
-        host->dispatching = 1;
-        *result = host->callback(host->context, message, (uint32_t)wp, (uint32_t)lp);
-        host->dispatching = 0;
-    }
-    return 1;
+    return deliver_input(host, message, (uint32_t)wp, (uint32_t)lp, result);
 }
 
 int r86_window_host_input(R86WindowHost *host, uint32_t message, uintptr_t wp, uintptr_t lp,

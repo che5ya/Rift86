@@ -8,7 +8,8 @@
 #endif
 
 enum { CLIENT_RECT, WINDOW_RECT, INVALIDATE, MOVE, POSITION, SHOW, VISIBLE, UPDATE, TITLE, READ_TITLE, TITLE_LENGTH,
-       GET_SCROLL, SET_SCROLL, SHOW_SCROLL, SCROLL_POS, PLACEMENT, ZOOMED, ICONIC, SCROLL_WINDOW };
+       GET_SCROLL, SET_SCROLL, SHOW_SCROLL, SCROLL_POS, PLACEMENT, ZOOMED, ICONIC, SCROLL_WINDOW,
+       SCREEN_TO_CLIENT };
 static const struct { const char *name; unsigned words; } geometry[] = {
     [CLIENT_RECT] = {"GetClientRect", 2}, [WINDOW_RECT] = {"GetWindowRect", 2},
     [INVALIDATE] = {"InvalidateRect", 3}, [MOVE] = {"MoveWindow", 6},
@@ -19,7 +20,7 @@ static const struct { const char *name; unsigned words; } geometry[] = {
     [SET_SCROLL] = {"SetScrollInfo", 4}, [PLACEMENT] = {"GetWindowPlacement", 2},
     [SHOW_SCROLL] = {"ShowScrollBar", 3}, [SCROLL_POS] = {"GetScrollPos", 2},
     [ZOOMED] = {"IsZoomed", 1}, [ICONIC] = {"IsIconic", 1},
-    [SCROLL_WINDOW] = {"ScrollWindow", 5}
+    [SCROLL_WINDOW] = {"ScrollWindow", 5}, [SCREEN_TO_CLIENT] = {"ScreenToClient", 2}
 };
 
 static int fault(uint32_t *value, uint32_t address)
@@ -66,6 +67,28 @@ static int invalidate(R86Window *w, const uint32_t *a, uint32_t *value)
 #else
     *value = 1; /* The headless backend has no drawing surface. */
 #endif
+    return 1;
+}
+
+static int screen_to_client(R86Window *w, uint32_t va, uint32_t *value)
+{
+    uint8_t *out = r86_process_span(w->bridge->process, va, 8, 1);
+    if (!out) return fault(value, va);
+    uint32_t x = pe_u32(out), y = pe_u32(out + 4);
+#ifdef _WIN32
+    POINT point = {(int32_t)x, (int32_t)y};
+    if (!ScreenToClient(w->host.window, &point)) return 1;
+    x = (uint32_t)point.x;
+    y = (uint32_t)point.y;
+#else
+    for (; w; w = r86_window_lookup(w->bridge, w->parent)) {
+        x -= (uint32_t)w->x;
+        y -= (uint32_t)w->y;
+    }
+#endif
+    r86_put_u32(out, x);
+    r86_put_u32(out + 4, y);
+    *value = 1;
     return 1;
 }
 
@@ -261,6 +284,7 @@ int r86_window_geometry(R86WindowBridge *b, const char *name, uint32_t args_va,
     uint32_t a[7];
     for (unsigned i = 0; i < words; ++i) a[i] = pe_u32(args + i * 4);
     if (op == CLIENT_RECT || op == WINDOW_RECT) return rectangle(w, op == CLIENT_RECT, a[1], value);
+    if (op == SCREEN_TO_CLIENT) return screen_to_client(w, a[1], value);
     if (op == INVALIDATE) return invalidate(w, a, value);
     if (op == TITLE) return r86_window_write_text(w, a[1], value);
     if (op == READ_TITLE) return r86_window_read_text(w, a[1], a[2], value);

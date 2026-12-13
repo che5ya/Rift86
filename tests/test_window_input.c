@@ -7,6 +7,7 @@
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <commctrl.h>
 #endif
 
 enum {
@@ -149,6 +150,25 @@ static void native_input(R86WindowHost *editor)
     assert(calls == before + 1 && recipient == editor);
     assert(last_message == SCI_CHAR_AT && last_wp == 7 && last_lp == 0);
 }
+
+static void native_toolbar(R86WindowHost *frame, R86WindowHost *orphan)
+{
+    InitCommonControls();
+    R86WindowHostClass cls = {0};
+    R86WindowHost toolbar = {0};
+    R86WindowPlacement p = {.parent = frame, .style = 0x40000000u, .control = R86_CONTROL_TOOLBAR};
+    r86_window_host_control_class(&cls);
+    assert(r86_window_host_create(&toolbar, &cls, &p, NULL, NULL));
+    toolbar.guest_hwnd = 0x10052;
+    unsigned before = calls;
+    LRESULT result = SendMessageW(frame->window, WM_COMMAND, 3012, (LPARAM)toolbar.window);
+    assert((uint32_t)result == callback_result && calls == before + 1 && recipient == frame);
+    assert(last_message == WM_COMMAND && last_wp == 3012 && last_lp == toolbar.guest_hwnd);
+    SendMessageW(frame->window, WM_COMMAND, 3012, (LPARAM)orphan->window);
+    SendMessageW(frame->window, WM_COMMAND, 0x10000 | 3012, (LPARAM)toolbar.window);
+    assert(calls == before + 1);
+    assert(r86_window_host_destroy(&toolbar));
+}
 #endif
 
 static void exercise_main(const char *name, R86WindowHostClass *editor_class)
@@ -238,9 +258,22 @@ static void viewer_input(void)
     frame.accept_input = canvas.accept_input = orphan.accept_input = 1;
     delivered(&canvas, 0x0f, 0, 0); /* WM_PAINT */
     delivered(&canvas, 5, 0, 0x006400ac); /* WM_SIZE */
+    delivered(&frame, 5, 2, 0x02d00556); /* WM_SIZE, SIZE_MAXIMIZED */
+    delivered(&frame, 0x100, 0x22, 0x00510001); /* Page Down */
+    delivered(&frame, WM_CHAR_ID, '+', 1);
+    delivered(&frame, 0x020a, 0xff880000u, 0x012cffec); /* Down one wheel notch. */
+    delivered(&canvas, 0x0201, 1, 0x0014000a); /* Left mouse button. */
+    delivered(&canvas, 0x020a, 0x00780008, 0x00960064); /* Ctrl+wheel. */
     delivered(&frame, WM_COMMAND_ID, 430, 0);
     delivered(&frame, WM_CLOSE_ID, 0, 0);
+#ifdef _WIN32
+    native_toolbar(&frame, &orphan);
+#endif
     rejected(&frame, WM_COMMAND_ID, 430, 1);
+    rejected(&frame, 5, 5, 0x02d00556);
+    rejected(&frame, 0x100, 0x22, 0);
+    rejected(&canvas, 0x0115, 0, 1); /* Native scrollbar HWND needs translation. */
+    rejected(&canvas, 0x0240, 1, 1); /* WM_TOUCH carries a native handle. */
     rejected(&canvas, 0x0f, 1, 0);
     rejected(&canvas, 0x0f, 0, 1);
     rejected(&orphan, 0x0f, 0, 0);

@@ -1,6 +1,7 @@
 /* Drive the pinned SumatraPDF viewer through its Windows UI. */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <commctrl.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <wchar.h>
@@ -152,6 +153,37 @@ static unsigned wait_for_page(Viewer *viewer, unsigned page, unsigned minimum)
     return 0;
 }
 
+static int resize_viewer(const Viewer *viewer)
+{
+    RECT before, frame = {0}, canvas = {0};
+    if (!GetClientRect(viewer->canvas, &before) || !ShowWindowAsync(viewer->frame, SW_MAXIMIZE)) return 0;
+    ULONGLONG start = GetTickCount64();
+    do {
+        if (!GetClientRect(viewer->frame, &frame) || !GetClientRect(viewer->canvas, &canvas)) return 0;
+        if (IsZoomed(viewer->frame) && canvas.right >= frame.right - 32 &&
+            canvas.bottom >= frame.bottom - 160 && canvas.right > before.right)
+            break;
+        Sleep(100);
+    } while (GetTickCount64() - start < OPEN_MS && WaitForSingleObject(viewer->process, 0) == WAIT_TIMEOUT);
+    printf("Resize: before=%ldx%ld frame=%ldx%ld canvas=%ldx%ld\n",
+           before.right, before.bottom, frame.right, frame.bottom, canvas.right, canvas.bottom);
+    return IsZoomed(viewer->frame) && canvas.right >= frame.right - 32 &&
+           canvas.bottom >= frame.bottom - 160 && canvas.right > before.right;
+}
+
+static BOOL CALLBACK report_toolbar(HWND hwnd, LPARAM data)
+{
+    (void)data;
+    if (!is_class(hwnd, TOOLBARCLASSNAMEW)) return TRUE;
+    RECT size = {0};
+    GetClientRect(hwnd, &size);
+    DWORD_PTR buttons = 0;
+    SendMessageTimeoutW(hwnd, TB_BUTTONCOUNT, 0, 0, SMTO_ABORTIFHUNG | SMTO_BLOCK, MESSAGE_MS, &buttons);
+    printf("Toolbar: visible=%d size=%ldx%ld buttons=%lu\n", IsWindowVisible(hwnd) != 0,
+           size.right, size.bottom, (unsigned long)buttons);
+    return TRUE;
+}
+
 static int request_close(const Viewer *viewer)
 {
     DWORD owner = 0;
@@ -205,21 +237,28 @@ static int workflow(const wchar_t *runner, const wchar_t *guest)
 {
     static const wchar_t pdf[] = L"Rift86-pages.pdf";
     static const char *const steps[] = {
-        "open", "page-count", "page-2", "zoom", "page-3", "close", "reopen"
+        "open", "resize", "page-count", "page-2", "keyboard-zoom", "zoom", "page-3", "close", "reopen"
     };
     Viewer v = {0};
     unsigned completed = 0;
     if (!launch(&v, runner, guest, pdf) || !wait_for_page(&v, 1, 64)) goto blocked;
     puts("[open] PASS");
     ++completed;
+    if (!resize_viewer(&v) || !wait_for_page(&v, 1, 64)) goto blocked;
+    puts("[resize] PASS");
+    EnumChildWindows(v.frame, report_toolbar, 0);
+    ++completed;
     if (!send(v.frame, WM_COMMAND, LAST_PAGE, 0) || !wait_for_page(&v, 3, 64)) goto blocked;
     puts("[page-count] PASS (3)");
     ++completed;
     if (!send(v.frame, WM_COMMAND, FIRST_PAGE, 0) || !wait_for_page(&v, 1, 64) ||
-        !send(v.frame, WM_COMMAND, NEXT_PAGE, 0)) goto blocked;
+        !send(v.frame, WM_KEYDOWN, VK_NEXT, 0x01510001)) goto blocked;
     unsigned baseline = wait_for_page(&v, 2, 64);
     if (!baseline) goto blocked;
-    puts("[page-2] PASS");
+    puts("[page-2] PASS (Page Down)");
+    ++completed;
+    if (!send(v.frame, WM_CHAR, '+', 1) || !wait_for_page(&v, 2, baseline + baseline / 4)) goto blocked;
+    puts("[keyboard-zoom] PASS (+)");
     ++completed;
     if (!send(v.frame, WM_COMMAND, ZOOM_200, 0) ||
         !wait_for_page(&v, 2, baseline * 3)) goto blocked;

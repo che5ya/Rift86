@@ -32,6 +32,11 @@ static bool size_message(uintptr_t wp, uintptr_t lp)
     return wp <= 4 && packed_dword(lp);
 }
 
+static bool key_message(uintptr_t wp, uintptr_t lp)
+{
+    return wp <= UINT16_MAX && packed_dword(lp) && (lp & UINT16_MAX);
+}
+
 /* Scintilla accepts paint, layout and input messages with scalar fields. */
 static bool editor_message(uint32_t message, uintptr_t wp, uintptr_t lp)
 {
@@ -40,7 +45,7 @@ static bool editor_message(uint32_t message, uintptr_t wp, uintptr_t lp)
     case 0x0007: case 0x0008: /* WM_SETFOCUS / WM_KILLFOCUS, peer stripped by the host. */
     case 0x000f: case 0x02a3: return !wp && !lp; /* WM_PAINT / WM_MOUSELEAVE */
     case 0x0100: case 0x0101: case 0x0102: case 0x0104: case 0x0105:
-        return wp <= UINT16_MAX && packed_dword(lp) && (lp & UINT16_MAX);
+        return key_message(wp, lp);
     case 0x0200: case 0x0201: case 0x0202: case 0x0203: case 0x0204: case 0x0205:
         return wp <= UINT16_MAX && packed_dword(lp); /* Buttons and client coordinates. */
     case 0x020a:
@@ -78,13 +83,27 @@ static bool main_message(uint32_t message, uintptr_t wp, uintptr_t lp)
 
 static bool viewer_canvas_message(uint32_t message, uintptr_t wp, uintptr_t lp)
 {
-    if (message == 0x0f) return !wp && !lp; /* WM_PAINT */
-    return message == 5 && size_message(wp, lp); /* WM_SIZE */
+    switch (message) {
+    case 0x0005: return size_message(wp, lp); /* WM_SIZE */
+    case 0x000f: return !wp && !lp; /* WM_PAINT */
+    case 0x0200: case 0x0201: case 0x0202: case 0x0203: /* Mouse move and left button. */
+        return wp <= UINT16_MAX && packed_dword(lp);
+    case 0x020a: case 0x020e: return packed_dword(wp) && packed_dword(lp); /* Wheel */
+    case 0x0114: case 0x0115: return packed_dword(wp) && !lp; /* Window scrollbars */
+    default: return false;
+    }
 }
 
 static bool viewer_frame_message(uint32_t message, uintptr_t wp, uintptr_t lp)
 {
-    return !lp && ((message == 0x10 && !wp) || (message == 0x111 && wp <= 0x1ffff));
+    switch (message) {
+    case 0x0005: return size_message(wp, lp); /* WM_SIZE */
+    case 0x0010: return !wp && !lp; /* WM_CLOSE */
+    case 0x0100: case 0x0101: case 0x0102: return key_message(wp, lp);
+    case 0x0111: return wp <= 0x1ffff && !lp; /* Menu and accelerator commands */
+    case 0x020a: case 0x020e: return packed_dword(wp) && packed_dword(lp);
+    default: return false;
+    }
 }
 
 #endif

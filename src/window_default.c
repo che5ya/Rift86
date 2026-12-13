@@ -27,9 +27,9 @@ static int scalar_message(uint32_t msg, uint32_t lp)
     case 0x001c: /* WM_ACTIVATEAPP: thread ID */
     case 0x0084: /* WM_NCHITTEST */
     case 0x0200: /* WM_MOUSEMOVE */
-    case 0x0201: case 0x0202: /* WM_LBUTTONDOWN / WM_LBUTTONUP */
+    case 0x0201: case 0x0202: case 0x0203: /* Left button */
     case 0x0204: case 0x0205: /* WM_RBUTTONDOWN / WM_RBUTTONUP */
-    case 0x020a: /* WM_MOUSEWHEEL */
+    case 0x020a: case 0x020e: /* WM_MOUSEWHEEL / WM_MOUSEHWHEEL */
     case 0x02a3: /* WM_MOUSELEAVE */
     case 0x031e: /* WM_DWMCOMPOSITIONCHANGED */
         return 1;

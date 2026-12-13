@@ -590,6 +590,11 @@ int main(void)
     assert(invoke("GetClientRect", (uint32_t[]){child,BASE+0x300}, 2));
     assert(pe_u32(ram+0x300) == 0 && pe_u32(ram+0x304) == 0);
     assert(pe_u32(ram+0x308) == 100 && pe_u32(ram+0x30c) == 100);
+    assert(invoke("GetWindowRect", (uint32_t[]){child,BASE+0x300}, 2));
+    r86_put_u32(ram+0x300, pe_u32(ram+0x300) - 3);
+    r86_put_u32(ram+0x304, pe_u32(ram+0x304) + 5);
+    assert(invoke("ScreenToClient", (uint32_t[]){child,BASE+0x300}, 2));
+    assert((int32_t)pe_u32(ram+0x300) == -3 && pe_u32(ram+0x304) == 5);
     assert(!invoke("GetClientRect", (uint32_t[]){0,BASE+0x300}, 2));
     r86_put_u32(ram, child);
     r86_put_u32(ram+4, BASE+sizeof ram-15);

@@ -4,11 +4,11 @@
 #include "pe_bytes.h"
 
 #include <string.h>
-enum { GET_CLASS, SET_CLASS, GET_FOCUS, SET_FOCUS, HIDE_CARET, SHOW_CARET, GET_FOREGROUND,
+enum { GET_CLASS, SET_CLASS, GET_FOCUS, SET_FOCUS, HIDE_CARET, SHOW_CARET, GET_FOREGROUND, GET_CAPTURE,
        MESSAGE_TIME, KEY_STATE, CAPTURE, RELEASE_CAPTURE, CREATE_CARET, DESTROY_CARET, CARET_POSITION };
 static const struct { const char *name; unsigned words; } input_api[] = {
     {"GetClassLongW", 2}, {"SetClassLongW", 3}, {"GetFocus", 0},
-    {"SetFocus", 1}, {"HideCaret", 1}, {"ShowCaret", 1}, {"GetForegroundWindow", 0},
+    {"SetFocus", 1}, {"HideCaret", 1}, {"ShowCaret", 1}, {"GetForegroundWindow", 0}, {"GetCapture", 0},
     {"GetMessageTime", 0}, {"GetKeyState", 1}, {"SetCapture", 1}, {"ReleaseCapture", 0},
     {"CreateCaret", 4}, {"DestroyCaret", 0}, {"SetCaretPos", 2}
 };
@@ -77,6 +77,7 @@ static uint32_t focus(R86WindowBridge *b, R86Window *w, unsigned op)
     if (op == GET_FOCUS) return focus_id(b, GetFocus());
     if (op == SET_FOCUS) return focus_id(b, SetFocus(native));
     if (op == GET_FOREGROUND) return focus_id(b, GetForegroundWindow());
+    if (op == GET_CAPTURE) return focus_id(b, GetCapture());
     return (op == HIDE_CARET ? HideCaret(native) : ShowCaret(native)) != 0;
 #else
     if (op != GET_FOCUS && op != SET_FOCUS) return 0;
