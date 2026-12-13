@@ -243,13 +243,20 @@ static HWND open_options(HWND frame)
     if (!PostMessageW(frame, WM_COMMAND, SUMATRA_OPTIONS, 0)) return NULL;
     HWND dialog = wait_for_dialog(frame);
     wchar_t title[80] = {0};
-    if (dialog) GetWindowTextW(dialog, title, ARRAYSIZE(title));
-    printf("Options dialog: visible=%d title=\"%ls\"\n", dialog != NULL, title);
-    if (wcscmp(title, L"SumatraPDF Options")) {
-        if (dialog) dismiss_dialog(frame, dialog, IDCANCEL);
-        return NULL;
+    ULONGLONG start = GetTickCount64();
+    /* USER32 can show the resource caption before the guest changes it in WM_INITDIALOG. */
+    while (dialog && IsWindow(dialog)) {
+        GetWindowTextW(dialog, title, ARRAYSIZE(title));
+        if (!wcscmp(title, L"SumatraPDF Options")) {
+            printf("Options dialog: visible=1 title=\"%ls\"\n", title);
+            return dialog;
+        }
+        if (GetTickCount64() - start >= INPUT_WAIT_MS) break;
+        Sleep(100);
     }
-    return dialog;
+    printf("Options dialog: initialization timed out, last title=\"%ls\"\n", title);
+    if (dialog && IsWindow(dialog)) dismiss_dialog(frame, dialog, IDCANCEL);
+    return NULL;
 }
 
 static int combo_value(HWND dialog, int id, UINT message, WPARAM selection)

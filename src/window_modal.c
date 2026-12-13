@@ -112,7 +112,7 @@ static int dialog_box(R86WindowBridge *b, const uint8_t *a, uint32_t *value)
     if (b->trace) fprintf(stderr, "stage=dialog status=begin id=%u bytes=%u\n", id, resource.size);
     int status = open_modal(&dialog, data, resource.size, value);
     if (b->trace) fprintf(stderr, "stage=dialog status=end id=%u result=0x%08x error=%u\n",
-                          id, *value, *b->last_error);
+                          id, *value, status == 1 && *value == UINT32_MAX ? *b->last_error : 0);
     return status;
 #else
     *value = 2; /* On a headless host the user cancels. */
