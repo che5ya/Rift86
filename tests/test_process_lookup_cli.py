@@ -68,6 +68,19 @@ def file_type_fixture():
     return image(['GetStdHandle', 'GetFileType', 'GetLastError'], code)
 
 
+def environment_lookup_fixture():
+    name = 'RIFT86_ABSENT_VAR_4286'
+    narrow = SOURCE + 0x40
+    # Check both Win32 imports on a missing variable, with output and size queries.
+    code = b'\x89\x25' + dword(va(DEST + 4))  # MOV [saved_stack], ESP
+    for slot, name_va, dest, units in ((0, va(SOURCE), va(DEST), 2), (1, va(narrow), 0, 0)):
+        code += call(slot, name_va, dest, units) + guard(0, 1)
+        code += call(2) + guard(203, 2)  # ERROR_ENVVAR_NOT_FOUND
+        code += b'\x3b\x25' + dword(va(DEST + 4)) + b'\x74\x06' + return_value(3)
+    return image(['GetEnvironmentVariableW', 'GetEnvironmentVariableA', 'GetLastError'], code,
+                 [(SOURCE, (name + '\0').encode('utf-16-le')), (narrow, (name + '\0').encode('ascii'))])
+
+
 def module_name_fixture():
     output = 0xe0  # 260 bytes from here fit inside the writable data section.
     code = call(0, 0, va(output), 260)
@@ -270,6 +283,9 @@ class ProcessLookupTests(unittest.TestCase):
 
     def test_file_type_for_redirected_stdin_and_invalid_handle(self):
         self.check(file_type_fixture(), stdin=subprocess.DEVNULL)
+
+    def test_environment_lookup_reports_an_absent_variable(self):
+        self.check(environment_lookup_fixture())
 
     def test_ansi_module_path_and_truncation(self):
         self.check(module_name_fixture())

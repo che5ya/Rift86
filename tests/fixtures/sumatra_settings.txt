@@ -1,0 +1,7 @@
+CheckForUpdates = false
+RememberOpenedFiles = false
+RememberStatePerDocument = false
+RestoreSession = false
+UseTabs = true
+ShowToolbar = true
+ShowStartPage = false

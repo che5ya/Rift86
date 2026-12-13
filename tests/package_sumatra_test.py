@@ -35,8 +35,9 @@ from test_pe_x87 import (
     x87_fixture,
 )
 from test_process_lookup_cli import (
-    dynamic_tls_fixture, file_type_fixture, full_path_fixture, library_search_fixture, locale_compare_fixture, locale_map_fixture,
-    module_name_fixture, slist_fixture, string_type_fixture, system_directory_fixture, user_locale_fixture,
+    dynamic_tls_fixture, environment_lookup_fixture, file_type_fixture, full_path_fixture, library_search_fixture,
+    locale_compare_fixture, locale_map_fixture, module_name_fixture, slist_fixture, string_type_fixture,
+    system_directory_fixture, user_locale_fixture,
 )
 from test_window_cli import window_fixture
 
@@ -44,6 +45,10 @@ from test_window_cli import window_fixture
 ROOT = Path(__file__).resolve().parent.parent
 TESTS = ROOT / "tests"
 BUILD = ROOT / "build"
+
+
+def viewer_settings():
+    return (TESTS / "fixtures" / "sumatra_settings.txt").read_text(encoding="ascii").replace("\n", "\r\n").encode("ascii")
 
 
 def sample_pdf():
@@ -99,6 +104,7 @@ def main():
         files[name] = (ROOT / name).read_bytes()
     files["build-info.txt"] = ("\r\n".join(report) + "\r\n").encode("utf-8")
     files["Rift86-pages.pdf"] = sample_pdf()
+    files["SumatraPDF-settings.txt"] = viewer_settings()
     files["window-control.exe"] = window_fixture()
     files["tls-control.exe"] = tls_fixture()
     files["cfg-control.exe"] = cfg_fixture()
@@ -153,6 +159,7 @@ def main():
     files["window-timer-control.exe"] = timer_fixture()
     files["mapping-control.exe"] = mapping_fixture()
     files["mapped-dib-control.exe"] = dib_fixture()
+    files["environment-lookup-control.exe"] = environment_lookup_fixture()
     for source, name in (("sumatra_test.cmd", "run-test.cmd"), ("sumatra_release.ps1", "get-guest.ps1")):
         files[name] = (TESTS / source).read_text(encoding="ascii").replace("\n", "\r\n").encode("ascii")
     files["SHA256.txt"] = "".join(

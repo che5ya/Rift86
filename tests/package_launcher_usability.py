@@ -10,7 +10,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from package_launcher import managed_flags
 from package_notepad2_test import FIRST, SAVED, assert_machine, sha, verify
 from package_sevenzip_test import verified_bytes
-from package_sumatra_test import sample_pdf
+from package_sumatra_test import sample_pdf, viewer_settings
 from test_sevenzip_workflow import INPUTS
 
 TESTS = Path(__file__).resolve().parent
@@ -85,6 +85,7 @@ def trial_files():
     files = {name: lines((TESTS / source).read_text(encoding="ascii"), "ascii") for name, source in scripts.items()}
     files.update({
         "SumatraPDF/Rift86-pages.pdf": sample_pdf(),
+        "SumatraPDF/settings/SumatraPDF-settings.txt": viewer_settings(),
         "SumatraPDF-arguments.txt": PDF_ARGUMENTS.encode("ascii"),
         "usability-inputs.json": lines(json.dumps({
             "archiveText": {"path": "7zip/extracted/한글.txt", "sha256": sha(INPUTS["한글.txt"])},

@@ -22,15 +22,7 @@ mkdir "%trial%" >>"%report%" 2>&1 || goto :setup
 pushd "%trial%" || goto :setup
 copy /y "%kit%\Rift86-pages.pdf" . >nul || goto :bad_trial
 mkdir settings || goto :bad_trial
-(
-echo CheckForUpdates = false
-echo RememberOpenedFiles = false
-echo RememberStatePerDocument = false
-echo RestoreSession = false
-echo UseTabs = true
-echo ShowToolbar = true
-echo ShowStartPage = false
-)>settings\SumatraPDF-settings.txt
+copy /y "%kit%\SumatraPDF-settings.txt" settings\SumatraPDF-settings.txt >nul || goto :bad_trial
 
 if not "%route%"=="Rift86" goto :tls_native
 "%kit%\rift86-run.exe" --trace --process nonexistent-rift86-control.exe <nul >missing.log 2>&1
@@ -282,6 +274,7 @@ call :control network-path-control 78
 call :control window-timer-control 79
 call :control mapping-control 80
 call :control mapped-dib-control 81
+call :control environment-lookup-control 49
 
 :obtain
 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%kit%\get-guest.ps1" >>"%report%" 2>&1

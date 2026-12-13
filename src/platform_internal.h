@@ -8,7 +8,9 @@ typedef enum {
 #define TIME_API SYSTEM
 #define TEMP_API SYSTEM
 #define FILE_API SYSTEM
+#define ENV_API SYSTEM
 #include "platform_apis.inc"
+#undef ENV_API
 #undef TIME_API
 #undef TEMP_API
 #undef FILE_API
@@ -32,6 +34,7 @@ uint32_t r86_platform_file(R86PlatformCall *call);
 uint32_t r86_platform_file_meta(R86PlatformCall *call);
 uint32_t r86_platform_file_handle(R86PlatformCall *call, uint32_t id, uintptr_t *native);
 uint32_t r86_platform_system(R86PlatformCall *call);
+uint32_t r86_platform_environment(R86PlatformCall *call);
 uint32_t r86_platform_copy_module_name(R86PlatformCall *call, uint32_t source, unsigned width);
 uint32_t r86_platform_current_id(bool thread);
 #endif

@@ -98,6 +98,28 @@ static void environment_strings(void)
     assert(value == BASE + 32);
 }
 
+static void environment_lookup(void)
+{
+    assert(setenv("RIFT86_PLATFORM_TEST", "host-only", 1) == 0);
+    wide(PATH, "RIFT86_PLATFORM_TEST");
+    strcpy((char *)ram + COUNT, "RIFT86_PLATFORM_TEST");
+    memset(ram + DATA, 0xcc, 4);
+    assert(!call("GetEnvironmentVariableW", 3, (uint32_t[]){BASE + PATH, BASE + DATA, 2}));
+    assert(call("GetLastError", 0, NULL) == 203 && pe_u32(ram + DATA) == 0xcccccccc);
+    assert(!call("GetEnvironmentVariableA", 3, (uint32_t[]){BASE + COUNT, 0, 0}));
+    assert(call("GetLastError", 0, NULL) == 203);
+    assert(!call("GetEnvironmentVariableW", 3, (uint32_t[]){0, 0, 0}));
+    assert(call("GetLastError", 0, NULL) == 87);
+
+    const uint32_t end = BASE + sizeof ram;
+    memset(ram + sizeof ram - 2, 'x', 2);
+    r86_put_u32(ram + FRAME, end - 2);
+    uint32_t argc = 3, value = 0;
+    assert(r86_platform_dispatch(&platform, "GetEnvironmentVariableW", BASE + FRAME, &argc, &value) == -1);
+    assert(value == end);
+    assert(unsetenv("RIFT86_PLATFORM_TEST") == 0);
+}
+
 static void rename_delete_test(void)
 {
     enum { NEW_NAME = 0x600 };
@@ -206,6 +228,7 @@ int main(void)
     platform = (R86PlatformBridge){.process = &process, .image = &image, .files = &files};
     system_calls();
     environment_strings();
+    environment_lookup();
     file_calls();
     uint32_t n = 1, value;
     r86_put_u32(ram + FRAME, BASE + 32);

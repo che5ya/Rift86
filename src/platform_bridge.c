@@ -13,7 +13,9 @@ static const Export exports[] = {
 #define TIME_API(name, argc) {#name, argc, r86_platform_time},
 #define TEMP_API(name, argc) {#name, argc, r86_platform_temp},
 #define FILE_API(name, argc) {#name, argc, r86_platform_file},
+#define ENV_API(name, argc) {#name, argc, r86_platform_environment},
 #include "platform_apis.inc"
+#undef ENV_API
 #undef TIME_API
 #undef TEMP_API
 #undef FILE_API

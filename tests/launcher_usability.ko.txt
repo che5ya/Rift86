@@ -28,7 +28,7 @@ Notepad2 4.2.25 (열기 → 편집 → 저장 → 다시 열기)
 SumatraPDF 3.1.2 (세 쪽 보기 → 확대)
 
 - 먼저 환경설정 → 고급 옵션에서 디버그 모드를 켭니다. SumatraPDF\SumatraPDF.exe를 고르고 명령 한도에 160000000을 입력합니다. 이 값은 앞서 Surface RT에서 같은 PDF 시험을 통과한 값입니다.
-- SumatraPDF-arguments.txt에 들어 있는 아래 한 줄을 통째로 복사해 실행 인수 칸에 붙여넣습니다.
+- SumatraPDF-arguments.txt를 Windows 메모장에서 열어 Ctrl+A, Ctrl+C를 누릅니다. 런처의 실행 인수 칸에서도 Ctrl+A를 누른 뒤 Ctrl+V로 붙여넣습니다. 작업 폴더는 SumatraPDF 폴더입니다. 자동 시험과 같은 PDF 설정이 들어 있습니다.
 
   -restrict -appdata settings -lang en -page 1 -view "single page" -zoom 100 "Rift86-pages.pdf"
 

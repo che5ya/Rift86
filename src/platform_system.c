@@ -234,29 +234,6 @@ uint32_t r86_platform_current_id(bool thread)
 #endif
 }
 
-static uint32_t expand_environment(R86PlatformCall *c)
-{
-    /* The guest process begins with an empty environment and offers no Win32
-     * environment mutation API. Every %name% therefore remains literal. */
-    uint32_t source = c->a[0], dest = c->a[1], units = 0;
-    if (!source) { c->bridge->last_error = 87; return 0; }
-    const uint8_t *in = r86_platform_range(c, source, 2, false);
-    if (!in) return 0;
-    const uint8_t *ch = in;
-    while (pe_u16(ch)) {
-        ++units;
-        ch = r86_platform_range(c, source + 2 * units, 2, false);
-        if (!ch) return 0;
-    }
-    ++units;
-    if (!dest || c->a[2] < units) return units;
-    size_t bytes = 2u * units;
-    uint8_t *out = r86_platform_range(c, dest, bytes, true);
-    if (!out) return 0;
-    memmove(out, in, bytes);
-    return units; /* Includes the terminating WCHAR. */
-}
-
 static uint32_t windows_directory(R86PlatformCall *c, bool system)
 {
     /* Both directory names resolve inside the runner's virtual R: drive. */
@@ -295,12 +272,6 @@ uint32_t r86_platform_system(R86PlatformCall *c)
     case R86P_GetVersionExW: return version_ex(c);
     case R86P_VerifyVersionInfoW: return verify_version(c);
     case R86P_GetCommandLineW: return c->bridge->process->command_line_w;
-    case R86P_GetEnvironmentStringsW: return r86_process_alloc_environment(c->bridge->process);
-    case R86P_FreeEnvironmentStringsW:
-        if (r86_process_free_environment(c->bridge->process, c->a[0])) return 1;
-        c->bridge->last_error = 87;
-        return 0;
-    case R86P_ExpandEnvironmentStringsW: return expand_environment(c);
     case R86P_GetModuleFileNameW:
         return r86_platform_copy_module_name(c, c->bridge->process->module_name_w, 2);
     case R86P_GetWindowsDirectoryW: return windows_directory(c, false);

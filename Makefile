@@ -15,7 +15,7 @@ pe_sources := src/pe_resources.c src/pe_config.c src/pe_tls.c src/import_catalog
 pe_headers := src/pe_resources.h src/pe_config.h src/pe_tls.h src/notepad2_imports.inc src/sumatra_imports.inc src/import_catalog.h src/pe32.h src/pe_bytes.h src/pe_imports.h src/pe_reloc.h \
               src/file_imports.h src/window_imports.h src/oleaut_imports.h
 process_sources := src/process.c src/process_args.c src/process_user.c src/crt_bridge.c src/msvcp60_bridge.c src/msvcp60_string.c \
-                   src/crt_memory.c src/crt_sort.c src/crt_scan.c src/crt_stdio.c src/platform_bridge.c src/platform_system.c \
+                   src/crt_memory.c src/crt_sort.c src/crt_scan.c src/crt_stdio.c src/platform_bridge.c src/platform_system.c src/platform_environment.c \
                    src/platform_file.c src/platform_file_meta.c src/platform_host.c src/platform_path.c src/platform_disk.c src/platform_mutate.c src/platform_temp.c \
                    src/process_lookup.c src/process_mapping.c src/process_codepage.c src/process_system.c src/process_time.c src/process_console.c src/process_kernel.c \
                    src/process_find.c src/process_find_host.c src/process_token.c src/process_event.c src/event_host.c src/process_gui.c src/process_resource.c src/process_startup.c \
