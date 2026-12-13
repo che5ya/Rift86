@@ -33,7 +33,7 @@ SumatraPDF 3.1.2
   -appdata settings -lang en -page 1 -view "single page" -zoom 100 "Rift86-pages.pdf"
 
 - Maximize the window and verify the grey document area widens. Check whether the toolbar is visible and use Page Down and + to verify keyboard navigation and zoom. Verify red, green and blue marks on pages 1, 2 and 3, then try the toolbar's zoom button. Close the window and wait for the run to end. In Recent runs, select the SumatraPDF run and choose Run again to reopen the PDF.
-- Close the viewer and run check-sumatra-ui.cmd once if included. Keep the window visible and leave the mouse and keyboard free. The driver opens File and verifies that Open is enabled. It clicks the next-page and zoom-in buttons and checks the rendered page. It cancels the file picker once, then uses it to open a second sample and checks that a blue marker appears. Results appear in sumatra-ui-check.txt.
+- Close the viewer and run check-sumatra-ui.cmd once if included. Keep the window visible and leave the mouse and keyboard free. The driver opens File and verifies that Open is enabled. It clicks the next-page and zoom-in buttons and checks the rendered page. It cancels the file picker opened from the menu, then opens the second sample from the toolbar and checks its blue marker. It closes the second window and checks that the original still shows page 2. Results appear in sumatra-ui-check.txt.
 - Run check-sumatra-ui.cmd --performance for the three-pass restricted-mode timing test.
 
 Collect results

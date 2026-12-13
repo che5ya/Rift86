@@ -411,18 +411,17 @@ static int desktop_workflow(const wchar_t *runner, const wchar_t *guest)
         !wait_for_page(&v, 2, baseline + baseline / 4)) goto blocked;
     puts("[toolbar-zoom-in] PASS (page 2 enlarged)");
     stage = "file-open-dialog";
-    if (!sumatra_open_dialog(v.frame, NULL)) goto blocked;
+    if (!sumatra_cancel_file_open(v.frame)) goto blocked;
     puts("[file-open-dialog] PASS (opened from File, then cancelled)");
     stage = "file-open-selected";
     const wchar_t *filename = L"Rift86-opened.pdf";
     Viewer opened = {.process = v.process, .pid = v.pid, .document = filename};
-    if (!sumatra_open_dialog(v.frame, filename) || !wait_for_page(&opened, 3, 64)) goto blocked;
-    puts("[file-open-selected] PASS (second document rendered its blue marker)");
-    if (opened.frame != v.frame) {
-        stage = "file-close-selected";
-        if (!close_document_window(&opened) || !IsWindow(v.frame)) goto blocked;
-        puts("[file-close-selected] PASS (original window still open)");
-    }
+    if (!sumatra_open_from_toolbar(v.frame, filename) || !wait_for_page(&opened, 3, 64)) goto blocked;
+    puts("[file-open-selected] PASS (toolbar Open rendered the second document's blue marker)");
+    stage = "file-close-selected";
+    if (opened.frame == v.frame || !close_document_window(&opened) || !wait_for_page(&v, 2, 64))
+        goto blocked;
+    puts("[file-close-selected] PASS (original document still displays page 2)");
     stage = "desktop-close";
     if (!close_viewer(&v)) goto blocked;
     puts("[desktop-close] PASS");

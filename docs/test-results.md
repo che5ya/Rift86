@@ -14,6 +14,8 @@ The `7043baa` launcher kit using runtime `284057b` passed on Surface RT running 
 
 ### Three-application usability trial
 
+The `00c5009` trial selected and rendered a second PDF through File Open on Windows x64 Rift86 and native x86. On the Surface RT running Windows RT 8.1 (ARM32, build 6.3.9600), SumatraPDF 3.1.2 rendered page 2, enlarged it with the toolbar, and opened and cancelled the first file picker. The second File access key did not enter the menu loop. The driver stopped before submitting the second PDF with `[file-open-selected] BLOCKED` and exited with code 2. The viewer closed with code 0. The report SHA-256 is `1443c0dca4f30cb45fe9f4166085bb8cb7b1f6a229db88b4c060f321c4a2171d`. [Windows CI](https://github.com/che5ya/Rift86/actions/runs/49078968682)
+
 With SumatraPDF 3.1.2 at `d5a2263`, Windows x64 Rift86 and the native x86 reference passed the desktop trial. The driver opened the File menu, used the toolbar to navigate and zoom, and opened and cancelled the file picker. [Windows CI](https://github.com/che5ya/Rift86/actions/runs/49077234808)
 
 On Surface RT running Windows RT 8.1 (ARM32, build 6.3.9600), the same `d5a2263` kit passed all seven desktop stages. The menu bar was visible with seven entries. File Open and the toolbar's Open button were enabled. The toolbar rendered page 2 and enlarged its green marker from 1,850 to 2,961 pixels. The native file picker opened from File and accepted cancellation. The viewer and driver both exited with code 0. The report recorded `Samples: passed=1 total=1`. The SHA-256 of `sumatra-ui-check.txt` is `43149d6f325a32708f157e4e299c91f04349ca860c653b6e11adeea0c500afd7`.

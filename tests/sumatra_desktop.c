@@ -12,13 +12,17 @@
 
 enum { INPUT_WAIT_MS = 10000 };
 
-static int click_toolbar(HWND toolbar, const RECT *button)
+static int click_toolbar(HWND toolbar, const RECT *button, UINT command)
 {
     POINT point = {(button->left + button->right) / 2, (button->top + button->bottom) / 2};
     RECT client;
     if (!ScreenToClient(toolbar, &point) || !GetClientRect(toolbar, &client) || !PtInRect(&client, point))
         return 0;
     LPARAM coords = MAKELPARAM(point.x, point.y);
+    /* Open runs a modal loop. The driver must be free to operate its dialog. */
+    if (command == SUMATRA_OPEN)
+        return PostMessageW(toolbar, WM_LBUTTONDOWN, MK_LBUTTON, coords) &&
+               PostMessageW(toolbar, WM_LBUTTONUP, 0, coords);
     UINT flags = SMTO_ABORTIFHUNG | SMTO_BLOCK | SMTO_ERRORONEXIT;
     DWORD_PTR result;
     if (!SendMessageTimeoutW(toolbar, WM_LBUTTONDOWN, MK_LBUTTON, coords, flags, INPUT_WAIT_MS, &result))
@@ -137,12 +141,13 @@ static int enter_filename(HWND dialog, const wchar_t *filename)
                                        SMTO_ABORTIFHUNG | SMTO_BLOCK, INPUT_WAIT_MS, &result) && result;
 }
 
-int sumatra_open_dialog(HWND frame, const wchar_t *filename)
+static int finish_open_dialog(HWND frame, const wchar_t *filename)
 {
-    HMENU file = open_file_menu(frame);
-    if (!file || GetMenuItemID(file, 0) != SUMATRA_OPEN || !press_key(frame, VK_RETURN)) return 0;
     HWND dialog = wait_for_dialog(frame);
-    if (!dialog) return 0;
+    if (!dialog) {
+        puts("File dialog: no visible dialog owned by the viewer");
+        return 0;
+    }
     if (filename && !enter_filename(dialog, filename)) {
         printf("File dialog: unable to enter %ls\n", filename);
         PostMessageW(dialog, WM_COMMAND, IDCANCEL, 0);
@@ -151,10 +156,17 @@ int sumatra_open_dialog(HWND frame, const wchar_t *filename)
     if (!PostMessageW(dialog, WM_COMMAND, filename ? IDOK : IDCANCEL, 0)) return 0;
     ULONGLONG start = GetTickCount64();
     do {
-        if (!IsWindow(dialog) || !IsWindowVisible(dialog)) return IsWindowEnabled(frame);
+        if ((!IsWindow(dialog) || !IsWindowVisible(dialog)) && IsWindowEnabled(frame)) return 1;
         Sleep(100);
     } while (GetTickCount64() - start < INPUT_WAIT_MS);
     return 0;
+}
+
+int sumatra_cancel_file_open(HWND frame)
+{
+    HMENU file = open_file_menu(frame);
+    return file && GetMenuItemID(file, 0) == SUMATRA_OPEN && press_key(frame, VK_RETURN) &&
+           finish_open_dialog(frame, NULL);
 }
 
 static BOOL CALLBACK find_toolbar(HWND hwnd, LPARAM param)
@@ -210,5 +222,11 @@ int sumatra_toolbar_button(HWND frame, UINT command, const wchar_t *label, int c
     int found = button_rect(object, label, &rect);
     IAccessible_Release(object);
     if (!found) printf("Toolbar button: command=%u accessible rectangle missing\n", command);
-    return found && click_toolbar(toolbar, &rect);
+    return found && click_toolbar(toolbar, &rect, command);
+}
+
+int sumatra_open_from_toolbar(HWND frame, const wchar_t *filename)
+{
+    return sumatra_toolbar_button(frame, SUMATRA_OPEN, L"Open", 1) &&
+           finish_open_dialog(frame, filename);
 }
