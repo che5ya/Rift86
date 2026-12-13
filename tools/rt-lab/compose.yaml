@@ -1,6 +1,46 @@
 services:
+  group-id:
+    image: python:3.12-slim-bookworm
+    network_mode: none
+    restart: "no"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    command:
+      - python3
+      - -B
+      - -c
+      - |
+        from pathlib import Path
+        groups = Path("/run/synology-group").read_text().splitlines()
+        matching = [line.split(":", 3) for line in groups if line.startswith("rift86-gateway:")]
+        if len(matching) != 1 or len(matching[0]) != 4:
+            raise SystemExit("Create the empty DSM group rift86-gateway first.")
+        _, _, number, members = matching[0]
+        if members or not number.isascii() or not number.isdecimal() or not 1000 <= int(number) < 2**31:
+            raise SystemExit("The DSM gateway group must be a non-system group with no members.")
+        target = Path("/identity/.gid")
+        target.write_text(number + "\n")
+        target.chmod(0o644)
+        target.replace("/identity/gid")
+        print("Resolved the isolated Rift86 gateway group.")
+    volumes:
+      - type: volume
+        source: gateway_identity
+        target: /identity
+      - type: bind
+        source: /etc/group
+        target: /run/synology-group
+        read_only: true
+        bind:
+          create_host_path: false
   gateway:
     build: .
+    depends_on:
+      group-id:
+        condition: service_completed_successfully
     restart: unless-stopped
     read_only: true
     security_opt:
@@ -21,8 +61,12 @@ services:
       RIFT86_BRANCH: ${RIFT86_BRANCH:-device-test/surface-rt-remote-tests}
     volumes:
       - type: volume
-        source: state
+        source: gateway_state
         target: /state
+      - type: volume
+        source: gateway_identity
+        target: /identity
+        read_only: true
       - type: bind
         source: ${RIFT86_LAB_DIR:?set RIFT86_LAB_DIR}/queue
         target: /shares/queue
@@ -31,6 +75,7 @@ services:
       - type: bind
         source: ${RIFT86_LAB_DIR:?set RIFT86_LAB_DIR}/results
         target: /shares/results
+        read_only: true
         bind:
           create_host_path: false
       - type: bind
@@ -39,4 +84,5 @@ services:
         bind:
           create_host_path: false
 volumes:
-  state:
+  gateway_state:
+  gateway_identity:

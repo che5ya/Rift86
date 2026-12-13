@@ -61,7 +61,7 @@ Substitute `sync` for `init` in the scheduled invocation. Keep the same director
 
 ### Synology Container Manager
 
-The container runs the existing gateway with a private state volume and binds only the three lab directories. Container Manager separates the gateway dependencies from DSM packages. Build the service from `tools/rt-lab` and set `RIFT86_LAB_DIR` in the project's `.env` file to the DSM directory that contains `queue`, `results` and `reports`. Use a protected project directory. The process uses the non-system DSM owner of `queue`; verify the tablet uses a separate standard SMB account. The queue and reports allow that account to read, and results allow it to write. Keep guest access disabled.
+The container runs the existing gateway with a private state volume and binds only the three lab directories. Container Manager separates the gateway dependencies from DSM packages. Build the service from `tools/rt-lab` and set `RIFT86_LAB_DIR` in the project's `.env` file to the DSM directory that contains `queue`, `results` and `reports`. Use a protected project directory. Create the empty DSM group `rift86-gateway` and explicitly grant it write access to `queue` and `reports` and read access to `results`. A network-disabled setup container resolves the exact group from DSM. The gateway then uses its own non-login user ID and that group. The tablet uses a separate standard SMB account. The queue and reports allow that account to read, and results allow it to write. Keep guest access disabled.
 
 ```sh
 docker compose up -d --build

@@ -46,7 +46,7 @@ python3 tools/rt-lab/gateway.py --root /path/to/private/rift86 --branch device-t
 
 ### Synology Container Manager 설치
 
-컨테이너는 비공개 상태 볼륨과 시험용 폴더 세 개만 사용합니다. 보호된 DSM 프로젝트 디렉터리에 `tools/rt-lab`의 Dockerfile, Compose 파일, `gateway.py`, `nas_worker.py`를 배치하고, 프로젝트의 `.env`에서 `RIFT86_LAB_DIR`를 `queue`, `results`, `reports`가 있는 DSM 경로로 지정합니다. 게이트웨이는 `queue`의 DSM 소유자 권한으로 실행됩니다. RT는 별도 표준 SMB 계정으로 `queue`와 `reports`를 읽고 `results`에만 씁니다. 게스트 연결 제한을 유지합니다.
+컨테이너는 비공개 상태 볼륨과 시험용 폴더 세 개만 사용합니다. 보호된 DSM 프로젝트 디렉터리에 `tools/rt-lab`의 Dockerfile, Compose 파일, `gateway.py`, `nas_worker.py`를 배치하고, 프로젝트의 `.env`에서 `RIFT86_LAB_DIR`를 `queue`, `results`, `reports`가 있는 DSM 경로로 지정합니다. `rift86-gateway`라는 구성원 없는 DSM 그룹을 만들고, `queue`와 `reports`에는 쓰기, `results`에는 읽기 권한을 지정합니다. 네트워크를 차단한 초기화 컨테이너가 DSM 그룹 번호만 확인합니다. 게이트웨이는 로그인 계정과 분리된 전용 사용자 ID와 이 그룹으로 실행됩니다. RT는 별도 표준 SMB 계정으로 `queue`와 `reports`를 읽고 `results`에만 씁니다. 게스트 연결 제한을 유지합니다.
 
 ```sh
 docker compose up -d --build

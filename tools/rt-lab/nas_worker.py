@@ -15,29 +15,41 @@ QUEUE = Path("/shares/queue")
 RESULTS = Path("/shares/results")
 REPORTS = Path("/shares/reports")
 TOKEN_FILE = STATE / "github-read-token"
+IDENTITY = Path("/identity/gid")
+SERVICE_UID = 65532
 POLL_SECONDS = 120
 
 
-def assume_share_owner():
-    queue = QUEUE.stat()
-    if queue.st_uid < 1000:
-        raise gateway.GatewayError("The queue must be owned by a dedicated DSM user, not a system account.")
+def gateway_gid():
+    fd = os.open(IDENTITY, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "r", encoding="ascii") as source:
+        info = os.fstat(source.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
+            raise gateway.GatewayError("The gateway group record must be root-owned and read-only.")
+        value = source.read(12).strip()
+    if not value.isascii() or not value.isdecimal() or not 1000 <= int(value) < 2**31:
+        raise gateway.GatewayError("The gateway group ID is invalid.")
+    return int(value)
+
+
+def assume_gateway_identity():
+    gid = gateway_gid()
     if os.geteuid() != 0:
-        if os.geteuid() != queue.st_uid:
-            raise gateway.GatewayError("The worker must run as the queue owner.")
+        if (os.geteuid(), os.getegid()) != (SERVICE_UID, gid):
+            raise gateway.GatewayError("The worker must use the isolated gateway identity.")
         return
     state = STATE.stat()
     if state.st_uid == 0:
-        os.chown(STATE, queue.st_uid, queue.st_gid)
-    elif state.st_uid != queue.st_uid:
-        raise gateway.GatewayError("The private volume belongs to another account.")
+        os.chown(STATE, SERVICE_UID, gid)
+    elif (state.st_uid, state.st_gid) != (SERVICE_UID, gid):
+        raise gateway.GatewayError("The private volume belongs to another identity.")
     os.setgroups([])
-    os.setgid(queue.st_gid)
-    os.setuid(queue.st_uid)
+    os.setgid(gid)
+    os.setuid(SERVICE_UID)
 
 
 def open_lab():
-    assume_share_owner()
+    assume_gateway_identity()
     branch = os.environ.get("RIFT86_BRANCH", "device-test/surface-rt-remote-tests")
     lab = gateway.Gateway(STATE, branch, queue=QUEUE, results=RESULTS, reports=REPORTS)
     lab.initialize()
@@ -116,7 +128,7 @@ def main():
             os.umask(0o027)
             sync_worker(open_lab())
             return 0
-        assume_share_owner()
+        assume_gateway_identity()
         if sys.argv[1:] == ["configure-token"]:
             configure_token()
             return 0

@@ -26,6 +26,19 @@ class NasCredentialTest(unittest.TestCase):
                 self.assertFalse(nas_worker.load_token())
                 self.assertNotIn("GH_TOKEN", os.environ)
 
+    def test_resolves_only_the_isolated_worker_identity(self):
+        with tempfile.TemporaryDirectory() as directory:
+            identity = Path(directory) / "gid"
+            identity.write_text("65538\n")
+            identity.chmod(0o644)
+            with patch.object(nas_worker, "IDENTITY", identity), patch.object(nas_worker.os, "fstat") as info:
+                info.return_value.st_mode = 0o100644
+                info.return_value.st_uid = 0
+                self.assertEqual(nas_worker.gateway_gid(), 65538)
+                info.return_value.st_mode = 0o100664
+                with self.assertRaises(gateway.GatewayError):
+                    nas_worker.gateway_gid()
+
     def test_refuses_noninteractive_credential_entry(self):
         with patch.object(nas_worker.sys.stdin, "isatty", return_value=False):
             with self.assertRaises(gateway.GatewayError):
