@@ -72,7 +72,10 @@ int sumatra_file_menu(HWND frame)
     UINT state = GetMenuState(file, SUMATRA_OPEN, MF_BYCOMMAND);
     BOOL enabled = state != UINT_MAX && !(state & (MF_GRAYED | MF_DISABLED));
     printf("File menu: open-enabled=%d\n", enabled != 0);
-    return press_key(frame, VK_ESCAPE) && menu_active(frame, FALSE) && enabled;
+    DWORD_PTR value;
+    int cancelled = SendMessageTimeoutW(frame, WM_CANCELMODE, 0, 0, SMTO_ABORTIFHUNG | SMTO_BLOCK,
+                                        INPUT_WAIT_MS, &value) != 0;
+    return cancelled && menu_active(frame, FALSE) && enabled;
 }
 
 int sumatra_file_exit(HWND frame)
