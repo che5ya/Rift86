@@ -48,6 +48,8 @@ Surface RT에서 런타임 `4210fe1`로 런처를 통해 직접 실행했을 때
 
 같은 Surface RT에서 런타임 `7157f78`로 Notepad2 4.2.25를 직접 실행한 결과, 런처에서 두 번 모두 코드 0으로 종료했고 저장한 문서의 해시가 기준과 일치했습니다. SumatraPDF 3.1.2는 `0x0047597c`의 `KERNEL32!GetEnvironmentVariableW`에 도달한 뒤 코드 1로 종료했습니다. 실행 인수는 안내서와 달랐다고 기록됐습니다. 새 런타임은 비어 있는 게스트 환경에서 변수가 없다는 오류를 반환합니다. 사용성 패키지에는 자동 열람 시험과 같은 설정도 들어 있습니다. [직접 사용 시험 안내](tests/launcher_usability.ko.txt) · [환경 변수 조회 대조 시험](tests/test_process_lookup_cli.py)
 
+Surface RT에서 런타임 `45d87a2`로 SumatraPDF 3.1.2를 직접 실행한 결과, 첫 페이지가 표시되고 종료 코드 0이 기록됐습니다. 도구 모음 영역은 비어 있었고, 창을 최대화해도 문서 영역은 처음 너비를 유지했습니다. 개정 런타임은 창 크기 변경, 키보드·마우스 입력과 소유한 도구 모음의 명령을 전달합니다. 개정 시험은 최대화와 키 입력을 검증하며, `check-sumatra-ui.cmd`는 실기 도구 모음의 표시 여부, 크기와 버튼 수를 기록합니다. [직접 사용 시험 안내](tests/launcher_usability.ko.txt) · [PDF 시험 프로그램](tests/sumatra_driver.c)
+
 ## 기반 코드와 실행 엔진 교체
 
 Rift86은 **mamaich의 Win86emu**와 **satouhinata1이 제출한 미병합 PR #2**의 코드를 기반으로 개발합니다. PE 로딩, Win32 호출과 콜백은 Win86emu의 기존 코드에서 출발합니다. PR은 명령 처리기, 호스트 테스트, 빌드 절차를 개선했습니다. 두 리비전에서 파일을 가져올 때는 출처, 사용 조건, 의존성을 기록합니다. [Win86emu 기준 커밋 71c723f](https://github.com/MakiseKurisu/Win86emu/tree/71c723fcab44d5aae3b6b3c86c87154ad3c4abb5) · [PR #2](https://github.com/MakiseKurisu/Win86emu/pull/2) · [출처 기록](PROVENANCE.md)
