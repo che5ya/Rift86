@@ -29,13 +29,15 @@ static int menu_active(HWND frame, BOOL expect_open)
 {
     DWORD thread = GetWindowThreadProcessId(frame, NULL);
     ULONGLONG start = GetTickCount64();
+    GUITHREADINFO gui = {.cbSize = sizeof gui};
     do {
-        GUITHREADINFO gui = {.cbSize = sizeof gui};
-        if (!GetGUIThreadInfo(thread, &gui)) return 0;
+        if (!GetGUIThreadInfo(thread, &gui)) break;
         BOOL open = (gui.flags & GUI_INMENUMODE) != 0;
-        if (open == expect_open) return !open || gui.hwndMenuOwner == frame;
+        if (open == expect_open && (!open || gui.hwndMenuOwner == frame)) return 1;
         Sleep(50);
     } while (GetTickCount64() - start < INPUT_WAIT_MS);
+    printf("File menu: expected-open=%d observed-flags=0x%lx owner-matches=%d\n",
+           expect_open != 0, (unsigned long)gui.flags, gui.hwndMenuOwner == frame);
     return 0;
 }
 
@@ -52,12 +54,14 @@ static HMENU open_file_menu(HWND frame)
     HMENU file = count > 0 ? GetSubMenu(bar, 0) : NULL;
     wchar_t title[32] = {0};
     if (bar) GetMenuStringW(bar, 0, title, ARRAYSIZE(title), MF_BYPOSITION);
-    printf("File menu: menu-bar items=%d\n", count);
-    RECT rect;
-    if (count < 2 || !file || wcscmp(title[0] == L'&' ? title + 1 : title, L"File") ||
-        !GetMenuItemRect(frame, bar, 0, &rect) || IsRectEmpty(&rect)) return NULL;
-    LPARAM point = MAKELPARAM((rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2);
-    if (!PostMessageW(frame, WM_SYSCOMMAND, SC_MOUSEMENU, point) || !menu_active(frame, TRUE)) return NULL;
+    MENUBARINFO info = {.cbSize = sizeof info};
+    int visible = GetMenuBarInfo(frame, OBJID_MENU, 1, &info) && !IsRectEmpty(&info.rcBar);
+    printf("File menu: menu-bar items=%d first=\"%ls\" visible=%d\n", count, title, visible);
+    if (count < 2 || !file || wcscmp(title[0] == L'&' ? title + 1 : title, L"File") || !visible)
+        return NULL;
+    SetForegroundWindow(frame);
+    /* Ask USER32 to open the same menu the File access key opens. */
+    if (!PostMessageW(frame, WM_SYSCOMMAND, SC_KEYMENU, L'f') || !menu_active(frame, TRUE)) return NULL;
     return file;
 }
 

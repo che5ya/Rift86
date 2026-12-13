@@ -383,7 +383,7 @@ static int desktop_workflow(const wchar_t *runner, const wchar_t *guest)
     puts("[desktop-open] PASS");
     stage = "file-menu";
     if (!sumatra_file_menu(v.frame)) goto blocked;
-    puts("[file-menu] PASS (opened with mouse input)");
+    puts("[file-menu] PASS (opened by the File access key)");
     stage = "toolbar-open-enabled";
     if (!sumatra_toolbar_button(v.frame, SUMATRA_OPEN, L"Open", 0)) goto blocked;
     puts("[toolbar-open-enabled] PASS");
