@@ -6,6 +6,8 @@
 
 App tests · [Combined usability kit](#three-application-usability-trial) · [7-Zip](#7-zip-2501-archive-workflow) · [Notepad2](#notepad2-4225-korean-editing-test) · [SumatraPDF](#sumatrapdf-312-viewing-trial)
 
+For the NAS queue and the automated `return42` test, see [Remote checks on Surface RT](rt-lab.md).
+
 ## Windows RT desktop launcher
 
 Open `Rift86.exe` in the extracted ARM32 launcher package. Select an installed 32-bit x86 executable with **Open executable**. The file's folder is the default working folder. **Recent runs** lets you repeat a run or change settings for the next run. A separate window shows incoming output and lets you stop an active program, copy output, or open the log's folder. Rift86 records each run in a separate file inside the program's log folder.

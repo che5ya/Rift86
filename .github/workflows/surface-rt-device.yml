@@ -1,0 +1,80 @@
+name: Surface RT device smoke package
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - 'device-test/**'
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+        with:
+          persist-credentials: false
+      - name: Build the Windows reference runner
+        shell: cmd
+        run: call tests\build_windows_x64.cmd
+      - name: Run the same guest on Windows x64
+        shell: pwsh
+        run: |
+          python -B tests/test_pe_cli.py --write-fixture build/return42.exe
+          if ($LASTEXITCODE) { throw 'Could not create return42 fixture.' }
+          $result = & ./build/rift86-run.exe ./build/return42.exe
+          if ($LASTEXITCODE -ne 0 -or "$result" -cne '42') { throw 'Windows reference smoke failed.' }
+      - name: Check runner primitives in Windows PowerShell
+        shell: powershell
+        run: |
+          $ExecutionContext.SessionState.LanguageMode = 'ConstrainedLanguage'
+          ./tools/rt-lab/Run-SurfaceRtSmoke.ps1 -Probe
+      - name: Check runner primitives in PowerShell 7
+        shell: pwsh
+        run: ./tools/rt-lab/Run-SurfaceRtSmoke.ps1 -Probe
+
+  arm32:
+    needs: windows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+        with:
+          persist-credentials: false
+      - name: Check the NAS gateway and CLI relay
+        run: python3 -B -m unittest discover -s tools/rt-lab -p 'test_*.py'
+      - name: Install the pinned LLVM-MinGW toolchain
+        run: |
+          asset=llvm-mingw-20261006-ucrt-ubuntu-22.04-x86_64.tar.xz
+          curl --fail --silent --show-error --location --retry 3 --max-time 180 \
+            -o "$RUNNER_TEMP/$asset" "https://github.com/mstorsjo/llvm-mingw/releases/download/20261006/$asset"
+          printf '%s  %s\n' '5f9c6ed95b2d4bdb2869a488c5fd5857fbdabcf288a0aa3eb1da43f6a08d8ab4' \
+            "$RUNNER_TEMP/$asset" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/llvm-mingw"
+          tar -xf "$RUNNER_TEMP/$asset" --strip-components=1 -C "$RUNNER_TEMP/llvm-mingw"
+          echo "$RUNNER_TEMP/llvm-mingw/bin" >> "$GITHUB_PATH"
+      - name: Cross-build the Surface RT runner and report viewer
+        run: |
+          armv7-w64-mingw32-clang --version
+          make -j2 runner-arm
+          armv7-w64-mingw32-clang -std=c11 -Wall -Wextra -Werror -Os -municode \
+            -Wl,--subsystem,windows:6.03 tools/rt-lab/report-viewer.c -lshell32 -lgdi32 -o build/Rift86RtReports.exe
+          python3 -B tests/test_pe_cli.py --write-fixture build/return42.exe
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: rift86-rt-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            build/rift86-run.exe
+            build/x86_emu.dll
+            build/return42.exe
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: rift86-rt-reports-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/Rift86RtReports.exe
+          if-no-files-found: error
+          retention-days: 7
