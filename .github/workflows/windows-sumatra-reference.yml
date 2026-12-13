@@ -169,12 +169,11 @@ jobs:
           } finally { Pop-Location }
           $reference | Write-Output
           Write-Output "::notice title=Native x86 desktop controls::$($reference -join '%0A')"
-          if ($referenceExit) { throw "Native x86 desktop controls failed (exit $referenceExit)." }
           & $measurement --no-pause
           $desktop = $LASTEXITCODE
           $reportLines = @(Get-Content -LiteralPath (Join-Path $kit 'sumatra-ui-check.txt'))
           $note = ($reportLines | Where-Object { $_ -cmatch '^\[|^File menu:|^Toolbar button:|^Guest (setup|execution):' }) -join '%0A'
           Write-Output "::notice title=Rift86 desktop controls::$note"
-          if ($desktop -or $reportLines -cnotcontains 'Samples: passed=1 total=1') {
-            throw "Rift86 desktop controls failed (exit $desktop)."
+          if ($referenceExit -or $desktop -or $reportLines -cnotcontains 'Samples: passed=1 total=1') {
+            throw "Desktop controls failed (native x86 $referenceExit, Rift86 $desktop)."
           }

@@ -169,6 +169,30 @@ static void native_toolbar(R86WindowHost *frame, R86WindowHost *orphan)
     assert(calls == before + 1);
     assert(r86_window_host_destroy(&toolbar));
 }
+
+static uintptr_t expected_popup;
+
+static uint32_t menu_id(void *context, uintptr_t native)
+{
+    (void)context;
+    return native == expected_popup ? 0x75000001 : 0;
+}
+
+static void native_popup(R86WindowHost *frame)
+{
+    HMENU popup = CreatePopupMenu();
+    assert(popup);
+    frame->menu_id = menu_id;
+    expected_popup = (uintptr_t)popup;
+    unsigned before = calls;
+    SendMessageW(frame->window, WM_INITMENUPOPUP, (WPARAM)popup, 3);
+    assert(calls == before + 1 && recipient == frame);
+    assert(last_message == WM_INITMENUPOPUP && last_wp == 0x75000001 && last_lp == 3);
+    SendMessageW(frame->window, WM_INITMENUPOPUP, (WPARAM)popup, 0x10000);
+    SendMessageW(frame->window, WM_INITMENUPOPUP, 0, 3);
+    assert(calls == before + 1);
+    assert(DestroyMenu(popup));
+}
 #endif
 
 static void exercise_main(const char *name, R86WindowHostClass *editor_class)
@@ -268,6 +292,7 @@ static void viewer_input(void)
     delivered(&frame, WM_CLOSE_ID, 0, 0);
 #ifdef _WIN32
     native_toolbar(&frame, &orphan);
+    native_popup(&frame);
 #endif
     rejected(&frame, WM_COMMAND_ID, 430, 1);
     rejected(&frame, 5, 5, 0x02d00556);

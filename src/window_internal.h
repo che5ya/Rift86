@@ -59,6 +59,7 @@ int r86_window_class(R86WindowBridge *b, uint32_t id, R86WindowClass **wc, uint3
 int r86_window_instance(R86WindowBridge *b, const char *name, const uint32_t *a, uint32_t *value);
 R86Window *r86_window_lookup(R86WindowBridge *b, uint32_t id);
 R86Window *r86_window_find(R86WindowBridge *b, uint32_t id);
+uint32_t r86_window_popup_id(void *window, uintptr_t native);
 int r86_window_deliver_queued(R86WindowBridge *b, const uint32_t *fields, uint32_t *value);
 R86ControlKind r86_window_control_kind(const uint16_t *name);
 int r86_window_toolbar(R86Window *w, const uint32_t *a, uint32_t *value);

@@ -128,6 +128,7 @@ static int create(R86WindowBridge *b, const uint32_t *a, R86ControlKind kind, ui
     r86_window_class_menu(w);
     if (create_messages(w, a)) {
         w->host.input_ready = r86_win86_callback_ready;
+        w->host.menu_id = r86_window_popup_id;
         w->host.accept_input = b->process != NULL;
         *value = w->hwnd;
     } else {

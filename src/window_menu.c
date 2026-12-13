@@ -31,6 +31,19 @@ R86Menu *r86_menu_find(const R86WindowBridge *b, uint32_t id)
     return NULL;
 }
 
+uint32_t r86_window_popup_id(void *window, uintptr_t native)
+{
+    const R86Window *w = window;
+    if (!native || !w->menu) return 0;
+    for (const R86Menu *m = w->bridge->menus; m; m = m->next) {
+        if (m->native != native || !m->parent) continue;
+        const R86Menu *root = m->parent;
+        while (root->parent) root = root->parent;
+        if (root->id == w->menu && root->window == w->hwnd) return m->id;
+    }
+    return 0;
+}
+
 bool r86_menu_can_attach(const R86Menu *parent, const R86Menu *child)
 {
     if (!child || child->parent || child->window) return false;

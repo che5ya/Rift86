@@ -147,6 +147,14 @@ static int toolbar_command(R86WindowHost *frame, WPARAM wp, LPARAM lp, uint32_t 
     return deliver_input(frame, WM_COMMAND, (uint32_t)wp, toolbar->guest_hwnd, result);
 }
 
+static int init_popup(R86WindowHost *frame, WPARAM wp, LPARAM lp, uint32_t *result)
+{
+    if (frame->cls->input_class != INPUT_SUMATRA_FRAME || frame->parent || !frame->menu_id ||
+        (uintptr_t)lp > UINT16_MAX) return 0;
+    uint32_t menu = frame->menu_id(frame->context, (uintptr_t)wp);
+    return menu && deliver_input(frame, WM_INITMENUPOPUP, menu, (uint32_t)lp, result);
+}
+
 static LRESULT CALLBACK control_proc(HWND window, UINT message, WPARAM wp, LPARAM lp,
                                      UINT_PTR id, DWORD_PTR data)
 {
@@ -183,6 +191,8 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wp, LPARAM
             if (apply_client_cursor(host, window, message, wp, lp)) return TRUE;
             uint32_t value;
             if (message == WM_COMMAND && toolbar_command(host, wp, lp, &value))
+                return (LRESULT)(int32_t)value;
+            if (message == WM_INITMENUPOPUP && init_popup(host, wp, lp, &value))
                 return (LRESULT)(int32_t)value;
             /* The focus peer is a native HWND. The editor treats it as external. */
             uintptr_t field = message == WM_SETFOCUS || message == WM_KILLFOCUS ? 0 : (uintptr_t)wp;

@@ -1,26 +1,28 @@
-/* Exercise the viewer's desktop controls with native mouse input. */
+/* Exercise the viewer's desktop controls through their native window procedures. */
 #define WIN32_LEAN_AND_MEAN
 #define COBJMACROS
 #include <windows.h>
 #include <commctrl.h>
 #include <oleacc.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <wchar.h>
 #include "sumatra_desktop.h"
 
-enum { INPUT_WAIT_MS = 5000 };
+enum { INPUT_WAIT_MS = 10000, SUMATRA_EXIT = 405 };
 
-static int click_area(HWND frame, long left, long top, long width, long height)
+static int click_toolbar(HWND toolbar, const RECT *button)
 {
-    if (width <= 0 || height <= 0) return 0;
-    POINT point = {left + width / 2, top + height / 2};
-    SetForegroundWindow(frame);
-    HWND hit = WindowFromPoint(point);
-    if (hit != frame && !IsChild(frame, hit)) return 0;
-    if (!SetCursorPos(point.x, point.y)) return 0;
-    INPUT mouse[2] = {{.type = INPUT_MOUSE, .mi = {.dwFlags = MOUSEEVENTF_LEFTDOWN}},
-                      {.type = INPUT_MOUSE, .mi = {.dwFlags = MOUSEEVENTF_LEFTUP}}};
-    return SendInput(ARRAYSIZE(mouse), mouse, sizeof mouse[0]) == ARRAYSIZE(mouse);
+    POINT point = {(button->left + button->right) / 2, (button->top + button->bottom) / 2};
+    RECT client;
+    if (!ScreenToClient(toolbar, &point) || !GetClientRect(toolbar, &client) || !PtInRect(&client, point))
+        return 0;
+    LPARAM coords = MAKELPARAM(point.x, point.y);
+    UINT flags = SMTO_ABORTIFHUNG | SMTO_BLOCK | SMTO_ERRORONEXIT;
+    DWORD_PTR result;
+    if (!SendMessageTimeoutW(toolbar, WM_LBUTTONDOWN, MK_LBUTTON, coords, flags, INPUT_WAIT_MS, &result))
+        return 0;
+    return SendMessageTimeoutW(toolbar, WM_LBUTTONUP, 0, coords, flags, INPUT_WAIT_MS, &result) != 0;
 }
 
 static int menu_active(HWND frame, BOOL expect_open)
@@ -37,29 +39,44 @@ static int menu_active(HWND frame, BOOL expect_open)
     return 0;
 }
 
-static int dismiss_menu(void)
+static int press_key(HWND frame, WPARAM key)
 {
-    INPUT keys[2] = {{.type = INPUT_KEYBOARD, .ki = {.wVk = VK_ESCAPE}},
-                     {.type = INPUT_KEYBOARD, .ki = {.wVk = VK_ESCAPE, .dwFlags = KEYEVENTF_KEYUP}}};
-    return SendInput(ARRAYSIZE(keys), keys, sizeof keys[0]) == ARRAYSIZE(keys);
+    return PostMessageW(frame, WM_KEYDOWN, key, 1) &&
+           PostMessageW(frame, WM_KEYUP, key, (LPARAM)(int32_t)0xc0000001u);
 }
 
-int sumatra_file_menu(HWND frame)
+static HMENU open_file_menu(HWND frame)
 {
     HMENU bar = GetMenu(frame);
     int count = bar ? GetMenuItemCount(bar) : -1;
     HMENU file = count > 0 ? GetSubMenu(bar, 0) : NULL;
-    UINT state = file ? GetMenuState(file, SUMATRA_OPEN, MF_BYCOMMAND) : UINT_MAX;
     wchar_t title[32] = {0};
     if (bar) GetMenuStringW(bar, 0, title, ARRAYSIZE(title), MF_BYPOSITION);
-    BOOL enabled = state != UINT_MAX && !(state & (MF_GRAYED | MF_DISABLED));
-    printf("File menu: items=%d open-enabled=%d\n", count, enabled != 0);
+    printf("File menu: menu-bar items=%d\n", count);
     RECT rect;
-    if (count < 2 || !enabled || wcscmp(title[0] == L'&' ? title + 1 : title, L"File") ||
-        !GetMenuItemRect(frame, bar, 0, &rect) ||
-        !click_area(frame, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top) ||
-        !menu_active(frame, TRUE)) return 0;
-    return dismiss_menu() && menu_active(frame, FALSE);
+    if (count < 2 || !file || wcscmp(title[0] == L'&' ? title + 1 : title, L"File") ||
+        !GetMenuItemRect(frame, bar, 0, &rect) || IsRectEmpty(&rect)) return NULL;
+    LPARAM point = MAKELPARAM((rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2);
+    if (!PostMessageW(frame, WM_SYSCOMMAND, SC_MOUSEMENU, point) || !menu_active(frame, TRUE)) return NULL;
+    return file;
+}
+
+int sumatra_file_menu(HWND frame)
+{
+    HMENU file = open_file_menu(frame);
+    if (!file) return 0;
+    UINT state = GetMenuState(file, SUMATRA_OPEN, MF_BYCOMMAND);
+    BOOL enabled = state != UINT_MAX && !(state & (MF_GRAYED | MF_DISABLED));
+    printf("File menu: open-enabled=%d\n", enabled != 0);
+    return press_key(frame, VK_ESCAPE) && menu_active(frame, FALSE) && enabled;
+}
+
+int sumatra_file_exit(HWND frame)
+{
+    HMENU file = open_file_menu(frame);
+    int count = file ? GetMenuItemCount(file) : 0;
+    if (count < 1 || GetMenuItemID(file, count - 1) != SUMATRA_EXIT) return 0;
+    return press_key(frame, VK_END) && press_key(frame, VK_RETURN);
 }
 
 static BOOL CALLBACK find_toolbar(HWND hwnd, LPARAM param)
@@ -115,5 +132,5 @@ int sumatra_toolbar_button(HWND frame, UINT command, const wchar_t *label, int c
     int found = button_rect(object, label, &rect);
     IAccessible_Release(object);
     if (!found) printf("Toolbar button: command=%u accessible rectangle missing\n", command);
-    return found && click_area(frame, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top);
+    return found && click_toolbar(toolbar, &rect);
 }

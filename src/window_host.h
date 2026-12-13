@@ -32,6 +32,7 @@ struct R86WindowHost {
     R86ControlKind control;
     int child, accept_input, override_cursor, dispatching;
     int (*input_ready)(void); /* Active guest import frame on the owning thread. */
+    uint32_t (*menu_id)(void *context, uintptr_t native); /* Owned popup to guest menu ID. */
 };
 
 typedef struct {
