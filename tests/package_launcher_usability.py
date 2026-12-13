@@ -88,6 +88,7 @@ def trial_files():
             "archiveText": {"path": "7zip/extracted/한글.txt", "sha256": sha(INPUTS["한글.txt"])},
             "archiveNested": {"path": "7zip/extracted/nested/payload.bin", "sha256": sha(INPUTS["nested/payload.bin"])},
             "editorSaved": sha(SAVED),
+            "editorSavedAscii": sha("첫 줄\r\nRift86 saved\r\n".encode("utf-8-sig")),
         }, indent=2) + "\n", "ascii"),
         "READ-ME.ko.txt": lines((TESTS / "launcher_usability.ko.txt").read_text(encoding="utf-8"), "utf-8-sig"),
         "READ-ME.en.txt": lines((TESTS / "launcher_usability.en.txt").read_text(encoding="utf-8")),

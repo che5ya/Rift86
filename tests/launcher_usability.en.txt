@@ -6,7 +6,7 @@ Setup
 2. Run start-usability-test.cmd. It verifies the original SumatraPDF 3.1.2 release and opens Rift86. You can reuse a SumatraPDF-3.1.2.zip from an earlier trial by placing it beside the start script. The two other apps are ready to try even if the PDF viewer download fails.
 3. Under Preferences, General, keep Show run settings before launching a new file enabled. Use the directory containing the selected executable as the working folder for every test.
 
-7-Zip 25.01
+7-Zip 25.01 (optional if archive creation and extraction already passed)
 
 - Open 7zip\7za.exe in Rift86. Run with these arguments (the Korean filename is included in the kit):
 
@@ -22,7 +22,7 @@ Notepad2 4.2.25
 
 - If the kit includes check-notepad2.cmd, run it to check the editor layout, menus, painted text, mouse placement and saving. Keep the Notepad2 window visible while it runs. The report is notepad2-check.txt.
 - Open Notepad2\Notepad2.exe in Rift86 with sample.txt as its argument.
-- Change the second line from 둘째 줄 to 수정한 줄. Save with Ctrl+S and close Notepad2.
+- Change only the second line, 둘째 줄, to Rift86 saved. The original Korean replacement 수정한 줄 is also accepted. Save with Ctrl+S and close Notepad2.
 - Select the run in Recent runs and choose Run again to check the saved line.
 
 SumatraPDF 3.1.2
@@ -32,10 +32,10 @@ SumatraPDF 3.1.2
 
   -restrict -appdata settings -lang en -page 1 -view "single page" -zoom 100 "Rift86-pages.pdf"
 
-- Verify red, green and blue marks on pages 1, 2 and 3. On page 2, zoom to 200% and check that the green mark grows. Close the window and use Run again to reopen the PDF.
+- Verify red, green and blue marks on pages 1, 2 and 3. On page 2, zoom to 200% and check that the green mark grows. Close the window and wait for the run to end. In Recent runs, select the SumatraPDF run and choose Run again to reopen the PDF.
 
 Collect results
 
-- Run collect-results.cmd. Enter Y if the PDF steps passed, N if a PDF step failed, or S if you did not try the PDF steps. The script checks the restored files and saved text by hash and writes the trial applications' run statuses to result.txt.
+- Run collect-results.cmd. Enter Y if page navigation, zoom, closing and reopening all worked, N if a PDF step failed, or S if you did not try the PDF steps. The script checks the restored files and saved text by hash and writes the trial applications' run statuses to result.txt.
 - Share result.txt along with any problems using the launcher. If the PDF viewer could not be prepared, share setup-result.txt too.
 - To recover diagnostics from an earlier trial, run collect-existing-diagnostics.cmd. It reads saved usability runs and writes diagnostics.txt.

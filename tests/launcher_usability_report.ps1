@@ -5,14 +5,14 @@ $kit = $PSScriptRoot
 $checks = Get-Content -LiteralPath (Join-Path $kit 'usability-inputs.json') -Raw | ConvertFrom-Json
 . (Join-Path $kit 'launcher_usability_history.ps1')
 
-function Test-Digest([string] $relativePath, [string] $expected) {
+function Test-Digest([string] $relativePath, [string[]] $expected) {
     $path = Join-Path $kit $relativePath
     if (!(Test-Path -LiteralPath $path -PathType Leaf)) { return 'MISSING' }
     $stream = [IO.File]::OpenRead($path)
     $sha = [Security.Cryptography.SHA256]::Create()
     try {
         $digest = [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '')
-        if ($digest -ieq $expected) { return 'PASS' }
+        if ($expected -contains $digest) { return 'PASS' }
         return 'FAIL (content mismatch)'
     } finally {
         $sha.Dispose()
@@ -32,7 +32,7 @@ function Test-Archive {
 
 if (!$PdfResult) {
     do {
-        $answer = (Read-Host 'PDF: pages 1, 2, 3 visible and page 2 zoomable? Y=pass N=problem S=not tried').Trim()
+        $answer = (Read-Host 'PDF: pages 1-3, 200% zoom, close and reopen all worked? Y=pass N=problem S=not tried').Trim()
     } until ($answer -in @('Y', 'N', 'S'))
     $PdfResult = $answer
 }
@@ -48,7 +48,7 @@ $report = @(
     '[7zip-extract-text] ' + (Test-Digest $checks.archiveText.path $checks.archiveText.sha256)
     '[7zip-extract-nested] ' + (Test-Digest $checks.archiveNested.path $checks.archiveNested.sha256)
     '[notepad2-launcher] ' + (Get-UsabilityRunStatus $kit 'Notepad2\Notepad2.exe' $runs)
-    '[notepad2-save] ' + (Test-Digest 'Notepad2\sample.txt' $checks.editorSaved)
+    '[notepad2-save] ' + (Test-Digest 'Notepad2\sample.txt' @($checks.editorSaved, $checks.editorSavedAscii))
     '[sumatrapdf-launcher] ' + (Get-UsabilityRunStatus $kit 'SumatraPDF\SumatraPDF.exe' $runs)
     '[sumatrapdf-visual] ' + $visual
     Get-UsabilityDiagnostics $kit $runs

@@ -38,6 +38,8 @@ Surface RT에서 런타임 `0067e23`으로 Notepad2 4.2.25를 안내된 인수�
 
 Surface RT(Windows RT 8.1, ARM32, 빌드 6.3.9600)의 `922d4cd` 패키지는 탭을 켠 SumatraPDF 3.1.2로 대조 시험 55건, PDF 열기, 3쪽 표시와 200% 확대를 통과했습니다. 시험 프로그램은 닫기 요청 뒤 5초가 지나 뷰어를 중단했고 다시 열기를 건너뛰었습니다. 개정 시험은 정상 종료를 최대 45초 기다립니다. 보고서에는 `WM_CLOSE` 요청 시점, 게스트의 메시지 수신과 처리, 종료 코드와 소요 시간이 기록됩니다. [열람 시험 프로그램](tests/sumatra_driver.c)
 
+같은 Surface RT에서 탭을 켠 SumatraPDF 3.1.2의 `4210fe1` 시험이 대조 시험 55건과 열람 7단계를 모두 통과했습니다. 게스트는 `WM_CLOSE`를 받았고 시험 프로그램이 닫기를 요청한 시점부터 6,454ms 뒤 코드 0으로 종료했습니다. 다시 열린 창도 1,671ms에 코드 0으로 종료했고 시험 프로그램의 종료 코드는 0이었습니다. 남은 직접 사용 시험은 런처에서 앱을 열고 조작한 뒤 최근 실행에서 같은 실행을 다시 여는 과정입니다. [직접 사용 시험 안내](tests/launcher_usability.ko.txt)
+
 같은 패키지를 사용한 Surface RT에서 Notepad2 4.2.25는 문서 제목과 상태 표시줄을 표시했습니다. 편집 영역은 비어 있었고 메뉴와 사용자 입력을 쓸 수 없었습니다. 개정 시험은 저장 바이트를 검사하기에 앞서 편집 영역 크기, 메뉴 명령, 화면의 글자, 클릭에 따른 커서 이동을 확인합니다. `--notepad2-driver`를 지정해 만든 사용성 패키지에는 `check-notepad2.cmd`가 포함되며 `notepad2-check.txt`에 결과를 기록합니다. [Notepad2 시험](tests/notepad2_driver.c) · [사용성 패키지 생성 도구](tests/package_launcher_usability.py)
 
 Windows RT 8.1(ARM32, 빌드 6.3.9600)의 Surface RT에서 런타임 `922d4cd`로 실행한 `check-notepad2.cmd`가 Notepad2 4.2.25 시험 8단계를 모두 통과했습니다. 시험 프로그램은 메뉴, 편집 영역 배치, 화면에 그려진 글자와 마우스·키보드에 따른 커서 이동을 확인했습니다. 편집, 실행 취소, 다시 실행, 저장, 닫기, 다시 열기가 완료됐으며 종료 코드는 0이었습니다. UTF-8 BOM과 CRLF를 포함해 저장 파일 27바이트가 기준과 일치했습니다. [Notepad2 시험](tests/notepad2_driver.c) · [Windows 대조 결과](https://github.com/che5ya/Rift86/actions/runs/48789019071/job/149996807983)
