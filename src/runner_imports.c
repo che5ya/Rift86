@@ -15,6 +15,7 @@
 #include "process_text_unicode.h"
 #include "pe_bytes.h"
 #include "win86_adapter.h"
+#include "window_imports.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -155,6 +156,11 @@ int r86_runner_dispatch(void *context, uint32_t target, uint32_t args_va,
     int handled = r86_file_dispatch(&imports->files, target, args_va, argc, value);
     if (handled)
         return handled;
+    /* The loader gives SendMessageW a fixed token before consulting the named import catalog. */
+    if (target == R86_API_SEND_MESSAGE_W && imports->process.image) {
+        handled = r86_window_modal(&imports->window, "SendMessageW", args_va, argc, value);
+        if (handled) return handled;
+    }
     return r86_window_dispatch(&imports->window, target, args_va, argc, value);
 }
 

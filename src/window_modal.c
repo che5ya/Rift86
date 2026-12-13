@@ -50,6 +50,9 @@ static INT_PTR CALLBACK dialog_proc(HWND window, UINT message, WPARAM w, LPARAM 
     uint32_t args[] = {r86_modal_handle(dialog, window), message, first, second};
     R86WindowBridge *b = dialog->bridge;
     R86Win86Outcome result = r86_win86_callback(dialog->proc, args);
+    if (b->trace && message == WM_INITDIALOG)
+        fprintf(stderr, "stage=dialog action=init status=%d result=0x%08x\n",
+                result.result.status, result.cpu.eax);
     if (result.result.status == R86_RETURNED && b->callback_error.status == R86_RETURNED)
         return (INT_PTR)(int32_t)result.cpu.eax;
     if (b->callback_error.status == R86_RETURNED) b->callback_error = result.result;
