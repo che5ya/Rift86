@@ -151,6 +151,7 @@ static int supported(const char *dll, const char *name)
                !strcmp(name, "sprintf");
     if (r86_same_dll(dll, "user32.dll"))
         return r86_monitor_supported(name) || r86_icons_supported(name) ||
+               !strcmp(name, "GetIconInfo") || !strcmp(name, "CreateIconIndirect") ||
                r86_format_supported(name) || r86_user_supported(name);
     return 0;
 }

@@ -24,13 +24,14 @@
 typedef enum {
     UNKNOWN, OLE_INIT, OLE_CLOSE, DROP_REGISTER, DROP_REVOKE, CONTROLS,
     REGISTER_MESSAGE, REGISTER_FORMAT, CARET_BLINK, DOUBLE_CLICK_TIME, CLIPBOARD_FORMAT_AVAILABLE,
-    IME_CONTEXT, IME_RELEASE, IME_NOTIFY
+    COM_CREATE, IME_CONTEXT, IME_RELEASE, IME_NOTIFY
 } GuiOp;
 static const struct { const char *dll, *name; GuiOp op; } exports[] = {
     {"OLE32.dll", "OleInitialize", OLE_INIT},
     {"OLE32.dll", "OleUninitialize", OLE_CLOSE},
     {"OLE32.dll", "RegisterDragDrop", DROP_REGISTER},
     {"OLE32.dll", "RevokeDragDrop", DROP_REVOKE},
+    {"OLE32.dll", "CoCreateInstance", COM_CREATE},
     {"COMCTL32.dll", "InitCommonControlsEx", CONTROLS},
     {"USER32.dll", "RegisterWindowMessageW", REGISTER_MESSAGE},
     {"USER32.dll", "RegisterClipboardFormatW", REGISTER_FORMAT},
@@ -185,11 +186,31 @@ static int drop_target(R86GuiBridge *b, GuiOp op, uint32_t va, uint32_t *argc, u
     return 1;
 }
 
+static int unavailable_com_class(R86GuiBridge *b, uint32_t va, uint32_t *argc, uint32_t *value)
+{
+    R86Process *process = b->platform->process;
+    const uint8_t *a = r86_process_span(process, va, 20, 0);
+    if (*argc < 5 || !a) return fault(value, va);
+    *argc = 5;
+    uint32_t output = pe_u32(a + 16);
+    if (!output) { *value = UINT32_C(0x80004003); return 1; } /* E_POINTER */
+    uint8_t *out = r86_process_span(process, output, 4, 1);
+    if (!out) return fault(value, output);
+    uint32_t clsid = pe_u32(a), iid = pe_u32(a + 12);
+    if (clsid && !r86_process_span(process, clsid, 16, 0)) return fault(value, clsid);
+    if (iid && !r86_process_span(process, iid, 16, 0)) return fault(value, iid);
+    r86_put_u32(out, 0);
+    /* No guest class registration or interface proxy exists in this process. */
+    *value = clsid && iid ? UINT32_C(0x80040154) : UINT32_C(0x80070057);
+    return 1;
+}
+
 int r86_gui_dispatch(R86GuiBridge *b, const R86ProcessImport *symbol, uint32_t args_va,
                      uint32_t *argc, uint32_t *value)
 {
     GuiOp op = operation(symbol);
     if (op == UNKNOWN) return 0;
+    if (op == COM_CREATE) return unavailable_com_class(b, args_va, argc, value);
     if (op >= IME_CONTEXT) {
         unsigned words = op == IME_CONTEXT ? 1 : op == IME_RELEASE ? 2 : 4;
         if (*argc < words || !r86_process_span(b->platform->process, args_va, 4 * words, 0))

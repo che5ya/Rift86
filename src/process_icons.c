@@ -12,7 +12,7 @@
 #endif
 
 enum { ICON_ID = 0x74000000, MODULE_BIT = 0x10000, CURSOR_BIT = 0x20000,
-       BORROWED_ID = 0x74100000, BAD_HANDLE = 6, NO_MEMORY = 8, BAD_DATA = 1812 };
+       BORROWED_ID = 0x74100000, CREATED_ID = 0x74200000, BAD_HANDLE = 6, NO_MEMORY = 8, BAD_DATA = 1812 };
 struct R86IconResource {
     R86IconResource *next;
     uint32_t id;
@@ -23,7 +23,7 @@ struct R86IconResource {
 int r86_icons_supported(const char *name)
 {
     return !strcmp(name, "LoadIconW") || !strcmp(name, "LoadCursorW") || !strcmp(name, "SetCursor") ||
-           !strcmp(name, "GetCursor");
+           !strcmp(name, "GetCursor") || !strcmp(name, "DestroyCursor") || !strcmp(name, "DestroyIcon");
 }
 
 int r86_icons_host(const R86IconBridge *b, uint32_t id, int cursor, uintptr_t *native)
@@ -225,6 +225,35 @@ static int set(R86IconBridge *b, uint32_t id, uint32_t *value)
     return 1;
 }
 
+uint32_t r86_icons_adopt(R86IconBridge *b, uintptr_t native, int cursor)
+{
+    if (b->created_serial >= 0xfffff) return 0;
+    R86IconResource *r = malloc(sizeof *r);
+    if (!r) return 0;
+    *r = (R86IconResource){.next=b->resources, .id=CREATED_ID + ++b->created_serial,
+                          .native=native, .cursor=cursor, .owned=1};
+    b->resources = r;
+    return r->id;
+}
+
+static int destroy_created(R86IconBridge *b, uint32_t id, int cursor, uint32_t *value)
+{
+    if (id <= CREATED_ID) return fail(b, BAD_HANDLE, value);
+    R86IconResource **link = &b->resources;
+    while (*link && (*link)->id != id) link = &(*link)->next;
+    R86IconResource *r = *link;
+    if (!r || r->cursor != cursor) return fail(b, BAD_HANDLE, value);
+#ifdef _WIN32
+    BOOL removed = cursor ? DestroyCursor((HCURSOR)r->native) : DestroyIcon((HICON)r->native);
+    if (!removed) return fail(b, GetLastError(), value);
+#endif
+    if (b->current == id) b->current = 0;
+    *link = r->next;
+    free(r);
+    *value = 1;
+    return 1;
+}
+
 int r86_icons_dispatch(R86IconBridge *b, const char *name, uint32_t args_va,
                        uint32_t *argc, uint32_t *value)
 {
@@ -238,11 +267,15 @@ int r86_icons_dispatch(R86IconBridge *b, const char *name, uint32_t args_va,
 #endif
         return 1;
     }
-    unsigned words = !strcmp(name, "SetCursor") ? 1u : 2u;
+    int setting = !strcmp(name, "SetCursor");
+    int destroy_cursor = !strcmp(name, "DestroyCursor"), destroy_icon = !strcmp(name, "DestroyIcon");
+    unsigned words = setting || destroy_cursor || destroy_icon ? 1u : 2u;
     const uint8_t *args = r86_process_span(b->platform->process, args_va, 4*words, 0);
     if (*argc < words || !args) { *value = args_va; return -1; }
     *argc = words;
-    return words == 1 ? set(b, pe_u32(args), value) : load(b, args, !strcmp(name, "LoadCursorW"), value);
+    if (setting) return set(b, pe_u32(args), value);
+    if (words == 1) return destroy_created(b, pe_u32(args), destroy_cursor, value);
+    return load(b, args, !strcmp(name, "LoadCursorW"), value);
 }
 
 void r86_icons_close(R86IconBridge *b)

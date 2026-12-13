@@ -1,4 +1,5 @@
 #include "process_gui.h"
+#include "pe_bytes.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -83,6 +84,24 @@ static void test_optional_drop_target(void)
     assert(r86_gui_dispatch(&gui, &registration, BASE, &argc, &value) == -1 && value == BASE);
 }
 
+static void test_com_class_unavailable(void)
+{
+    const R86ProcessImport call = {"ole32.dll", "CoCreateInstance"};
+    r86_put_u32(ram, BASE + 64);      /* CLSID */
+    r86_put_u32(ram + 4, 0);          /* outer IUnknown */
+    r86_put_u32(ram + 8, 1);          /* CLSCTX_INPROC_SERVER */
+    r86_put_u32(ram + 12, BASE + 80); /* IID */
+    r86_put_u32(ram + 16, BASE + 96); /* interface output */
+    r86_put_u32(ram + 96, UINT32_MAX);
+    uint32_t count = 5, value;
+    assert(r86_gui_supported(&call));
+    assert(r86_gui_dispatch(&gui, &call, BASE, &count, &value) == 1);
+    assert(count == 5 && value == UINT32_C(0x80040154) && !pe_u32(ram + 96));
+    r86_put_u32(ram + 12, BASE + (uint32_t)sizeof ram - 8);
+    count = 5;
+    assert(r86_gui_dispatch(&gui, &call, BASE, &count, &value) == -1 && value == BASE + sizeof ram - 8);
+}
+
 static void test_message(void)
 {
     static const char taskbar[] = "TaskbarCreated";
@@ -127,6 +146,7 @@ int main(void)
     }
     test_ole();
     test_optional_drop_target();
+    test_com_class_unavailable();
     test_controls();
     memset(ram, 0, sizeof ram);
     test_message();

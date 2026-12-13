@@ -348,7 +348,7 @@ void r86_gdi_forget_dc(R86GdiBridge *gdi, R86GdiObject *object)
 static const char *library(unsigned op)
 {
     if (op <= RELEASE_DC || op == LOAD_BITMAP || op == LOAD_BITMAP_RESOURCE ||
-        op == COPY_BITMAP || op == DRAW_TEXT) return "USER32.dll";
+        op == COPY_BITMAP || op == DRAW_TEXT || op == ICON_INFO || op == CREATE_ICON_INDIRECT) return "USER32.dll";
     return op >= CREATE_LIST && op <= DESTROY_LIST ? "COMCTL32.dll" : "GDI32.dll";
 }
 
@@ -374,7 +374,8 @@ int r86_gdi_dispatch(R86GdiBridge *gdi, const R86ProcessImport *symbol, uint32_t
         [LOAD_BITMAP_RESOURCE] = {"LoadBitmapW", 2},
         [OBJECT_INFO] = {"GetObjectW", 3}, [CREATE_LIST] = {"ImageList_Create", 5},
         [ADD_LIST_MASKED] = {"ImageList_AddMasked", 3}, [DESTROY_LIST] = {"ImageList_Destroy", 1},
-        [DRAW_TEXT] = {"DrawTextW", 5}, [CREATE_DIB] = {"CreateDIBSection", 6}
+        [DRAW_TEXT] = {"DrawTextW", 5}, [CREATE_DIB] = {"CreateDIBSection", 6},
+        [ICON_INFO] = {"GetIconInfo", 2}, [CREATE_ICON_INDIRECT] = {"CreateIconIndirect", 1}
     };
     unsigned op = 0;
     while (op < sizeof apis / sizeof apis[0] && strcmp(symbol->name, apis[op].name)) ++op;
@@ -396,6 +397,9 @@ int r86_gdi_dispatch(R86GdiBridge *gdi, const R86ProcessImport *symbol, uint32_t
         *value = drawing_mode(gdi, op, a); break;
     case ENUM_FONT: return r86_gdi_enum_fonts(gdi, a, value);
     case DRAW_TEXT: return r86_gdi_font(gdi, op, a, value);
+    case ICON_INFO: case CREATE_ICON_INDIRECT:
+        *value = 0;
+        return r86_gdi_icon(gdi, op, a, value);
     default: return op >= LOAD_BITMAP ? r86_gdi_images(gdi, op, a, value)
                                      : r86_gdi_font(gdi, op, a, value);
     }

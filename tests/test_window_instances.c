@@ -377,6 +377,37 @@ static void test_class_cursor(void)
     assert(invoke("DestroyWindow", &two, 1) && invoke("DestroyWindow", &one, 1));
 }
 
+static void test_cursor_info(void)
+{
+    const char *user = "USER32.dll", *gdi32 = "GDI32.dll";
+    uint32_t arrow = stock_asset("LoadCursorW", 32512);
+    const uint32_t info = BASE + 0x700, bitmap = BASE + 0x720;
+    const uint32_t get[] = {arrow, info};
+    assert(arrow && draw(user, "GetIconInfo", get, 2));
+    assert(!pe_u32(ram + 0x700)); /* ICONINFO.fIcon is false for the cursor. */
+    uint32_t mask = pe_u32(ram + 0x70c), color = pe_u32(ram + 0x710);
+    assert(mask && draw(gdi32, "GetObjectW", (uint32_t[]){mask,24,bitmap}, 3) == 24);
+    assert(pe_u32(ram + 0x724) && pe_u32(ram + 0x728));
+    r86_put_u32(ram + 0x704, 1); /* Move the hotspot, as the editor does. */
+    uint32_t created = draw(user, "CreateIconIndirect", &info, 1);
+    assert(created && created != arrow);
+    assert(draw(gdi32, "DeleteObject", &mask, 1));
+    if (color) assert(draw(gdi32, "DeleteObject", &color, 1));
+    assert(!draw(gdi32, "DeleteObject", &mask, 1));
+    uintptr_t native;
+    assert(r86_icons_host(&icons, created, 1, &native) && !r86_icons_host(&icons, created, 0, &native));
+    uint32_t words = 1, value = 0;
+    r86_put_u32(ram, created);
+    assert(r86_icons_dispatch(&icons, "DestroyCursor", BASE, &words, &value) == 1 && words == 1 && value);
+    assert(!r86_icons_host(&icons, created, 1, &native));
+    assert(!draw(user, "GetIconInfo", (uint32_t[]){created,info}, 2));
+    r86_put_u32(ram, arrow);
+    r86_put_u32(ram + 4, BASE + (uint32_t)sizeof ram - 16);
+    words = 2;
+    assert(r86_gdi_dispatch(&gdi, &(R86ProcessImport){user,"GetIconInfo"}, BASE, &words, &value) == -1 &&
+           value == BASE + sizeof ram - 16);
+}
+
 static void test_tabs(void)
 {
     uint32_t tab = create_control("SysTabControl32", 94);
@@ -542,6 +573,7 @@ int main(void)
     test_dialog_item();
     test_edit_control();
     test_class_cursor();
+    test_cursor_info();
     test_default_messages();
     test_owned_timers();
     test_window_paint_dc();
