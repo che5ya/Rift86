@@ -108,8 +108,8 @@ function Invoke-ApprovedJob($Folder, $Local, $Job, $Windows) {
             $report.status = 'failed'
             $report.detail = 'Unexpected exit code or output'
         }
-        $report.stdout = Get-BoundedText (Join-Path $Local 'stdout.txt') 1000
-        $report.stderr = Get-BoundedText (Join-Path $Local 'stderr.txt') 1000
+        $report.stdout = [string](Get-BoundedText (Join-Path $Local 'stdout.txt') 1000)
+        $report.stderr = [string](Get-BoundedText (Join-Path $Local 'stderr.txt') 1000)
         if ($exit -eq 0 -and $report.stdout.Trim() -ceq '42' -and $report.stderr -ceq '') {
             $report.status = 'passed'
             $report.detail = 'Printed 42 and exited with code 0'
@@ -137,10 +137,13 @@ if ($Probe) {
         New-Item -Path $empty -ItemType File | Out-Null
         $expected = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
         $exit = Start-FixedProcess 'probe' $temp
-        if ($parsed.test -cne 'return42' -or (Get-Sha256 $empty) -cne $expected -or $exit -ne 0 -or
-            (Get-BoundedText (Join-Path $temp 'stdout.txt') 1000).Trim() -cne 'Rift86 probe' -or
-            (Get-BoundedText (Join-Path $temp 'stderr.txt') 1000) -cne '') {
-            throw 'PowerShell capability probe failed.'
+        if ($parsed.test -cne 'return42') { throw 'Probe JSON did not round-trip.' }
+        if ((Get-Sha256 $empty) -cne $expected) { throw 'Probe SHA-256 did not match.' }
+        if ($exit -ne 0) { throw "Contained probe exited with $exit." }
+        $stdout = [string](Get-BoundedText (Join-Path $temp 'stdout.txt') 1000)
+        $stderr = [string](Get-BoundedText (Join-Path $temp 'stderr.txt') 1000)
+        if ($stdout.Trim() -cne 'Rift86 probe' -or $stderr -cne '') {
+            throw "Contained probe output differed (stdout length $($stdout.Length), stderr length $($stderr.Length))."
         }
         [ordered]@{
             powershell = "$($PSVersionTable.PSVersion)"
