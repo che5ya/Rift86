@@ -58,6 +58,7 @@ static void check_path(const char *path)
 
 static void folder_tests(void)
 {
+    assert(!call("SHAddToRecentDocs", 2, (uint32_t[]){3,DEST}, 1));
     r86_put_u32(bytes + DEST - BASE, 152); /* NOTIFYICONDATAW version 1 size. */
     assert(!call("Shell_NotifyIconW", 2, (uint32_t[]){2,DEST}, 1));
     assert(call("Shell_NotifyIconW", 2, (uint32_t[]){2,BASE+sizeof bytes-4}, -1) ==

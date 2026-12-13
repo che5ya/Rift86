@@ -84,7 +84,8 @@ static int display_name(R86PlatformBridge *b, const uint8_t *args, uint32_t *val
 int r86_folder_supported(const char *name)
 {
     return !strcmp(name, "SHGetFolderPathW") || !strcmp(name, "SHGetSpecialFolderPathW") ||
-           !strcmp(name, "SHGetFileInfoW") || !strcmp(name, "Shell_NotifyIconW");
+           !strcmp(name, "SHGetFileInfoW") || !strcmp(name, "Shell_NotifyIconW") ||
+           !strcmp(name, "SHAddToRecentDocs");
 }
 
 static int finish(R86PlatformBridge *b, int special, uint32_t err, uint32_t *value)
@@ -115,10 +116,12 @@ int r86_folder_dispatch(R86PlatformBridge *b, const char *name, uint32_t args_va
     if (!r86_folder_supported(name)) return 0;
     int special = !strcmp(name, "SHGetSpecialFolderPathW");
     int notify = !strcmp(name, "Shell_NotifyIconW");
-    unsigned words = notify ? 2u : special ? 4u : 5u;
+    int recent = !strcmp(name, "SHAddToRecentDocs");
+    unsigned words = notify || recent ? 2u : special ? 4u : 5u;
     const uint8_t *args = r86_process_span(b->process, args_va, 4 * words, 0);
     if (*argc < words || !args) { *value = args_va; return -1; }
     *argc = words;
+    if (recent) { *value = 0; return 1; } /* Guest activity stays out of the host shell history. */
     if (notify) return remove_notification(b->process, args, value);
     if (!strcmp(name, "SHGetFileInfoW")) return display_name(b, args, value);
     uint32_t out_va = pe_u32(args + (special ? 4 : 16));

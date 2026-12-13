@@ -30,10 +30,11 @@ SumatraPDF 3.1.2
 - Open SumatraPDF\SumatraPDF.exe. If Debug mode is enabled, leave the instruction limit blank to use the Windows GUI default of 160 million instructions per guest thread.
 - Open SumatraPDF-arguments.txt in Notepad and use Ctrl+A, Ctrl+C. In the launcher, select all in the run arguments field and paste. Keep the working folder at SumatraPDF. The kit supplies the same viewer settings as the automated trial.
 
-  -restrict -appdata settings -lang en -page 1 -view "single page" -zoom 100 "Rift86-pages.pdf"
+  -appdata settings -lang en -page 1 -view "single page" -zoom 100 "Rift86-pages.pdf"
 
 - Maximize the window and verify the grey document area widens. Check whether the toolbar is visible and use Page Down and + to verify keyboard navigation and zoom. Verify red, green and blue marks on pages 1, 2 and 3, then try the toolbar's zoom button. Close the window and wait for the run to end. In Recent runs, select the SumatraPDF run and choose Run again to reopen the PDF.
-- Close the viewer and run check-sumatra-ui.cmd once if included. Keep its windows visible while it runs three passes with fresh viewer settings. It records response times, command handling and paint detection times, and process CPU time in sumatra-ui-check.txt.
+- Close the viewer and run check-sumatra-ui.cmd once if included. Keep the window visible and leave the mouse and keyboard free. The driver clicks the File menu and verifies that Open is enabled. It clicks the next-page and zoom-in buttons and checks the rendered page. Results appear in sumatra-ui-check.txt.
+- Run check-sumatra-ui.cmd --performance for the three-pass restricted-mode timing test.
 
 Collect results
 
