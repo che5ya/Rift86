@@ -24,7 +24,7 @@ process_sources := src/process.c src/process_args.c src/process_user.c src/crt_b
                    src/process_format.c src/process_lstring.c src/process_locale.c src/process_nls.c src/process_ini.c src/process_ini_file.c \
                    src/process_monitor.c src/process_icons.c src/process_folder.c src/process_text_unicode.c \
                    src/process_thread.c src/process_thread_api.c src/thread_host.c src/thread_memory.c src/process_registry.c src/process_snapshot.c
-runner_sources := src/runner_cli.c src/run_pe.c src/runner_imports.c $(process_sources) $(pe_sources) src/file_bridge.c src/file_host.c \
+runner_sources := src/runner_cli.c src/run_pe.c src/runner_imports.c $(process_sources) $(pe_sources) src/file_bridge.c src/file_host.c src/window_file_dialog.c \
                   src/window_bridge.c src/window_menu.c src/window_menu_items.c src/window_menu_info.c src/window_host.c src/window_instance.c src/window_input.c src/window_default.c src/window_controls.c src/window_toolbar.c src/window_toolbar_button.c src/window_edit.c src/window_tab.c src/window_dialog_item.c src/window_geometry.c src/window_layout.c src/window_queue.c src/window_post.c src/window_timer.c src/window_gdi.c src/window_gdi_paint.c src/window_paint_dc.c src/window_gdi_font.c src/window_font_enum.c src/window_gdi_images.c src/window_gdi_icons.c src/window_dib.c src/variant_bridge.c src/bstr_bridge.c
 process_headers := src/process.h src/process_user.h src/crt_bridge.h src/crt_internal.h src/msvcp60_string.h src/platform_bridge.h \
                    src/platform_internal.h src/platform_disk_internal.h src/process_system.h src/process_token.h src/process_kernel.h src/process_console.h src/process_gui.h src/process_resource.h src/process_startup.h src/process_shell.h src/process_shell_string.h src/process_shell_disk.h src/process_local.h src/process_format.h src/process_lstring.h src/process_locale.h src/process_ini.h src/process_ini_file.h src/process_icons.h src/process_monitor.h src/process_folder.h src/process_text_unicode.h src/process_find.h src/process_find_host.h \
@@ -204,7 +204,7 @@ device-sevenzip-test: runner-arm
 
 build/rift86-run.exe: $(runner_sources) $(runner_headers) build/libx86_emu.dll.a | build
 	$(ARM_CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra $(runner_sources) \
-	  -Lbuild -lx86_emu -luser32 -lole32 -lcomctl32 -lgdi32 -lshlwapi -lbcrypt -ladvapi32 -municode -Wl,--subsystem,console:6.03 -o $@
+	  -Lbuild -lx86_emu -luser32 -lole32 -lcomctl32 -lcomdlg32 -lgdi32 -lshlwapi -lbcrypt -ladvapi32 -municode -Wl,--subsystem,console:6.03 -o $@
 
 build/x86_emu.dll build/libx86_emu.dll.a &: src/win86_adapter.c $(engine) $(adapter_headers) | build
 	$(ARM_CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -DRIFT86_BUILD_DLL \

@@ -396,10 +396,12 @@ static int desktop_workflow(const wchar_t *runner, const wchar_t *guest)
     if (!sumatra_toolbar_button(v.frame, ZOOM_IN, L"Zoom In", 1) ||
         !wait_for_page(&v, 2, baseline + baseline / 4)) goto blocked;
     puts("[toolbar-zoom-in] PASS (page 2 enlarged)");
-    stage = "file-exit";
-    if (!sumatra_file_exit(v.frame) || WaitForSingleObject(v.process, CLOSE_MS) != WAIT_OBJECT_0) goto blocked;
+    stage = "file-open-dialog";
+    if (!sumatra_open_dialog(v.frame)) goto blocked;
+    puts("[file-open-dialog] PASS (opened from File, then cancelled)");
+    stage = "desktop-close";
     if (!close_viewer(&v)) goto blocked;
-    puts("[file-exit] PASS (closed from the File menu)");
+    puts("[desktop-close] PASS");
     return 0;
 
 blocked:

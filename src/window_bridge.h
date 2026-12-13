@@ -32,5 +32,7 @@ int r86_window_dispatch(void *context, uint32_t target, uint32_t args_va,
                         uint32_t *argc, uint32_t *value);
 int r86_window_named_dispatch(R86WindowBridge *bridge, const char *name, uint32_t args_va,
                               uint32_t *argc, uint32_t *value);
+int r86_window_file_dialog(R86WindowBridge *bridge, const char *name, uint32_t args_va,
+                           uint32_t *argc, uint32_t *value);
 
 #endif

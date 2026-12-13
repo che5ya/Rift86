@@ -63,7 +63,7 @@ Surface RT의 `76a87a1` 첫 성능 측정에서 두 실행 모두 GUI 기본 명
 | 200% 상태에서 3쪽 표시 | 9,313ms |
 | 닫은 뒤 다시 열어 첫 페이지 표시 | 9,719ms |
 
-`sumatra-driver.exe`가 포함된 패키지에서 `check-sumatra-ui.cmd`로 일반 데스크톱 화면을 시험합니다. File 메뉴를 열고 Open의 활성 상태를 확인한 뒤 도구 모음으로 다음 쪽 이동과 확대를 수행하고 File 메뉴에서 종료합니다. 기존 제한 모드로 세 차례 성능을 측정하려면 `check-sumatra-ui.cmd --performance`를 실행합니다. `sumatra-ui-check.txt`에 쪽 이동과 확대의 명령 처리 시간, 화면 검출 시간과 CPU 시간이 기록됩니다. 반복 측정은 운영체제 파일 캐시를 공유할 수 있습니다. [직접 사용 시험 안내](tests/launcher_usability.ko.txt) · [시험 스크립트](tests/launcher_usability_sumatra.cmd)
+`sumatra-driver.exe`가 포함된 패키지에서 `check-sumatra-ui.cmd`로 일반 데스크톱 화면을 시험합니다. File 메뉴를 열고 도구 모음으로 다음 쪽 이동과 확대를 수행한 뒤, 파일 선택 창을 열고 취소합니다. 실행 작업 폴더 안에서 파일 하나를 선택할 수 있습니다. 기존 제한 모드로 세 차례 성능을 측정하려면 `check-sumatra-ui.cmd --performance`를 실행합니다. `sumatra-ui-check.txt`에 쪽 이동과 확대의 명령 처리 시간, 화면 검출 시간과 CPU 시간이 기록됩니다. 반복 측정은 운영체제 파일 캐시를 공유할 수 있습니다. [직접 사용 시험 안내](tests/launcher_usability.ko.txt) · [시험 스크립트](tests/launcher_usability_sumatra.cmd)
 
 ## 기반 코드와 실행 엔진 교체
 

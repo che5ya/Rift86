@@ -49,6 +49,8 @@ static int process_import(RunnerImports *imports, const R86ProcessImport *symbol
     if (drawing) return drawing;
     if (r86_same_dll(symbol->dll, "COMCTL32.dll") && !strcmp(symbol->name, "CreateStatusWindowW"))
         return r86_window_named_dispatch(&imports->window, symbol->name, args_va, argc, value);
+    if (r86_same_dll(symbol->dll, "COMDLG32.dll"))
+        return r86_window_file_dialog(&imports->window, symbol->name, args_va, argc, value);
     if (r86_same_dll(symbol->dll, "SHELL32.dll")) {
         if (!strcmp(symbol->name, "DragAcceptFiles"))
             return r86_window_named_dispatch(&imports->window, symbol->name, args_va, argc, value);

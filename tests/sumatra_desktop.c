@@ -9,7 +9,7 @@
 #include <wchar.h>
 #include "sumatra_desktop.h"
 
-enum { INPUT_WAIT_MS = 10000, SUMATRA_EXIT = 405 };
+enum { INPUT_WAIT_MS = 10000 };
 
 static int click_toolbar(HWND toolbar, const RECT *button)
 {
@@ -78,12 +78,42 @@ int sumatra_file_menu(HWND frame)
     return cancelled && menu_active(frame, FALSE) && enabled;
 }
 
-int sumatra_file_exit(HWND frame)
+typedef struct { HWND owner, dialog; } OwnedDialog;
+
+static BOOL CALLBACK find_dialog(HWND window, LPARAM param)
+{
+    OwnedDialog *found = (OwnedDialog *)param;
+    if (GetWindow(window, GW_OWNER) != found->owner || !IsWindowVisible(window)) return TRUE;
+    wchar_t cls[16];
+    if (!GetClassNameW(window, cls, ARRAYSIZE(cls)) || wcscmp(cls, L"#32770")) return TRUE;
+    found->dialog = window;
+    return FALSE;
+}
+
+static HWND wait_for_dialog(HWND frame)
+{
+    ULONGLONG start = GetTickCount64();
+    OwnedDialog found = {.owner = frame};
+    do {
+        EnumWindows(find_dialog, (LPARAM)&found);
+        if (found.dialog || !IsWindow(frame)) return found.dialog;
+        Sleep(100);
+    } while (GetTickCount64() - start < INPUT_WAIT_MS);
+    return NULL;
+}
+
+int sumatra_open_dialog(HWND frame)
 {
     HMENU file = open_file_menu(frame);
-    int count = file ? GetMenuItemCount(file) : 0;
-    if (count < 1 || GetMenuItemID(file, count - 1) != SUMATRA_EXIT) return 0;
-    return press_key(frame, VK_END) && press_key(frame, VK_RETURN);
+    if (!file || GetMenuItemID(file, 0) != SUMATRA_OPEN || !press_key(frame, VK_RETURN)) return 0;
+    HWND dialog = wait_for_dialog(frame);
+    if (!dialog || !PostMessageW(dialog, WM_COMMAND, IDCANCEL, 0)) return 0;
+    ULONGLONG start = GetTickCount64();
+    do {
+        if (!IsWindow(dialog) || !IsWindowVisible(dialog)) return IsWindowEnabled(frame);
+        Sleep(100);
+    } while (GetTickCount64() - start < INPUT_WAIT_MS);
+    return 0;
 }
 
 static BOOL CALLBACK find_toolbar(HWND hwnd, LPARAM param)

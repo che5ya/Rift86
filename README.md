@@ -63,7 +63,7 @@ The first Surface RT timing pass at `76a87a1` completed all ten stages with the 
 | Render page 3 at 200% zoom | 9,313 ms |
 | Reopen to the first rendered page | 9,719 ms |
 
-In a usability kit that includes `sumatra-driver.exe`, run `check-sumatra-ui.cmd` to verify ordinary desktop controls. The trial uses the menu bar, opens File and checks that Open is enabled, then clicks the toolbar to advance and zoom before exiting from File. Use `check-sumatra-ui.cmd --performance` to record three restricted-mode passes with fresh settings and the previous timing inputs. `sumatra-ui-check.txt` records navigation and zoom command time, paint detection time and CPU time. Performance samples may share the operating system's file cache. [Hands-on guide](tests/launcher_usability.en.txt) · [Trial script](tests/launcher_usability_sumatra.cmd)
+In a usability kit that includes `sumatra-driver.exe`, run `check-sumatra-ui.cmd` to verify ordinary desktop controls. The trial opens File, advances and zooms via the toolbar and opens and cancels the file picker. The runtime supports selecting one file inside the working folder used for this run. Use `check-sumatra-ui.cmd --performance` to record three restricted-mode passes with fresh settings and the previous timing inputs. `sumatra-ui-check.txt` records navigation and zoom command time, paint detection time and CPU time. Performance samples may share the operating system's file cache. [Hands-on guide](tests/launcher_usability.en.txt) · [Trial script](tests/launcher_usability_sumatra.cmd)
 
 ## Starting code and engine replacement
 
