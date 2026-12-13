@@ -47,8 +47,9 @@ TESTS = ROOT / "tests"
 BUILD = ROOT / "build"
 
 
-def viewer_settings():
-    return (TESTS / "fixtures" / "sumatra_settings.txt").read_text(encoding="ascii").replace("\n", "\r\n").encode("ascii")
+def viewer_settings(*, desktop=False):
+    name = "sumatra_desktop_settings.txt" if desktop else "sumatra_settings.txt"
+    return (TESTS / "fixtures" / name).read_text(encoding="ascii").replace("\n", "\r\n").encode("ascii")
 
 
 def sample_pdf():
@@ -105,6 +106,7 @@ def main():
     files["build-info.txt"] = ("\r\n".join(report) + "\r\n").encode("utf-8")
     files["Rift86-pages.pdf"] = sample_pdf()
     files["SumatraPDF-settings.txt"] = viewer_settings()
+    files["SumatraPDF-desktop-settings.txt"] = viewer_settings(desktop=True)
     files["window-control.exe"] = window_fixture()
     files["tls-control.exe"] = tls_fixture()
     files["cfg-control.exe"] = cfg_fixture()

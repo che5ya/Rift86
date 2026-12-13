@@ -9,6 +9,7 @@ on:
       - 'src/**'
       - 'tests/*sumatra*'
       - 'tests/fixtures/sumatra_settings.txt'
+      - 'tests/fixtures/sumatra_desktop_settings.txt'
       - 'tests/test_pe_tls.py'
       - 'tests/test_pe_cfg.py'
       - 'tests/test_pe_cmpxchg.py'
@@ -148,7 +149,7 @@ jobs:
           Copy-Item -LiteralPath (Join-Path $kit 'get-guest.ps1') -Destination (Join-Path $kit 'sumatra_release.ps1')
           $measurement = Join-Path $kit 'check-sumatra-ui.cmd'
           Copy-Item -LiteralPath 'tests/launcher_usability_sumatra.cmd' -Destination $measurement
-          & $measurement --no-pause
+          & $measurement --performance --no-pause
           $samples = $LASTEXITCODE
           $measurements = @(Get-Content -LiteralPath (Join-Path $kit 'sumatra-ui-check.txt'))
           $metrics = @($measurements | Where-Object { $_ -cmatch '^\[sample-|^Samples:|^Timing detail:|^Guest (setup|execution):|\] BLOCKED' })
@@ -156,4 +157,12 @@ jobs:
           if ($samples -or $measurements -cnotcontains 'Samples: passed=3 total=3' -or
               @($measurements | Where-Object { $_ -cmatch '^Timing detail: stage=page-3 .* user_ms=\d+ kernel_ms=\d+$' }).Count -ne 3) {
             throw "Repeated viewer measurements failed (exit $samples)."
+          }
+          & $measurement --no-pause
+          $desktop = $LASTEXITCODE
+          $reportLines = @(Get-Content -LiteralPath (Join-Path $kit 'sumatra-ui-check.txt'))
+          $note = ($reportLines | Where-Object { $_ -cmatch '^\[|^File menu:|^Toolbar button:|^Guest (setup|execution):' }) -join '%0A'
+          Write-Output "::notice title=Rift86 desktop controls::$note"
+          if ($desktop -or $reportLines -cnotcontains 'Samples: passed=1 total=1') {
+            throw "Rift86 desktop controls failed (exit $desktop)."
           }

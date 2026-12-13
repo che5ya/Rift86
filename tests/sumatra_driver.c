@@ -2,12 +2,14 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <commctrl.h>
+#include <objbase.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <wchar.h>
+#include "sumatra_desktop.h"
 
 enum { OPEN_MS = 45000, CLOSE_NOTICE_MS = 5000, CLOSE_MS = 45000, MESSAGE_MS = 10000 };
-enum { NEXT_PAGE = 430, FIRST_PAGE = 432, LAST_PAGE = 433, ZOOM_200 = 448 };
+enum { NEXT_PAGE = 430, FIRST_PAGE = 432, LAST_PAGE = 433, ZOOM_200 = 448, ZOOM_IN = 3012 };
 
 typedef struct {
     HANDLE process;
@@ -21,15 +23,16 @@ typedef struct {
 } Marks;
 
 static int launch(Viewer *viewer, const wchar_t *runner, const wchar_t *guest,
-                  const wchar_t *pdf)
+                  const wchar_t *pdf, int desktop)
 {
-    const wchar_t args[] = L"-restrict -appdata settings -lang en -page 1 "
+    const wchar_t args[] = L"-appdata settings -lang en -page 1 "
                            L"-view \"single page\" -zoom 100";
+    const wchar_t *permissions = desktop ? L"" : L"-restrict ";
     wchar_t line[32768];
     int len = runner
-        ? swprintf(line, ARRAYSIZE(line), L"\"%ls\" --trace --process \"%ls\" %ls \"%ls\"",
-                   runner, guest, args, pdf)
-        : swprintf(line, ARRAYSIZE(line), L"\"%ls\" %ls \"%ls\"", guest, args, pdf);
+        ? swprintf(line, ARRAYSIZE(line), L"\"%ls\" --trace --process \"%ls\" %ls%ls \"%ls\"",
+                   runner, guest, permissions, args, pdf)
+        : swprintf(line, ARRAYSIZE(line), L"\"%ls\" %ls%ls \"%ls\"", guest, permissions, args, pdf);
     STARTUPINFOW startup = {0};
     PROCESS_INFORMATION child = {0};
     startup.cb = sizeof startup;
@@ -275,10 +278,10 @@ static void report_elapsed(const char *stage, ULONGLONG start)
     printf("Timing: stage=%s elapsed_ms=%llu\n", stage, GetTickCount64() - start);
 }
 
-static int open_page(Viewer *viewer, const wchar_t *runner, const wchar_t *guest, const char *stage)
+static int open_page(Viewer *viewer, const wchar_t *runner, const wchar_t *guest, const char *stage, int desktop)
 {
     ULONGLONG start = GetTickCount64();
-    if (!launch(viewer, runner, guest, L"Rift86-pages.pdf")) return 0;
+    if (!launch(viewer, runner, guest, L"Rift86-pages.pdf", desktop)) return 0;
     ULONGLONG launched = GetTickCount64();
     if (!wait_for_page(viewer, 1, 64)) return 0;
     ULONGLONG drawn = GetTickCount64();
@@ -322,7 +325,7 @@ static int workflow(const wchar_t *runner, const wchar_t *guest)
     };
     Viewer v = {0};
     unsigned completed = 0;
-    if (!open_page(&v, runner, guest, "open")) goto blocked;
+    if (!open_page(&v, runner, guest, "open", 0)) goto blocked;
     puts("[open] PASS");
     ++completed;
     ULONGLONG start = GetTickCount64();
@@ -354,7 +357,7 @@ static int workflow(const wchar_t *runner, const wchar_t *guest)
     if (!close_viewer(&v)) goto blocked;
     puts("[close] PASS");
     ++completed;
-    if (!open_page(&v, runner, guest, "reopen")) goto blocked;
+    if (!open_page(&v, runner, guest, "reopen", 0)) goto blocked;
     if (!close_viewer(&v)) goto blocked;
     puts("[reopen] PASS");
     if (!toolbar) {
@@ -372,14 +375,55 @@ blocked:
     return 2;
 }
 
+static int desktop_workflow(const wchar_t *runner, const wchar_t *guest)
+{
+    Viewer v = {0};
+    const char *stage = "desktop-open";
+    if (!open_page(&v, runner, guest, "open", 1)) goto blocked;
+    puts("[desktop-open] PASS");
+    stage = "file-menu";
+    if (!sumatra_file_menu(v.frame)) goto blocked;
+    puts("[file-menu] PASS (opened with mouse input)");
+    stage = "toolbar-open-enabled";
+    if (!sumatra_toolbar_button(v.frame, SUMATRA_OPEN, L"Open", 0)) goto blocked;
+    puts("[toolbar-open-enabled] PASS");
+    stage = "toolbar-next-page";
+    if (!sumatra_toolbar_button(v.frame, NEXT_PAGE, L"Next Page", 1)) goto blocked;
+    unsigned baseline = wait_for_page(&v, 2, 64);
+    if (!baseline) goto blocked;
+    puts("[toolbar-next-page] PASS (page 2 rendered)");
+    stage = "toolbar-zoom-in";
+    if (!sumatra_toolbar_button(v.frame, ZOOM_IN, L"Zoom In", 1) ||
+        !wait_for_page(&v, 2, baseline + baseline / 4)) goto blocked;
+    puts("[toolbar-zoom-in] PASS (page 2 enlarged)");
+    stage = "desktop-close";
+    if (!close_viewer(&v)) goto blocked;
+    puts("[desktop-close] PASS");
+    return 0;
+
+blocked:
+    printf("[%s] BLOCKED\n", stage);
+    close_viewer(&v);
+    return 2;
+}
+
 int wmain(int argc, wchar_t **argv)
 {
     setvbuf(stdout, NULL, _IONBF, 0);
+    int desktop = argc > 1 && !wcscmp(argv[1], L"--desktop");
+    if (desktop) { --argc; ++argv; }
+    HRESULT com = desktop ? CoInitializeEx(NULL, COINIT_APARTMENTTHREADED) : S_FALSE;
+    if (FAILED(com)) return 1;
+    int result = 1;
 #if !defined(_M_ARM) && !defined(__arm__) && !defined(_M_ARM64) && !defined(__aarch64__)
-    if (argc == 3 && !wcscmp(argv[1], L"--native")) return workflow(NULL, argv[2]);
+    if (argc == 3 && !wcscmp(argv[1], L"--native"))
+        result = desktop ? desktop_workflow(NULL, argv[2]) : workflow(NULL, argv[2]);
+    else
 #endif
-    if (argc == 4 && !wcscmp(argv[1], L"--rift86")) return workflow(argv[2], argv[3]);
-    fputs("Usage: sumatra-driver.exe --native SUMATRAPDF.exe | --rift86 RUNNER.exe SUMATRAPDF.exe\n",
-          stderr);
-    return 1;
+    if (argc == 4 && !wcscmp(argv[1], L"--rift86"))
+        result = desktop ? desktop_workflow(argv[2], argv[3]) : workflow(argv[2], argv[3]);
+    else
+        fputs("Usage: sumatra-driver.exe [--desktop] (--native SUMATRAPDF.exe | --rift86 RUNNER.exe SUMATRAPDF.exe)\n", stderr);
+    if (desktop) CoUninitialize();
+    return result;
 }

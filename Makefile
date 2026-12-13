@@ -194,8 +194,8 @@ build/notepad2-driver.exe: tests/notepad2_driver.c | build
 device-sumatra-test: runner-arm build/sumatra-driver.exe
 	$(PYTHON) -B tests/package_sumatra_test.py --device $(ARM_CC)
 
-build/sumatra-driver.exe: tests/sumatra_driver.c | build
-	$(ARM_CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra $< -municode -luser32 -lgdi32 \
+build/sumatra-driver.exe: tests/sumatra_driver.c tests/sumatra_desktop.c tests/sumatra_desktop.h | build
+	$(ARM_CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra $(filter %.c,$^) -municode -luser32 -lgdi32 -loleacc -loleaut32 -lole32 \
 	  -Wl,--subsystem,console:6.03 -o $@
 
 device-sevenzip-test: runner-arm

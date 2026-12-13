@@ -64,7 +64,7 @@ function Get-UsabilityError($record) {
 function Get-UsabilityDiagnostics([string] $kit, $runs, [switch] $AcrossPackages) {
     $trials = @(
         @{Name='Notepad2'; Exe='Notepad2\Notepad2.exe'; Arguments=@('sample.txt', '"sample.txt"')}
-        @{Name='SumatraPDF'; Exe='SumatraPDF\SumatraPDF.exe'; Arguments=@('-restrict -appdata settings -lang en -page 1 -view "single page" -zoom 100 "Rift86-pages.pdf"')}
+        @{Name='SumatraPDF'; Exe='SumatraPDF\SumatraPDF.exe'; Arguments=@('-appdata settings -lang en -page 1 -view "single page" -zoom 100 "Rift86-pages.pdf"', '-restrict -appdata settings -lang en -page 1 -view "single page" -zoom 100 "Rift86-pages.pdf"')}
     )
     foreach ($app in $trials) {
         $matching = if ($AcrossPackages) {

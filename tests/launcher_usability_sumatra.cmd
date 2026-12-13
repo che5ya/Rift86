@@ -1,5 +1,14 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
+set "settings=SumatraPDF-desktop-settings.txt"
+set "mode=--desktop"
+set "samples=1"
+if /i "%~1"=="--performance" (
+    set "settings=SumatraPDF-settings.txt"
+    set "mode="
+    set "samples=3"
+    shift /1
+)
 set "report=%~dp0sumatra-ui-check.txt"
 pushd "%~dp0" || exit /b 1
 type "build-info.txt" >"%report%"
@@ -13,13 +22,13 @@ if not "%status%"=="0" goto :failure
 set "trial=SumatraPDF-check-%RANDOM%-%RANDOM%"
 mkdir "%trial%" || goto :failure
 set "passed=0"
-for /L %%S in (1,1,3) do (
+for /L %%S in (1,1,%samples%) do (
     call :sample %%S
     if not errorlevel 1 set /a passed+=1
 )
->>"%report%" echo Samples: passed=%passed% total=3
+>>"%report%" echo Samples: passed=%passed% total=%samples%
 set "status=0"
-if not "%passed%"=="3" set "status=2"
+if not "%passed%"=="%samples%" set "status=2"
 goto :done
 
 :sample
@@ -28,10 +37,10 @@ set "sample=%trial%\sample-%~1"
 mkdir "%sample%" || goto :sample_failed
 pushd "%sample%" || goto :sample_failed
 mkdir settings || goto :prepare_failed
-copy /y "%~dp0SumatraPDF-settings.txt" settings\SumatraPDF-settings.txt >nul || goto :prepare_failed
+copy /y "%~dp0%settings%" settings\SumatraPDF-settings.txt >nul || goto :prepare_failed
 copy /y "%~dp0SumatraPDF\Rift86-pages.pdf" . >nul || goto :prepare_failed
 copy /y "%~dp0SumatraPDF\SumatraPDF.exe" . >nul || goto :prepare_failed
-"%~dp0sumatra-driver.exe" --rift86 "%~dp0rift86-run.exe" "%CD%\SumatraPDF.exe" <nul >>"%report%" 2>&1
+"%~dp0sumatra-driver.exe" %mode% --rift86 "%~dp0rift86-run.exe" "%CD%\SumatraPDF.exe" <nul >>"%report%" 2>&1
 set "driver_status=%ERRORLEVEL%"
 popd
 >>"%report%" echo [sample-%~1] exit=%driver_status%

@@ -15,7 +15,7 @@ from test_sevenzip_workflow import INPUTS
 
 TESTS = Path(__file__).resolve().parent
 ROOT = TESTS.parent
-PDF_ARGUMENTS = '-restrict -appdata settings -lang en -page 1 -view "single page" -zoom 100 "Rift86-pages.pdf"'
+PDF_ARGUMENTS = '-appdata settings -lang en -page 1 -view "single page" -zoom 100 "Rift86-pages.pdf"'
 
 
 def lines(text, encoding="utf-8"):
@@ -85,7 +85,7 @@ def trial_files():
     files = {name: lines((TESTS / source).read_text(encoding="ascii"), "ascii") for name, source in scripts.items()}
     files.update({
         "SumatraPDF/Rift86-pages.pdf": sample_pdf(),
-        "SumatraPDF/settings/SumatraPDF-settings.txt": viewer_settings(),
+        "SumatraPDF/settings/SumatraPDF-settings.txt": viewer_settings(desktop=True),
         "SumatraPDF-arguments.txt": PDF_ARGUMENTS.encode("ascii"),
         "usability-inputs.json": lines(json.dumps({
             "archiveText": {"path": "7zip/extracted/한글.txt", "sha256": sha(INPUTS["한글.txt"])},
@@ -121,6 +121,7 @@ def package(args):
         assert_machine(driver, 0x1C4, "sumatra-driver.exe")
         files["sumatra-driver.exe"] = driver
         files["SumatraPDF-settings.txt"] = viewer_settings()
+        files["SumatraPDF-desktop-settings.txt"] = viewer_settings(desktop=True)
         files["check-sumatra-ui.cmd"] = lines((TESTS / "launcher_usability_sumatra.cmd").read_text(encoding="ascii"), "ascii")
     files["SHA256SUMS.txt"] = lines("".join(f"{sha(data)}  {name}\n" for name, data in files.items()))
     with ZipFile(args.output, "w", ZIP_DEFLATED) as archive:

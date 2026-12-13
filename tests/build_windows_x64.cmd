@@ -19,7 +19,7 @@ if /i "%~1"=="notepad2" (
   "%CC%" --target=x86_64-pc-windows-msvc /nologo /std:c11 /O2 /MT ..\tests\notepad2_driver.c user32.lib gdi32.lib /link /OUT:notepad2-driver.exe || exit /b 1
 )
 if /i "%~1"=="sumatra" (
-  "%CC%" --target=x86_64-pc-windows-msvc /nologo /std:c11 /O2 /MT ..\tests\sumatra_driver.c user32.lib gdi32.lib /link /OUT:sumatra-driver.exe || exit /b 1
+  "%CC%" --target=x86_64-pc-windows-msvc /nologo /std:c11 /O2 /MT ..\tests\sumatra_driver.c ..\tests\sumatra_desktop.c user32.lib gdi32.lib oleacc.lib oleaut32.lib ole32.lib /link /OUT:sumatra-driver.exe || exit /b 1
 )
 for %%f in (rift86-run.exe x86_emu.dll) do (
   dumpbin /headers %%f | findstr /c:"machine (x64)" || exit /b 1
